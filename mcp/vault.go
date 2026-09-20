@@ -1,0 +1,276 @@
+package mcp
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"TNexus/crypto"
+
+	"github.com/google/uuid"
+	"gopkg.in/yaml.v3"
+)
+
+// VaultItem 服务凭据（敏感字段加密落盘）
+type VaultItem struct {
+	ID          string            `yaml:"id" json:"id"`
+	ServerAlias string            `yaml:"serverAlias" json:"serverAlias"`
+	Kind        string            `yaml:"kind" json:"kind"`
+	Label       string            `yaml:"label" json:"label"`
+	InstallPath string            `yaml:"installPath,omitempty" json:"installPath,omitempty"`
+	Notes       string            `yaml:"notes,omitempty" json:"notes,omitempty"`
+	Public      map[string]string `yaml:"public,omitempty" json:"public,omitempty"`
+	Secrets     map[string]string `yaml:"secrets,omitempty" json:"-"`
+	CreatedAt   time.Time         `yaml:"createdAt" json:"createdAt"`
+}
+
+type vaultDoc struct {
+	Items []VaultItem `yaml:"items"`
+}
+
+// Vault 服务凭据库
+type Vault struct {
+	mu    sync.Mutex
+	items []VaultItem
+}
+
+func loadVault() *Vault {
+	v := &Vault{}
+	root, err := homeDir()
+	if err != nil {
+		return v
+	}
+	b, err := os.ReadFile(join(root, vaultFile))
+	if err != nil {
+		return v
+	}
+	var f vaultDoc
+	if yaml.Unmarshal(b, &f) == nil {
+		v.items = f.Items
+	}
+	return v
+}
+
+func (v *Vault) save() error {
+	root, err := homeDir()
+	if err != nil {
+		return err
+	}
+	b, err := yaml.Marshal(vaultDoc{Items: v.items})
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(join(root, vaultFile), b, 0600)
+}
+
+func (v *Vault) ListMeta(server string) []map[string]any {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	var out []map[string]any
+	for _, it := range v.items {
+		if isRedactionCapture(it) {
+			continue
+		}
+		if server != "" && it.ServerAlias != "" && !strings.EqualFold(it.ServerAlias, server) {
+			continue
+		}
+		secretFields := make([]string, 0, len(it.Secrets))
+		for k := range it.Secrets {
+			secretFields = append(secretFields, k)
+		}
+		sort.Strings(secretFields)
+		pub := map[string]string{}
+		for k, val := range it.Public {
+			if strings.HasPrefix(k, "__") {
+				continue
+			}
+			pub[k] = val
+		}
+		created := ""
+		if !it.CreatedAt.IsZero() {
+			created = it.CreatedAt.Format("2006-01-02 15:04:05")
+		}
+		out = append(out, map[string]any{
+			"id":           it.ID,
+			"serverAlias":  it.ServerAlias,
+			"kind":         it.Kind,
+			"label":        it.Label,
+			"installPath":  it.InstallPath,
+			"notes":        it.Notes,
+			"createdAt":    created,
+			"public":       pub,
+			"secretFields": secretFields,
+		})
+	}
+	if out == nil {
+		out = []map[string]any{}
+	}
+	return out
+}
+
+func (v *Vault) Save(item VaultItem) (VaultItem, error) {
+	if item.ID == "" {
+		item.ID = "vs_" + uuid.NewString()[:8]
+	}
+	if item.CreatedAt.IsZero() {
+		item.CreatedAt = time.Now()
+	}
+	if len(item.Secrets) > 0 {
+		enc, err := encryptMap(item.Secrets)
+		if err != nil {
+			return item, err
+		}
+		item.Secrets = enc
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	replaced := false
+	for i, it := range v.items {
+		if it.ID == item.ID {
+			// 若新 Secrets 为空则保留旧密文
+			if len(item.Secrets) == 0 {
+				item.Secrets = it.Secrets
+			}
+			v.items[i] = item
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		v.items = append(v.items, item)
+	}
+	return item, v.save()
+}
+
+func (v *Vault) Delete(id string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	next := make([]VaultItem, 0, len(v.items))
+	found := false
+	for _, it := range v.items {
+		if it.ID == id {
+			found = true
+			continue
+		}
+		next = append(next, it)
+	}
+	if !found {
+		return wrapErr("[notfound]", "未找到凭据 "+id)
+	}
+	v.items = next
+	return v.save()
+}
+
+// WipeAllSecrets 清空全部密文字段，保留条目元数据（忘记主密码重置用）
+func (v *Vault) WipeAllSecrets() error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	for i := range v.items {
+		v.items[i].Secrets = nil
+	}
+	return v.save()
+}
+
+func (v *Vault) Find(idOrLabel string) (VaultItem, map[string]string, bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	key := strings.TrimSpace(idOrLabel)
+	for _, it := range v.items {
+		if it.ID == key || strings.EqualFold(it.Label, key) {
+			return it, decryptMap(it.Secrets), true
+		}
+	}
+	return VaultItem{}, nil, false
+}
+
+func (v *Vault) SecretValue(id string) (string, bool) {
+	_, sec, ok := v.Find(id)
+	if !ok {
+		return "", false
+	}
+	if val, has := sec["value"]; has && val != "" {
+		return val, true
+	}
+	for _, val := range sec {
+		if val != "" {
+			return val, true
+		}
+	}
+	return "", false
+}
+
+// RevealField 解密指定敏感字段；field 空则取 value/token/password/首个非空
+func (v *Vault) RevealField(id, field string) (string, error) {
+	_, sec, ok := v.Find(id)
+	if !ok {
+		return "", wrapErr("[notfound]", "未找到凭据 "+id)
+	}
+	field = strings.TrimSpace(field)
+	if field != "" {
+		val, has := sec[field]
+		if !has || val == "" {
+			return "", wrapErr("[notfound]", "字段 "+field+" 不存在或为空")
+		}
+		return val, nil
+	}
+	for _, k := range []string{"value", "token", "password"} {
+		if val := sec[k]; val != "" {
+			return val, nil
+		}
+	}
+	for _, val := range sec {
+		if val != "" {
+			return val, nil
+		}
+	}
+	return "", wrapErr("[notfound]", "凭据无明文")
+}
+
+func encryptMap(fields map[string]string) (map[string]string, error) {
+	if len(fields) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]string, len(fields))
+	for k, v := range fields {
+		if v == "" {
+			out[k] = ""
+			continue
+		}
+		enc, err := crypto.EncryptText(v)
+		if err != nil {
+			return nil, fmt.Errorf("加密字段 %s 失败: %w", k, err)
+		}
+		out[k] = enc
+	}
+	return out, nil
+}
+
+func decryptMap(fields map[string]string) map[string]string {
+	out := make(map[string]string, len(fields))
+	for k, v := range fields {
+		if v == "" {
+			out[k] = ""
+			continue
+		}
+		plain, err := crypto.DecryptText(v)
+		if err != nil {
+			out[k] = ""
+			continue
+		}
+		out[k] = plain
+	}
+	return out
+}
+
+func isRedactionCapture(it VaultItem) bool {
+	if strings.HasPrefix(it.ID, "sv_") {
+		return true
+	}
+	if it.Public != nil && strings.TrimSpace(it.Public["rule"]) != "" {
+		return true
+	}
+	return false
+}

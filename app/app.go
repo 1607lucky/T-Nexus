@@ -1,0 +1,692 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"TNexus/crypto"
+	"TNexus/data"
+	"TNexus/mcp"
+
+	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+// App Wails 应用
+type App struct {
+	ctx    context.Context
+	mcpSvc *mcp.Service
+
+	winRestoreMu     sync.Mutex
+	chromeMaximised  bool
+	winRestoreSaved  bool
+	winRestoreX      int
+	winRestoreY      int
+	winRestoreW      int
+	winRestoreH      int
+	lastWinToggleAt  time.Time
+}
+
+func NewApp() *App {
+	return &App{}
+}
+
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	a.applyWindowTheme(a.GetThemeSettings().Mode)
+	a.startMCP()
+	a.startVaultIdleWatcher()
+	a.emitVaultStatus()
+}
+
+func (a *App) startVaultIdleWatcher() {
+	go func() {
+		t := time.NewTicker(15 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-a.ctx.Done():
+				return
+			case <-t.C:
+				if crypto.CheckIdleLock() {
+					a.onVaultLocked()
+				}
+			}
+		}
+	}()
+}
+
+func (a *App) shutdown(ctx context.Context) {
+	a.stopMCP()
+}
+
+func (a *App) applyWindowTheme(mode string) {
+	if a.ctx == nil {
+		return
+	}
+	switch mode {
+	case "dark":
+		wailsRuntime.WindowSetDarkTheme(a.ctx)
+		// 对齐设计令牌深色 --bg，避免顶栏/边缘露浅色缝
+		wailsRuntime.WindowSetBackgroundColour(a.ctx, 28, 30, 36, 255)
+	case "system":
+		wailsRuntime.WindowSetSystemDefaultTheme(a.ctx)
+	default:
+		wailsRuntime.WindowSetLightTheme(a.ctx)
+		wailsRuntime.WindowSetBackgroundColour(a.ctx, 255, 255, 255, 255)
+	}
+}
+
+// GetThemeSettings 主题设置
+func (a *App) GetThemeSettings() data.ThemeSettings {
+	return data.LoadThemeSettings()
+}
+
+// SaveThemeSettings 保存主题并广播
+func (a *App) SaveThemeSettings(settings data.ThemeSettings) error {
+	data.NormalizeThemeSettings(&settings)
+	if err := data.SaveThemeSettings(settings); err != nil {
+		return err
+	}
+	a.applyWindowTheme(settings.Mode)
+	if a.ctx != nil {
+		wailsRuntime.EventsEmit(a.ctx, "theme:changed", settings)
+	}
+	return nil
+}
+
+func (a *App) startMCP() {
+	if a.mcpSvc != nil {
+		return
+	}
+	a.mcpSvc = mcp.New()
+	a.mcpSvc.SetEmitter(func(event string, payload any) {
+		if a.ctx != nil {
+			wailsRuntime.EventsEmit(a.ctx, event, payload)
+		}
+	})
+	settings := a.mcpSvc.GetSettings()
+	if !settings.AutoStart {
+		if settings.Enabled {
+			settings.Enabled = false
+			_ = a.mcpSvc.UpdateSettings(settings)
+		}
+		return
+	}
+	if !settings.Enabled {
+		settings.Enabled = true
+		_ = a.mcpSvc.UpdateSettings(settings)
+		return
+	}
+	if err := a.mcpSvc.StartHTTP(); err != nil {
+		fmt.Println("MCP 启动失败:", err)
+	}
+	a.emitMCPStatusChanged()
+}
+
+func (a *App) stopMCP() {
+	if a.mcpSvc != nil {
+		a.mcpSvc.Stop()
+	}
+}
+
+func (a *App) emitMCPStatusChanged() {
+	if a.ctx == nil || a.mcpSvc == nil {
+		return
+	}
+	wailsRuntime.EventsEmit(a.ctx, "mcp:status-changed", a.mcpSvc.GetStatus())
+}
+
+func (a *App) GetMCPStatus() mcp.Status {
+	if a.mcpSvc == nil {
+		return mcp.Status{}
+	}
+	return a.mcpSvc.GetStatus()
+}
+
+func (a *App) GetMCPSettings() mcp.Settings {
+	if a.mcpSvc == nil {
+		return mcp.Settings{}
+	}
+	return a.mcpSvc.GetSettings()
+}
+
+func (a *App) SaveMCPSettings(in mcp.Settings) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return nil
+	}
+	err := a.mcpSvc.UpdateSettings(in)
+	a.emitMCPStatusChanged()
+	return err
+}
+
+func (a *App) GetMCPSnippets() mcp.ClientSnippet {
+	if a.mcpSvc == nil {
+		return mcp.ClientSnippet{}
+	}
+	return a.mcpSvc.Snippets()
+}
+
+func (a *App) ListMCPTokens() []mcp.Token {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListTokens()
+}
+
+func (a *App) IssueMCPToken(opts mcp.IssueOpts) (mcp.IssuedToken, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return mcp.IssuedToken{}, err
+	}
+	if a.mcpSvc == nil {
+		return mcp.IssuedToken{}, fmt.Errorf("MCP 服务未初始化")
+	}
+	return a.mcpSvc.IssueToken(opts)
+}
+
+func (a *App) UpdateMCPToken(opts mcp.UpdateTokenOpts) (mcp.Token, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return mcp.Token{}, err
+	}
+	if a.mcpSvc == nil {
+		return mcp.Token{}, fmt.Errorf("MCP 服务未初始化")
+	}
+	return a.mcpSvc.UpdateToken(opts)
+}
+
+func (a *App) RevokeMCPToken(id string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.RevokeToken(id)
+}
+
+func (a *App) InstallCursorMCP(opts mcp.IssueOpts) (mcp.IssuedToken, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return mcp.IssuedToken{}, err
+	}
+	if a.mcpSvc == nil {
+		return mcp.IssuedToken{}, fmt.Errorf("MCP 服务未初始化")
+	}
+	st := a.mcpSvc.GetSettings()
+	if !st.Enabled {
+		st.Enabled = true
+		if err := a.mcpSvc.UpdateSettings(st); err != nil {
+			return mcp.IssuedToken{}, err
+		}
+	}
+	issued, err := a.mcpSvc.InstallCursor(opts)
+	a.emitMCPStatusChanged()
+	return issued, err
+}
+
+func (a *App) ListMCPClients() []mcp.ClientLink {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListClientLinks()
+}
+
+func (a *App) InstallMCPClient(id string, opts mcp.InstallOpts) (mcp.IssuedToken, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return mcp.IssuedToken{}, err
+	}
+	if a.mcpSvc == nil {
+		return mcp.IssuedToken{}, fmt.Errorf("MCP 服务未初始化")
+	}
+	st := a.mcpSvc.GetSettings()
+	if !st.Enabled {
+		st.Enabled = true
+		if err := a.mcpSvc.UpdateSettings(st); err != nil {
+			return mcp.IssuedToken{}, err
+		}
+	}
+	issued, err := a.mcpSvc.InstallClient(id, opts)
+	a.emitMCPStatusChanged()
+	return issued, err
+}
+
+func (a *App) UninstallMCPClient(id string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return nil
+	}
+	err := a.mcpSvc.UninstallClient(id)
+	a.emitMCPStatusChanged()
+	return err
+}
+
+func (a *App) WriteMCPGuidance(clientID string) (mcp.GuidanceStatus, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return mcp.GuidanceStatus{}, err
+	}
+	if a.mcpSvc == nil {
+		return mcp.GuidanceStatus{}, fmt.Errorf("MCP 服务未初始化")
+	}
+	return a.mcpSvc.WriteGuidance(clientID)
+}
+
+func (a *App) GetMCPGuidancePreview(clientID string) string {
+	if a.mcpSvc == nil {
+		return ""
+	}
+	return a.mcpSvc.GuidancePreview(clientID)
+}
+
+func (a *App) ListMCPApprovals() []mcp.ApprovalItem {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListApprovals()
+}
+
+func (a *App) ResolveMCPApproval(id string, allow bool, reason string) error {
+	if a.mcpSvc == nil {
+		return fmt.Errorf("MCP 服务未初始化")
+	}
+	return a.mcpSvc.ResolveApproval(id, allow, reason)
+}
+
+func (a *App) ResolveMCPApprovalBatch(ids []string, allow bool, reason string) error {
+	if a.mcpSvc == nil {
+		return fmt.Errorf("MCP 服务未初始化")
+	}
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if err := a.mcpSvc.ResolveApproval(id, allow, reason); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// GetMCPApprovalContext 审批页上下文：该服务器/库最近审计
+func (a *App) GetMCPApprovalContext(server string) []mcp.AuditEntry {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ApprovalContext(server, 8)
+}
+
+func (a *App) ListServers() []mcp.Server {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListServerRecordsPublic()
+}
+
+func (a *App) SaveServer(in mcp.Server) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return fmt.Errorf("MCP 服务未初始化")
+	}
+	if strings.TrimSpace(in.Alias) == "" && strings.TrimSpace(in.Name) == "" {
+		return fmt.Errorf("请填写服务器别名")
+	}
+	err := a.mcpSvc.SaveServer(in)
+	a.emitMCPStatusChanged()
+	return err
+}
+
+func (a *App) DeleteServer(alias string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return nil
+	}
+	err := a.mcpSvc.DeleteServer(alias)
+	a.emitMCPStatusChanged()
+	return err
+}
+
+func (a *App) TestServerConnection(alias string) (map[string]any, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return nil, err
+	}
+	if a.mcpSvc == nil {
+		return nil, fmt.Errorf("MCP 服务未初始化")
+	}
+	return a.mcpSvc.TestServerConnection(alias)
+}
+
+func (a *App) ListDatabases() []mcp.Database {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListDatabaseRecordsPublic()
+}
+
+func (a *App) SaveDatabase(in mcp.Database) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return fmt.Errorf("MCP 服务未初始化")
+	}
+	err := a.mcpSvc.SaveDatabase(in)
+	a.emitMCPStatusChanged()
+	return err
+}
+
+func (a *App) DeleteDatabase(alias string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return nil
+	}
+	err := a.mcpSvc.DeleteDatabase(alias)
+	a.emitMCPStatusChanged()
+	return err
+}
+
+func (a *App) TestDatabaseConnection(alias string) (map[string]any, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return nil, err
+	}
+	if a.mcpSvc == nil {
+		return nil, fmt.Errorf("MCP 服务未初始化")
+	}
+	return a.mcpSvc.TestDatabaseConnection(alias)
+}
+
+func (a *App) ListVaultItems(server string) []map[string]any {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListInstalledPublic(server)
+}
+
+func (a *App) SaveVaultItem(opts mcp.SaveInstalledOpts) (map[string]any, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return nil, err
+	}
+	if a.mcpSvc == nil {
+		return nil, fmt.Errorf("MCP 服务未初始化")
+	}
+	return a.mcpSvc.SaveInstalledManual(opts)
+}
+
+func (a *App) DeleteVaultItem(id string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.DeleteInstalled(id)
+}
+
+func (a *App) ListSensitiveItems() []map[string]any {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListSensitiveMeta()
+}
+
+func (a *App) RevealSensitiveItem(id string) (string, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return "", err
+	}
+	if a.mcpSvc == nil {
+		return "", fmt.Errorf("MCP 未初始化")
+	}
+	return a.mcpSvc.RevealSensitive(id)
+}
+
+func (a *App) DiscardSensitiveItem(id string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.DiscardSensitive(id)
+}
+
+func (a *App) PurgeSensitiveItems() (int, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return 0, err
+	}
+	if a.mcpSvc == nil {
+		return 0, nil
+	}
+	return a.mcpSvc.ExpireSensitiveVault()
+}
+
+func (a *App) PromoteSensitiveItem(opts mcp.PromoteSensitiveOpts) (map[string]any, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return nil, err
+	}
+	if a.mcpSvc == nil {
+		return nil, fmt.Errorf("MCP 未初始化")
+	}
+	return a.mcpSvc.PromoteSensitive(opts)
+}
+
+func (a *App) ListSkills() []map[string]any {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListSkillsPublic()
+}
+
+func (a *App) GetVaultStatus() crypto.Status {
+	crypto.CheckIdleLock()
+	return crypto.GetStatus()
+}
+
+func (a *App) UnlockVault(masterPassword string) error {
+	if err := crypto.Unlock(masterPassword); err != nil {
+		return err
+	}
+	crypto.TouchActivity()
+	a.emitVaultStatus()
+	return nil
+}
+
+func (a *App) LockVault() {
+	crypto.Lock()
+	a.onVaultLocked()
+}
+
+func (a *App) SetVaultMasterPassword(password, confirm string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if err := crypto.SetMasterPassword(password, confirm); err != nil {
+		return err
+	}
+	a.emitVaultStatus()
+	return nil
+}
+
+func (a *App) ChangeVaultMasterPassword(oldPass, newPass, confirm string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if err := crypto.ChangeMasterPassword(oldPass, newPass, confirm); err != nil {
+		return err
+	}
+	a.emitVaultStatus()
+	return nil
+}
+
+func (a *App) DisableVaultMasterPassword(password string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if err := crypto.DisableMasterPassword(password); err != nil {
+		return err
+	}
+	a.emitVaultStatus()
+	return nil
+}
+
+func (a *App) SetVaultIdleLockMinutes(minutes int) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if err := crypto.SetIdleLockMinutes(minutes); err != nil {
+		return err
+	}
+	a.emitVaultStatus()
+	return nil
+}
+
+// VaultTouchActivity 前端活动心跳，重置空闲锁定计时
+func (a *App) VaultTouchActivity() {
+	if crypto.IsLocked() {
+		return
+	}
+	crypto.TouchActivity()
+}
+
+// ResetVaultForgotMasterPassword 忘记主密码：清空全部凭据密文，换新 DEK，关闭主密码（无需旧密码）
+func (a *App) ResetVaultForgotMasterPassword() error {
+	if a.mcpSvc != nil {
+		if err := a.mcpSvc.WipeAllCredentialSecrets(); err != nil {
+			return err
+		}
+	}
+	if err := crypto.ResetForgotMasterPassword(); err != nil {
+		return err
+	}
+	a.emitVaultStatus()
+	return nil
+}
+
+func (a *App) emitVaultStatus() {
+	if a.ctx != nil {
+		wailsRuntime.EventsEmit(a.ctx, "vault:status", crypto.GetStatus())
+	}
+}
+
+func (a *App) TrustHostKey(host string, port int, fingerprint string, persistent bool) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if persistent {
+		return data.GlobalHostKeyManager().Trust(host, port, fingerprint)
+	}
+	data.GlobalHostKeyManager().TrustSession(host, port, fingerprint)
+	return nil
+}
+
+func (a *App) ListTrustedHosts() []data.KnownHostRecord {
+	return data.GlobalHostKeyManager().List()
+}
+
+func (a *App) RemoveTrustedHost(host string, port int) error {
+	return data.GlobalHostKeyManager().Remove(host, port)
+}
+
+func (a *App) QueryMCPAudit(limit int) []mcp.AuditEntry {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	return a.mcpSvc.QueryAudit(limit)
+}
+
+// GetMCPAuditStorage 审计落盘条数与文件大小
+func (a *App) GetMCPAuditStorage() mcp.AuditStorage {
+	if a.mcpSvc == nil {
+		return mcp.AuditStorage{}
+	}
+	return a.mcpSvc.AuditStorage()
+}
+
+// PurgeMCPAudit 按保留策略清理过期审计
+func (a *App) PurgeMCPAudit() (int, error) {
+	if a.mcpSvc == nil {
+		return 0, nil
+	}
+	return a.mcpSvc.PurgeAuditByRetention()
+}
+
+// ExportConfigBackup 弹出保存对话框，导出加密配置 zip（默认不含审计日志）。
+func (a *App) ExportConfigBackup(includeAudit bool) (string, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return "", err
+	}
+	if a.mcpSvc == nil {
+		return "", fmt.Errorf("MCP 未初始化")
+	}
+	if a.ctx == nil {
+		return "", fmt.Errorf("应用未就绪")
+	}
+	path, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+		Title:           "导出 T-Nexus 加密配置备份",
+		DefaultFilename: fmt.Sprintf("t-nexus-backup-%s.zip", time.Now().Format("20060102")),
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "Zip", Pattern: "*.zip"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(path) == "" {
+		return "", fmt.Errorf("已取消")
+	}
+	return a.mcpSvc.ExportConfigBackup(path, includeAudit)
+}
+
+// ImportConfigBackup 选择 zip 恢复加密配置；返回本机预导入备份目录路径。
+func (a *App) ImportConfigBackup() (string, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return "", err
+	}
+	if a.mcpSvc == nil {
+		return "", fmt.Errorf("MCP 未初始化")
+	}
+	if a.ctx == nil {
+		return "", fmt.Errorf("应用未就绪")
+	}
+	path, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "导入 T-Nexus 加密配置备份",
+		Filters: []wailsRuntime.FileFilter{
+			{DisplayName: "Zip", Pattern: "*.zip"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(path) == "" {
+		return "", fmt.Errorf("已取消")
+	}
+	return a.mcpSvc.ImportConfigBackup(path)
+}
+
+// TestMCPProxy 用当前或传入的代理配置测连通
+func (a *App) TestMCPProxy(testURL string) error {
+	if err := a.requireUnlocked(); err != nil {
+		return err
+	}
+	if a.mcpSvc == nil {
+		return fmt.Errorf("MCP 未初始化")
+	}
+	return a.mcpSvc.TestProxy(testURL)
+}
+
+// Startup / Shutdown 供 main 绑定
+func (a *App) Startup(ctx context.Context)  { a.startup(ctx) }
+func (a *App) Shutdown(ctx context.Context) { a.shutdown(ctx) }

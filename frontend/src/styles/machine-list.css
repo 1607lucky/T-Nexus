@@ -1,0 +1,629 @@
+/* 共享布局令牌见 theme.css :root；此处为列表与工具栏工具类 */
+
+/* 窄栏居中（连接历史 / 首页仅 Shell 时） */
+.app-surface-narrow {
+  width: 100%;
+  max-width: var(--app-content-narrow);
+  margin-left: auto;
+  margin-right: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+}
+
+/* 工具栏：搜索 + 操作 */
+.app-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-toolbar-gap);
+}
+
+.app-toolbar-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-toolbar-search.compact {
+  flex: 0 0 auto;
+  width: 160px;
+}
+
+.app-toolbar-search .el-input__wrapper {
+  border-radius: var(--app-radius-md);
+}
+
+/* 空状态 */
+.app-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  min-height: 160px;
+  padding: 40px 16px;
+  box-sizing: border-box;
+}
+
+.app-empty-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--app-text-secondary, var(--app-text));
+}
+
+.app-empty-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--app-text-muted);
+  line-height: 1.4;
+}
+
+.app-empty-desc + .el-button,
+.app-empty .el-button {
+  margin-top: 6px;
+}
+
+/* 分区小标题 */
+.app-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 4px;
+}
+
+.app-section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--app-text-muted);
+}
+
+/* 机器列表容器 */
+.ml-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-xl);
+  background: var(--app-card-bg, var(--app-panel-bg));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  box-sizing: border-box;
+}
+
+.ml-item {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px 10px 10px;
+  border-radius: var(--app-radius-md);
+  cursor: pointer;
+  outline: none;
+  transition: background 0.12s ease;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+
+.ml-item:hover,
+.ml-item:focus-visible {
+  background: var(--app-accent-bg);
+}
+
+.ml-item.connecting {
+  background: color-mix(in srgb, var(--app-accent-color) 10%, transparent);
+}
+
+.ml-machine-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--app-radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--app-text-muted);
+  background: color-mix(in srgb, var(--app-text-muted) 10%, transparent);
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.ml-item:hover .ml-machine-icon,
+.ml-item:focus-visible .ml-machine-icon {
+  color: var(--app-accent-color);
+  background: color-mix(in srgb, var(--app-accent-color) 16%, transparent);
+}
+
+.ml-item.connected .ml-machine-icon {
+  color: var(--app-accent-color);
+  background: color-mix(in srgb, var(--app-accent-color) 14%, transparent);
+}
+
+.ml-item.connecting .ml-machine-icon {
+  color: var(--app-accent-color);
+  background: color-mix(in srgb, var(--app-accent-color) 16%, transparent);
+}
+
+.ml-item.connected:hover .ml-machine-icon,
+.ml-item.connected:focus-visible .ml-machine-icon {
+  color: var(--app-accent-color);
+  background: color-mix(in srgb, var(--app-accent-color) 18%, transparent);
+}
+
+/* 兼容旧类名：点样式映射到图标槽 */
+.ml-dot {
+  display: none;
+}
+
+.ml-body {
+  min-width: 0;
+}
+
+.ml-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ml-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-pin {
+  flex-shrink: 0;
+  color: var(--el-color-warning, #e6a23c);
+}
+
+.ml-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--app-accent-color);
+  background: color-mix(in srgb, var(--app-accent-color) 14%, transparent);
+}
+
+.ml-badge.connecting,
+.ml-badge.is-muted {
+  color: var(--app-accent-color);
+  background: var(--app-accent-bg);
+}
+
+.ml-badge.is-group {
+  color: var(--app-text-muted);
+  background: color-mix(in srgb, var(--app-text-muted) 12%, transparent);
+}
+
+/* 机器列表右键菜单 */
+.ctx-menu {
+  position: fixed;
+  z-index: 4000;
+  margin: 0;
+  padding: 4px 0;
+  min-width: 120px;
+  list-style: none;
+  background: var(--app-panel-bg, #1e1e1e);
+  border: 1px solid var(--app-border, #333);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.ctx-menu li {
+  padding: 6px 14px;
+  font-size: 13px;
+  color: var(--app-text, #e6e6e6);
+  cursor: pointer;
+}
+
+.ctx-menu li:hover {
+  background: var(--app-accent-bg, rgba(64, 158, 255, 0.15));
+  color: var(--app-accent-color, #409eff);
+}
+
+.ctx-menu li.danger {
+  color: #f56c6c;
+}
+
+.ctx-menu li.danger:hover {
+  background: color-mix(in srgb, #f56c6c 12%, transparent);
+  color: #f56c6c;
+}
+
+.ml-item.is-context-target,
+.board-card.is-context-target {
+  background: var(--app-accent-bg);
+}
+
+.ml-addr {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--app-text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.ml-tag {
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  color: var(--app-accent-color);
+  background: var(--app-accent-bg);
+  border: 1px solid color-mix(in srgb, var(--app-accent-color) 28%, transparent);
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-side {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ml-side-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  position: relative;
+  padding-right: 22px;
+}
+
+.ml-meta-time {
+  font-size: 12px;
+  color: var(--app-text-secondary);
+  white-space: nowrap;
+}
+
+.ml-meta-count {
+  font-size: 11px;
+  color: var(--app-text-muted);
+  white-space: nowrap;
+}
+
+.ml-icon-btn {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: var(--app-radius-md);
+  background: transparent;
+  color: var(--app-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  opacity: 0;
+}
+
+.ml-item:hover .ml-icon-btn,
+.ml-item:focus-within .ml-icon-btn,
+.ml-icon-btn:focus-visible {
+  opacity: 1;
+}
+
+.ml-icon-btn:hover {
+  color: var(--app-accent-color);
+  background: var(--app-accent-bg);
+}
+
+.ml-icon-btn.is-danger:hover {
+  color: #f56c6c;
+  background: color-mix(in srgb, #f56c6c 12%, transparent);
+}
+
+.ml-side-meta .ml-icon-btn {
+  position: absolute;
+  right: -2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border-radius: var(--app-radius-sm);
+}
+
+.ml-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ml-group-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--app-border) 80%, transparent);
+  border-radius: var(--app-radius-md);
+  background: color-mix(in srgb, var(--app-inset-bg, var(--app-panel-bg)) 72%, transparent);
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.ml-group-head:hover {
+  border-color: color-mix(in srgb, var(--app-accent-color) 35%, var(--app-border));
+  background: color-mix(in srgb, var(--app-accent-color) 8%, var(--app-card-bg));
+}
+
+.ml-group-head:focus-visible {
+  outline: none;
+  border-color: var(--app-accent-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-accent-color) 22%, transparent);
+}
+
+.ml-group.is-open > .ml-group-head {
+  border-color: color-mix(in srgb, var(--app-accent-color) 28%, var(--app-border));
+  background: color-mix(in srgb, var(--app-accent-color) 6%, var(--app-card-bg));
+}
+
+.ml-group-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--app-accent-color);
+  background: color-mix(in srgb, var(--app-accent-color) 14%, transparent);
+  flex-shrink: 0;
+}
+
+.ml-group-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ml-group-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--app-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ml-group-sub {
+  display: none;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--app-text-muted);
+}
+
+.ml-group-count {
+  flex-shrink: 0;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  text-align: center;
+  color: var(--app-text-secondary, var(--app-text-muted));
+  background: color-mix(in srgb, var(--app-text-muted) 14%, transparent);
+}
+
+.ml-group-caret {
+  font-size: 13px;
+  color: var(--app-text-muted);
+  transition: transform 0.18s ease, color 0.15s ease;
+  flex-shrink: 0;
+}
+
+.ml-group-head:hover .ml-group-caret,
+.ml-group.is-open > .ml-group-head .ml-group-caret {
+  color: var(--app-accent-color);
+}
+
+.ml-group-caret.open {
+  transform: rotate(90deg);
+}
+
+.ml-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ml-stack.is-grid {
+  gap: 14px;
+}
+
+.ml-list--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 8px;
+  padding: 10px;
+}
+
+.ml-list--grid .ml-item {
+  min-width: 0;
+}
+
+/* 首页等场景：与任务 item-card 对齐的卡片行 */
+.ml-stack--cards {
+  gap: 8px;
+}
+
+.ml-stack--cards .ml-group {
+  gap: 8px;
+}
+
+.ml-stack--cards .ml-group-head {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 52px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border-color: var(--app-card-border);
+  background: color-mix(in srgb, var(--app-card-bg) 88%, var(--app-inset-bg, var(--app-panel-bg)));
+  box-shadow: var(--app-surface-shadow, none);
+}
+
+.ml-stack--cards .ml-group-head:hover {
+  border-color: var(--app-accent-color);
+  background: var(--app-card-active-bg);
+  transform: translateY(-1px);
+}
+
+.ml-stack--cards .ml-group.is-open > .ml-group-head {
+  border-color: color-mix(in srgb, var(--app-accent-color) 45%, var(--app-card-border));
+  background: var(--app-card-active-bg);
+}
+
+.ml-stack--cards .ml-group-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.ml-stack--cards .ml-group-name {
+  font-size: 14px;
+}
+
+.ml-stack--cards .ml-group-sub {
+  display: block;
+  font-size: 12px;
+}
+
+.ml-stack--cards .ml-group-count {
+  display: none;
+}
+
+.ml-stack--cards .ml-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ml-stack--cards.is-grid .ml-list,
+.ml-stack--cards .ml-list--grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+/* 仅分组展开后的子列表保留轻微缩进，不加强调色竖线 */
+.ml-stack--cards .ml-group.is-open > .ml-list {
+  padding-left: 10px;
+}
+
+.ml-stack--cards.is-grid .ml-group.is-open > .ml-list,
+.ml-stack--cards .ml-group.is-open > .ml-list--grid {
+  padding-left: 12px;
+}
+
+.ml-stack--cards .ml-item {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 12px;
+  border: 1px solid var(--app-card-border);
+  border-radius: 10px;
+  background: var(--app-card-bg);
+  box-shadow: var(--app-surface-shadow, none);
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ml-stack--cards .ml-item:hover,
+.ml-stack--cards .ml-item:focus-visible {
+  border-color: var(--app-accent-color);
+  background: var(--app-card-active-bg);
+  transform: translateY(-1px);
+}
+
+.ml-stack--cards .ml-item.connecting {
+  background: var(--app-card-active-bg);
+}
+
+.ml-stack--cards .ml-machine-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+
+.ml-stack--cards .ml-name {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ml-stack--cards .ml-addr {
+  margin-top: 2px;
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.ml-stack--cards .ml-side--meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ml-card-badge {
+  font-size: 11px;
+  color: var(--app-text-muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--app-text-muted) 12%, transparent);
+  white-space: nowrap;
+}
+
+.ml-card-badge.is-accent {
+  color: var(--app-accent-color);
+  background: var(--app-accent-bg);
+}
+
+.ml-card-badge.is-muted {
+  opacity: 0.85;
+}
+
+.ml-actions-fade {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.ml-item:hover .ml-actions-fade,
+.ml-item:focus-within .ml-actions-fade {
+  opacity: 1;
+}

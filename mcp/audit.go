@@ -1,0 +1,318 @@
+package mcp
+
+import (
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type AuditEntry struct {
+	ID           string   `json:"id,omitempty"`
+	Time         string   `json:"time"`
+	Source       string   `json:"source"`
+	Caller       string   `json:"caller,omitempty"`
+	Tool         string   `json:"tool"`
+	Server       string   `json:"server,omitempty"`
+	Params       string   `json:"params,omitempty"`
+	Result       string   `json:"result,omitempty"`
+	Decision     string   `json:"decision,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
+	Ms           int64    `json:"ms,omitempty"`
+	SensitiveIDs []string `json:"sensitiveIds,omitempty"`
+}
+
+// AuditFilter 审计查询过滤
+type AuditFilter struct {
+	Tool     string `json:"tool"`
+	Server   string `json:"server"`
+	Source   string `json:"source"`
+	Decision string `json:"decision"`
+	Keyword  string `json:"keyword"`
+	Limit    int    `json:"limit"`
+	Offset   int    `json:"offset"`
+}
+
+type AuditLog struct {
+	mu sync.Mutex
+}
+
+func newAuditLog() *AuditLog {
+	return &AuditLog{}
+}
+
+// AuditStorage 审计落盘占用（条数 + 文件字节）
+type AuditStorage struct {
+	Entries int64  `json:"entries"`
+	Bytes   int64  `json:"bytes"`
+	Path    string `json:"path,omitempty"`
+}
+
+// Storage 统计 audit.jsonl 条数与文件大小（不解析 JSON）
+func (a *AuditLog) Storage() AuditStorage {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	root, err := homeDir()
+	if err != nil {
+		return AuditStorage{}
+	}
+	path := join(root, auditFile)
+	st, err := os.Stat(path)
+	if err != nil {
+		return AuditStorage{Path: path}
+	}
+	out := AuditStorage{Bytes: st.Size(), Path: path}
+	if st.Size() == 0 {
+		return out
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return out
+	}
+	defer f.Close()
+	buf := make([]byte, 64*1024)
+	var lines, lastNonNL int64
+	for {
+		k, e := f.Read(buf)
+		for i := 0; i < k; i++ {
+			if buf[i] == '\n' {
+				lines++
+				lastNonNL = 0
+			} else {
+				lastNonNL = 1
+			}
+		}
+		if e != nil {
+			break
+		}
+	}
+	out.Entries = lines + lastNonNL
+	return out
+}
+
+func (a *AuditLog) Append(e AuditEntry) AuditEntry {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if e.ID == "" {
+		e.ID = "aud_" + uuid.NewString()[:12]
+	}
+	if e.Time == "" {
+		e.Time = time.Now().Format(time.RFC3339)
+	}
+	root, err := homeDir()
+	if err != nil {
+		return e
+	}
+	path := join(root, auditFile)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		return e
+	}
+	defer f.Close()
+	b, _ := json.Marshal(e)
+	_, _ = f.Write(append(b, '\n'))
+	return e
+}
+
+func (a *AuditLog) readAllUnlocked() []AuditEntry {
+	root, err := homeDir()
+	if err != nil {
+		return nil
+	}
+	b, err := os.ReadFile(join(root, auditFile))
+	if err != nil {
+		return nil
+	}
+	var out []AuditEntry
+	for _, line := range splitLines(string(b)) {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		var e AuditEntry
+		if json.Unmarshal([]byte(line), &e) == nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (a *AuditLog) Query(limit int) []AuditEntry {
+	return a.QueryFilter(AuditFilter{Limit: limit})
+}
+
+func (a *AuditLog) QueryFilter(filter AuditFilter) []AuditEntry {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	limit := filter.Limit
+	if limit <= 0 || limit > 5000 {
+		limit = 200
+	}
+	raw := a.readAllUnlocked()
+	var matched []AuditEntry
+	for _, e := range raw {
+		if matchAudit(e, filter) {
+			matched = append(matched, e)
+		}
+	}
+	for i, j := 0, len(matched)-1; i < j; i, j = i+1, j-1 {
+		matched[i], matched[j] = matched[j], matched[i]
+	}
+	off := filter.Offset
+	if off < 0 {
+		off = 0
+	}
+	if off >= len(matched) {
+		return []AuditEntry{}
+	}
+	matched = matched[off:]
+	if len(matched) > limit {
+		matched = matched[:limit]
+	}
+	return matched
+}
+
+func matchAudit(e AuditEntry, f AuditFilter) bool {
+	if t := strings.TrimSpace(f.Tool); t != "" && !strings.EqualFold(e.Tool, t) {
+		return false
+	}
+	if sv := strings.TrimSpace(f.Server); sv != "" && !strings.EqualFold(e.Server, sv) {
+		return false
+	}
+	if src := strings.TrimSpace(f.Source); src != "" && !strings.EqualFold(e.Source, src) {
+		return false
+	}
+	if d := strings.TrimSpace(f.Decision); d != "" && normalizeDecision(e.Decision) != normalizeDecision(d) {
+		return false
+	}
+	if kw := strings.TrimSpace(f.Keyword); kw != "" {
+		low := strings.ToLower(kw)
+		hay := strings.ToLower(strings.Join([]string{
+			e.ID, e.Tool, e.Server, e.Source, e.Caller, e.Decision, e.Reason, e.Params, e.Result,
+		}, " "))
+		if !strings.Contains(hay, low) {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *AuditLog) ExportJSONL(path string, filter AuditFilter) error {
+	if filter.Limit <= 0 {
+		filter.Limit = 5000
+	}
+	items := a.QueryFilter(filter)
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	for i := len(items) - 1; i >= 0; i-- {
+		b, _ := json.Marshal(items[i])
+		if _, err := f.Write(append(b, '\n')); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *AuditLog) ExportCSV(path string, filter AuditFilter) error {
+	if filter.Limit <= 0 {
+		filter.Limit = 5000
+	}
+	items := a.QueryFilter(filter)
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	w := csv.NewWriter(f)
+	_ = w.Write([]string{"id", "time", "source", "caller", "tool", "server", "decision", "reason", "ms", "sensitiveIds", "params", "result"})
+	for i := len(items) - 1; i >= 0; i-- {
+		e := items[i]
+		_ = w.Write([]string{
+			e.ID, e.Time, e.Source, e.Caller, e.Tool, e.Server, e.Decision, e.Reason,
+			fmt.Sprintf("%d", e.Ms), strings.Join(e.SensitiveIDs, " "), e.Params, e.Result,
+		})
+	}
+	w.Flush()
+	return w.Error()
+}
+
+func normalizeDecision(d string) string {
+	switch strings.ToLower(strings.TrimSpace(d)) {
+	case "auto", "success", "passed", "completed":
+		return "auto"
+	case "approved", "manual", "human":
+		return "approved"
+	case "denied", "rejected", "error", "timeout":
+		return "denied"
+	case "blocked":
+		return "blocked"
+	case "cancelled", "pending", "approval":
+		return "cancelled"
+	default:
+		return d
+	}
+}
+
+// PurgeOlderThan 删除保留天数之前的审计；days<=0 表示永久保留（不清理）
+func (a *AuditLog) PurgeOlderThan(days int) (removed int, err error) {
+	if days <= 0 {
+		return 0, nil
+	}
+	cutoff := time.Now().AddDate(0, 0, -days).Format(time.RFC3339)
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	root, err := homeDir()
+	if err != nil {
+		return 0, err
+	}
+	path := join(root, auditFile)
+	all := a.readAllUnlocked()
+	var keep []AuditEntry
+	for _, e := range all {
+		if e.Time >= cutoff {
+			keep = append(keep, e)
+		} else {
+			removed++
+		}
+	}
+	if removed == 0 {
+		return 0, nil
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	for _, e := range keep {
+		raw, _ := json.Marshal(e)
+		if _, err := f.Write(append(raw, '\n')); err != nil {
+			return removed, err
+		}
+	}
+	return removed, nil
+}
+
+func splitLines(s string) []string {
+	var out []string
+	start := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\n' {
+			if i > start {
+				out = append(out, s[start:i])
+			}
+			start = i + 1
+		}
+	}
+	if start < len(s) {
+		out = append(out, s[start:])
+	}
+	return out
+}

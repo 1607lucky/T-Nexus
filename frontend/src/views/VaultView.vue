@@ -1,0 +1,305 @@
+<template>
+  <div class="view-page">
+    <header class="page-head">
+      <div class="head-row">
+        <div>
+          <h2 class="hub-main-title">凭据库</h2>
+          <p class="page-desc">人录入敏感值；AI 只能用 vaultId / &#123;&#123;vault:id&#125;&#125;，永不回传明文</p>
+        </div>
+        <el-button type="primary" size="small" @click="openCreate">+ 登记凭据</el-button>
+      </div>
+    </header>
+    <div class="page-scroll">
+      <section class="app-card">
+        <h3 class="sec-title">服务凭据</h3>
+        <el-table :data="items" size="small" empty-text="暂无凭据">
+          <el-table-column prop="id" label="ID" width="110" />
+          <el-table-column prop="label" label="标签" min-width="120" show-overflow-tooltip />
+          <el-table-column prop="kind" label="类型" width="110" />
+          <el-table-column prop="serverAlias" label="服务器" width="110">
+            <template #default="{ row }">{{ row.serverAlias || '共用' }}</template>
+          </el-table-column>
+          <el-table-column label="敏感字段" width="120">
+            <template #default="{ row }">{{ (row.secretFields || []).join(', ') || '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="notes" label="备注" min-width="120" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.notes || '—' }}</template>
+          </el-table-column>
+          <el-table-column label="创建" width="170">
+            <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="80" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="danger" @click="remove(row.id)">删除</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </section>
+
+      <section class="app-card" style="margin-top:14px">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h3 class="sec-title" style="margin:0">出口脱敏捕获</h3>
+          <el-button size="small" @click="purgeSensitive">清理过期</el-button>
+        </div>
+        <p class="hint">MCP 出口命中脱敏规则时被动入库（加密）；可查看/转服务凭据/标假阳性。明文仅本机 Reveal。</p>
+        <el-table :data="sensitiveItems" size="small" empty-text="暂无捕获">
+          <el-table-column prop="id" label="ID" width="110" />
+          <el-table-column prop="rule" label="规则" width="160" />
+          <el-table-column prop="kind" label="类型" width="100" />
+          <el-table-column prop="server" label="服务器" width="100" />
+          <el-table-column prop="status" label="状态" width="90" />
+          <el-table-column label="捕获" width="170">
+            <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="200" fixed="right">
+            <template #default="{ row }">
+              <el-button v-if="row.hasValue" link type="primary" @click="revealSensitive(row.id)">查看</el-button>
+              <el-button v-if="row.hasValue" link @click="openPromote(row)">转凭据</el-button>
+              <el-button link type="danger" @click="discardSensitive(row.id)">假阳性</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+      </section>
+    </div>
+
+    <el-dialog
+      v-model="dialogOpen"
+      title="登记服务凭据"
+      width="480px"
+      append-to-body
+      destroy-on-close
+      @closed="resetForm"
+    >
+      <el-form label-position="top" size="small">
+        <el-form-item label="服务器">
+          <el-select
+            v-model="form.server"
+            clearable
+            filterable
+            style="width:100%"
+            placeholder="不选 = 共用凭据"
+          >
+            <el-option v-for="a in serverAliases" :key="a" :label="a" :value="a" />
+          </el-select>
+          <p class="field-hint">可不选服务器，表示各机共用的凭据。</p>
+        </el-form-item>
+        <el-form-item label="标签" required>
+          <el-input v-model="form.label" placeholder="MySQL / stripe_key" />
+        </el-form-item>
+        <el-form-item label="类型">
+          <el-select v-model="form.kind" filterable allow-create style="width:100%">
+            <el-option label="credential" value="credential" />
+            <el-option label="token" value="token" />
+            <el-option label="mysql_conn" value="mysql_conn" />
+            <el-option label="redis_conn" value="redis_conn" />
+            <el-option label="postgres_conn" value="postgres_conn" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="字段名">
+          <el-input v-model="form.field" placeholder="password / token" />
+        </el-form-item>
+        <el-form-item label="敏感值" required>
+          <el-input v-model="form.value" type="password" show-password placeholder="不会回显到列表" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="form.notes" type="textarea" :rows="2" placeholder="用途、到期提醒等" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogOpen = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="promoteOpen"
+      title="转为服务凭据"
+      width="480px"
+      append-to-body
+      destroy-on-close
+    >
+      <el-form label-position="top" size="small">
+        <el-form-item label="捕获 ID">
+          <el-input :model-value="promoteForm.id" disabled />
+        </el-form-item>
+        <el-form-item label="服务器">
+          <el-select
+            v-model="promoteForm.server"
+            clearable
+            filterable
+            style="width:100%"
+            placeholder="不选 = 共用凭据"
+          >
+            <el-option v-for="a in serverAliases" :key="a" :label="a" :value="a" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="标签" required>
+          <el-input v-model="promoteForm.label" />
+        </el-form-item>
+        <el-form-item label="类型">
+          <el-select v-model="promoteForm.kind" filterable allow-create style="width:100%">
+            <el-option label="credential" value="credential" />
+            <el-option label="token" value="token" />
+            <el-option label="mysql_conn" value="mysql_conn" />
+            <el-option label="redis_conn" value="redis_conn" />
+            <el-option label="postgres_conn" value="postgres_conn" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="字段名">
+          <el-input v-model="promoteForm.field" placeholder="password" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="promoteOpen = false">取消</el-button>
+        <el-button type="primary" :loading="promoting" @click="doPromote">确认转换</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { reactive, ref, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import * as App from '../../wailsjs/go/app/App'
+import { formatTime } from '../utils/formatTime'
+
+const props = defineProps({ active: { type: Boolean, default: false } })
+const items = ref([])
+const sensitiveItems = ref([])
+const serverAliases = ref([])
+const dialogOpen = ref(false)
+const promoteOpen = ref(false)
+const saving = ref(false)
+const promoting = ref(false)
+
+function blankForm() {
+  return { server: '', label: '', kind: 'credential', field: 'password', value: '', notes: '' }
+}
+const form = reactive(blankForm())
+const promoteForm = reactive({ id: '', server: '', label: '', kind: 'credential', field: 'password' })
+
+async function load() {
+  items.value = await App.ListVaultItems('') || []
+  sensitiveItems.value = await App.ListSensitiveItems() || []
+  const servers = await App.ListServers() || []
+  serverAliases.value = servers.map((s) => s.alias).filter(Boolean)
+}
+
+function resetForm() {
+  Object.assign(form, blankForm())
+}
+
+function openCreate() {
+  resetForm()
+  dialogOpen.value = true
+}
+
+async function save() {
+  if (!form.label?.trim() || !form.value?.trim()) {
+    ElMessage.warning('请填写标签与敏感值')
+    return
+  }
+  saving.value = true
+  try {
+    const res = await App.SaveVaultItem({
+      server: form.server?.trim() || '',
+      label: form.label.trim(),
+      kind: form.kind?.trim() || 'credential',
+      field: form.field?.trim() || 'password',
+      value: form.value,
+      notes: form.notes || '',
+    })
+    ElMessage.success(`已登记 ${res?.id || ''}`)
+    dialogOpen.value = false
+    await load()
+  } catch (e) {
+    ElMessage.error(String(e?.message || e || '登记失败'))
+  } finally {
+    saving.value = false
+  }
+}
+
+async function remove(id) {
+  try {
+    await ElMessageBox.confirm('确认删除该服务凭据？明文不可恢复。', '删除凭据', { type: 'warning' })
+    await App.DeleteVaultItem(id)
+    await load()
+  } catch {
+    /* cancel */
+  }
+}
+
+async function revealSensitive(id) {
+  try {
+    const plain = await App.RevealSensitiveItem(id)
+    await ElMessageBox.alert(plain || '(空)', '敏感明文（请尽快复制，勿贴进 AI 对话）', {
+      confirmButtonText: '关闭',
+    })
+  } catch (e) {
+    ElMessage.error(String(e?.message || e || '查看失败'))
+  }
+}
+
+async function discardSensitive(id) {
+  await App.DiscardSensitiveItem(id)
+  ElMessage.success('已标假阳性')
+  await load()
+}
+
+function openPromote(row) {
+  Object.assign(promoteForm, {
+    id: row.id,
+    server: row.server || '',
+    label: row.label || row.rule || 'captured',
+    kind: row.kind || 'credential',
+    field: 'password',
+  })
+  promoteOpen.value = true
+}
+
+async function doPromote() {
+  if (!promoteForm.label?.trim()) {
+    ElMessage.warning('请填写标签')
+    return
+  }
+  promoting.value = true
+  try {
+    const res = await App.PromoteSensitiveItem({
+      id: promoteForm.id,
+      server: promoteForm.server || '',
+      kind: promoteForm.kind || 'credential',
+      label: promoteForm.label.trim(),
+      field: promoteForm.field?.trim() || 'password',
+    })
+    ElMessage.success(`已转为服务凭据 ${res?.id || ''}`)
+    promoteOpen.value = false
+    await load()
+  } catch (e) {
+    ElMessage.error(String(e?.message || e || '转换失败'))
+  } finally {
+    promoting.value = false
+  }
+}
+
+async function purgeSensitive() {
+  const n = await App.PurgeSensitiveItems()
+  ElMessage.success(`已清理过期 ${n} 条`)
+  await load()
+}
+
+watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
+</script>
+
+<style scoped>
+.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--app-bg); color: var(--app-text); }
+.page-head { padding: var(--app-space-panel-head); border-bottom: 1px solid var(--app-border); background: var(--app-panel-bg); }
+.head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hub-main-title { margin: 0; font-size: 15px; font-weight: 600; }
+.page-desc { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); }
+.page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); }
+.app-card { background: var(--app-panel-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius-panel); padding: 14px 16px; box-shadow: var(--app-surface-shadow); }
+.sec-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
+.hint { margin: 0 0 10px; font-size: 12px; color: var(--app-text-muted); }
+.field-hint { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); line-height: 1.4; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+</style>
