@@ -96,15 +96,7 @@ Frontmatter 字段：
 | `windows-vs-linux` | 按 os 选命令 |
 | `redacted-means-ok` | 解释 REDACTED，勿索要明文 |
 
-## 5. 与 FlashShell Skills 的关系
-
-若 FlashShell 侧已有 Skills 目录与触发逻辑，T-Nexus 应：
-
-- 保持元工具三件套同名同语义；  
-- 迁移通用 Skills，删除「依赖人交互终端」的篇章；  
-- 新增数据库专用 Skills。
-
-## 6. 人在 UI 中的操作
+## 5. 人在 UI 中的操作
 
 - 浏览内置 / 用户 Skills  
 - 新建 / 编辑 / 删除用户 Skills（与 MCP `save_skill` / `delete_skill` 同一目录）  

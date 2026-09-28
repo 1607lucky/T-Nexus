@@ -9,7 +9,7 @@ import (
 	"sync"
 )
 
-// severeNeedsApproval 严重命令 → 强制审批（非永久拦）— 对齐 FlashShell
+// severeNeedsApproval 严重命令 → 强制审批（非永久拦）
 func severeNeedsApproval(cmd string) (bool, string) {
 	s := strings.TrimSpace(cmd)
 	rules := []struct {
@@ -201,7 +201,7 @@ func (s *Service) checkOutbound(cmd string) (ok bool, reason string, bad []strin
 	return false, fmt.Sprintf("命令疑似访问外网，以下地址不在出站白名单，已升级人工审批：%s", strings.Join(parts, "、")), badList
 }
 
-// provenanceBuf 读后照抄检测缓冲（对齐 FlashShell）
+// provenanceBuf 读后照抄检测缓冲
 type provenanceBuf struct {
 	mu   sync.Mutex
 	text string

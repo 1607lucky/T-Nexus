@@ -69,7 +69,7 @@ func defaultSettings() Settings {
 	}
 }
 
-// Settings MCP / AI 安全设置（对齐 FlashShell）
+// Settings MCP / AI 安全设置
 type Settings struct {
 	Enabled             bool   `yaml:"enabled" json:"enabled"`
 	AutoStart           bool   `yaml:"autoStart" json:"autoStart"`

@@ -7,7 +7,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// ThemeSettings 主题设置（对齐 FlashShell）
+// ThemeSettings 主题设置
 type ThemeSettings struct {
 	Mode            string  `yaml:"mode" json:"mode"`
 	UiAccent        string  `yaml:"uiAccent" json:"uiAccent"`

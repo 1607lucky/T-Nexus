@@ -66,7 +66,7 @@ func normalizePolicy(p string) string {
 	}
 }
 
-// lethalCommandRules 永久拦截（任何档位，含 trusted）— 对齐 FlashShell
+// lethalCommandRules 永久拦截（任何档位，含 trusted）
 var lethalCommandRules = []struct {
 	re  *regexp.Regexp
 	why string
@@ -96,7 +96,7 @@ func lethalBlocked(cmd string) (bool, string) {
 	return false, ""
 }
 
-// dangerCommandRules → commandBlocked（永久拦，对齐 FlashShell）
+// dangerCommandRules → commandBlocked（永久拦，）
 var dangerCommandRules = []struct {
 	re  *regexp.Regexp
 	why string
@@ -156,7 +156,7 @@ func policyDecide(policy, kind, command string, allowlist []string) GateResult {
 		}
 		return GateResult{Allow: true, Decision: "auto", Reason: "readonly 档只读工具自动放行"}
 	case PolicyApproval:
-		// 对齐 FlashShell：approval 档所有非元工具（含只读）均需审批
+		// approval 档所有非元工具（含只读）均需审批
 		return GateResult{NeedsApprove: true, Prefix: "[approval]", Reason: "approval 档：该操作需人工审批"}
 	case PolicyAllowlist:
 		// 产品硬规则：改动型一律审批；白名单仅作用于只读/探测类

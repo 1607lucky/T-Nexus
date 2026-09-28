@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# T-Nexus 开发脚本（对齐 FlashShell）
+# T-Nexus 开发脚本
 
 echo "启动 T-Nexus 开发模式..."
 

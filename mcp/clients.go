@@ -10,7 +10,7 @@ import (
 
 const serverKey = "t-nexus"
 
-// ClientLink 单个 AI 客户端的接入状态（对齐 FlashShell）
+// ClientLink 单个 AI 客户端的接入状态
 type ClientLink struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`

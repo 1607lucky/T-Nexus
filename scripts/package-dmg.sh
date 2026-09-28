@@ -1,5 +1,5 @@
 #!/bin/bash
-# 打包 macOS DMG 安装包（对齐 FlashShell create-dmg 流程）
+# 打包 macOS DMG 安装包（create-dmg 流程）
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

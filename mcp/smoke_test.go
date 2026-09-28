@@ -97,7 +97,7 @@ func TestPolicyDecide(t *testing.T) {
 	}
 	r = policyDecide(PolicyApproval, kindReadonly, "system_info", nil)
 	if !r.NeedsApprove {
-		t.Fatalf("approval should need approve for readonly (FlashShell align): %+v", r)
+		t.Fatalf("approval should need approve for readonly (approval readonly): %+v", r)
 	}
 	r = policyDecide(PolicyTrusted, kindMutating, "echo hi", nil)
 	if !r.NeedsApprove || r.Allow {

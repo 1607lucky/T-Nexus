@@ -27,12 +27,12 @@
 
 ## P0 · 枢纽躯干
 
-**目标**：可运行的 Wails 空壳 + 对齐 FlashShell 的 MCP 接入层 + Vault/策略/审批骨架。
+**目标**：可运行的 Wails 空壳 + MCP 接入层 + Vault/策略/审批骨架。
 
 | 项 | 说明 | 状态 |
 |----|------|------|
 | 工程脚手架 | Go module、Wails、Vue3；`go-sdk` | ✅ |
-| `main --mcp-stdio` | 与 FlashShell 相同早退路径 | ✅ |
+| `main --mcp-stdio` | stdio 早退路径 | ✅ |
 | `mcp/` | HTTP（Cursor）+ Token（SHA256）+ Snippets/一键 Cursor | ✅ |
 | `~/.t-nexus/mcp/` | settings / tokens / runtime / audit / servers | ✅ |
 | 策略五档 + 全局 aiMode | `disabled/readonly/approval/allowlist/trusted` | ✅ |
@@ -45,7 +45,7 @@
 
 ## P1 · 服务器 MCP
 
-**目标**：FlashShell 服务器相关 MCP 的可用子集 + Skills 三件套。
+**目标**：服务器相关 MCP 的可用子集 + Skills 三件套。
 
 | 批次 | 工具 | 状态 |
 |------|------|------|
@@ -56,7 +56,7 @@
 | 1.5 Vault | `list_installed_services`, `save_credential`, `write_from_vault`, `install_with_secret` | ✅ |
 | 1.6 Skills | `evaluate_skills`, `get_skill` + 内置/用户技能 | ✅ |
 
-可移植 FlashShell：SSH Dial、Host Key、代理、AES 凭据模型。 → **已落地（含 SSH 出站代理）**
+可落地：SSH Dial、Host Key、代理、AES 凭据模型。 → **已落地（含 SSH 出站代理）**
 
 **出口标准**：Cursor 内 Agent 仅用 alias 完成「列机 → 探测 →（审批后）改一个配置文件」；全程无密码明文进模型上下文。
 ---
@@ -88,7 +88,7 @@
 | 备份/导出 | 加密配置 zip 导出 + 导入恢复（不解密、默认不含审计） | ✅ |
 | 多引擎 | Redis、SQLite（同 `db_*` 工具面） | ✅ |
 | SSH 出站代理 | HTTP CONNECT / SOCKS5（设置页） | ✅ |
-| 从 FlashShell 迁移 | `deploy_*` / `web_*` / runbook | 按需延后 |
+| 后续迁移 | `deploy_*` / `web_*` / runbook | 按需延后 |
 
 ---
 
@@ -97,7 +97,7 @@
 | 项 | 说明 |
 |----|------|
 | 交互式 xterm 主界面 | 产品非目标 |
-| YAML 任务流水线（FlashShell 任务模式） | 用 Skills/受控脚本替代；有强需求再议 |
+| YAML 任务流水线 | 用 Skills/受控脚本替代；有强需求再议 |
 | 云端多人审批 | 首期本机单人 |
 
 ---

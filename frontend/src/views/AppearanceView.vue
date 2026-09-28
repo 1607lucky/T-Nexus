@@ -37,7 +37,7 @@
                 />
               </div>
             </div>
-            <p class="setting-desc">用于按钮、链接与高亮的主题色，与 FlashShell 预设一致。</p>
+            <p class="setting-desc">用于按钮、链接与高亮的主题色，可选预设主题色。</p>
           </div>
           <div class="setting-item">
             <div class="setting-head">

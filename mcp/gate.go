@@ -49,7 +49,7 @@ func (s *Service) approvalTimeout() time.Duration {
 	return time.Duration(sec) * time.Second
 }
 
-// gate 策略闸门（对齐 FlashShell mcp/server.go#gate）
+// gate 策略闸门（ mcp/server.go#gate）
 func (s *Service) gate(ctx context.Context, tool, server, preview string, params any) (viaApproval bool, reason string, err error) {
 	kind := toolKinds[tool]
 	if kind == "" {

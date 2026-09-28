@@ -71,7 +71,7 @@ AI 编辑器（Cursor、Claude Desktop、各类 Agent）已经能通过 MCP 调�
 3. **默认拒绝危险**：破坏性命令/DDL/DROP 等默认 `[blocked]` 或强制审批。  
 4. **改动必可解释**：写操作带 `intent`（给人看，不参与策略判定）。  
 5. **MCP 一等公民**：产品能力以 MCP 工具面为准；GUI 服务人，不服务「人机抢终端」。  
-6. **MCP 一等公民，接入对齐 FlashShell**：Cursor 走本机 Streamable HTTP + Bearer Token；Claude Code / Codex / OpenCode 走 `--mcp-stdio`；人侧一键写入客户端配置。  
+6. **MCP 多端接入**：Cursor 走本机 Streamable HTTP + Bearer Token；Claude Code / Codex / OpenCode 走 `--mcp-stdio`；人侧一键写入客户端配置。  
 7. **先窄后宽**：首期服务器 MCP 子集 + 数据库 MCP；deploy/web 等后置。
 
 ## 4. 非目标（明确不做）
@@ -87,5 +87,5 @@ AI 编辑器（Cursor、Claude Desktop、各类 Agent）已经能通过 MCP 调�
 
 - Agent 能在**不接触密码**的前提下完成：列机 → 探测 → 改配置（审批后）→ 查库（审批/只读档）→ 写回配置（vault 占位）。  
 - 人能在 1 个面板完成：加机、加库、调策略、批通过/拒绝。  
-- 同等 MCP 配置方式可接入 Cursor（HTTP）与主流 CLI（stdio），与 FlashShell 接入范式一致。  
+- 同等 MCP 配置方式可接入 Cursor（HTTP）与主流 CLI（stdio）。  
 - 任意 MCP 出口抽样审计：无明文密码、私钥、完整 DSN secret。

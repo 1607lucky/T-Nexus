@@ -1,5 +1,5 @@
 /* ==========================================================================
-   FlashShell — UI 重设计 · 设计系统 (tech-utility)
+   T-Nexus — UI 设计系统 (tech-utility)
    语义: 数据密集的运维工作台。强调色由 useTheme 运行时写入 --accent*；以下为未加载设置前的回退值。
    ========================================================================== */
 :root {
@@ -686,7 +686,7 @@ select.input { appearance: none; padding-right: 26px; background-image: linear-g
   contain: layout style;
 }
 
-/* ---------- FlashDock 布局别名（Vue 根容器） ---------- */
+/* ---------- 布局别名（Vue 根容器） ---------- */
 .app-container {
   display: flex;
   flex-direction: column;

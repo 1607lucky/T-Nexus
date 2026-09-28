@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# T-Nexus 构建脚本（对齐 FlashShell：wails build）
+# T-Nexus 构建脚本（wails build）
 
 echo "开始构建 T-Nexus..."
 

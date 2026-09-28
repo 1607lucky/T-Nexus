@@ -9,16 +9,16 @@
 
 ## 定位
 
-| | FlashShell | T-Nexus |
-|:--|:--|:--|
-| 核心用户 | 人（终端操作） | AI Agent（MCP 操作） |
-| 人的职责 | 自己敲 Shell / 跑任务 | 凭证、权限、审核 |
-| 交互终端 | 多会话 SSH / SFTP / 本机 PTY | **不提供**给人用的交互 Shell |
-| 能力出口 | GUI + MCP（`mcp/` 包） | **MCP 一等公民** + Skills 库 + 数据库 MCP |
-| 技术底座 | Go + Wails v2 + Vue 3 | **同框架**，裁剪并重定位 |
-| MCP 接入 | Cursor→HTTP；CLI→`--mcp-stdio` | **同一套接入范式**（见 docs/04） |
+| 维度 | T-Nexus |
+|:--|:--|
+| 核心用户 | AI Agent（经 MCP 操作） |
+| 人的职责 | 登记凭证、配置权限、审批操作 |
+| 交互终端 | **不提供**给人用的交互 Shell |
+| 能力出口 | **MCP 一等公民** + Skills 库 + 服务器/数据库工具面 |
+| 技术底座 | Go + Wails v2 + Vue 3 |
+| MCP 接入 | Cursor→HTTP；CLI→`--mcp-stdio`（见 docs/04） |
 
-T-Nexus 不是又一个 SSH 客户端，而是把 FlashShell 已落地的「加密凭据 + 策略引擎 + 审批队列 + 审计 + MCP」抽成**给 AI 用的枢纽躯干**，并扩展**数据库 MCP**。
+T-Nexus 不是又一个 SSH 客户端，而是本机 **AI Agent 操作枢纽**：加密凭据 + 策略引擎 + 审批队列 + 审计 + MCP，并覆盖**数据库 MCP**。
 
 ---
 
@@ -27,7 +27,7 @@ T-Nexus 不是又一个 SSH 客户端，而是把 FlashShell 已落地的「加�
 | 文档 | 内容 |
 |------|------|
 | [docs/01-overview.md](docs/01-overview.md) | 产品愿景、角色分工、设计原则 |
-| [docs/02-architecture.md](docs/02-architecture.md) | 技术架构、目录规划、与 FlashShell 对照 |
+| [docs/02-architecture.md](docs/02-architecture.md) | 技术架构、目录规划 |
 | [docs/03-security.md](docs/03-security.md) | 凭据安全、脱敏、策略、审批、审计 |
 | [docs/04-mcp-spec.md](docs/04-mcp-spec.md) | MCP 接入方式、服务器 MCP、数据库 MCP |
 | [docs/05-skills.md](docs/05-skills.md) | Skills 库设计与工作流 |
@@ -40,7 +40,7 @@ T-Nexus 不是又一个 SSH 客户端，而是把 FlashShell 已落地的「加�
 | 层 | 技术选型 | 职责 |
 |:---|:---|:---|
 | 桌面壳 | **Go 1.23+** · [Wails v2](https://wails.io) | 原生窗口、MCP HTTP、审批弹窗 |
-| 人用 UI | **Vue 3** · Element Plus · Vite | 左轨导航 + 凭证 / 策略 / 审批 / 审计 / 外观（主题令牌对齐 FlashShell） |
+| 人用 UI | **Vue 3** · Element Plus · Vite | 左轨导航 + 凭证 / 策略 / 审批 / 审计 / 外观（主题令牌） |
 | Agent 出口 | `mcp/` · Streamable HTTP + `--mcp-stdio` | 工具面、策略、Token、Skills |
 | 数据层 | YAML · `~/.t-nexus/` | 服务器、数据库、Vault、审计 |
 
@@ -54,7 +54,7 @@ T-Nexus 不是又一个 SSH 客户端，而是把 FlashShell 已落地的「加�
 | macOS | ✅ | `T-Nexus.app` |
 | Linux | ✅ | `T-Nexus` 可执行文件 |
 
-构建产物位于 `build/bin/`（与 FlashShell 相同，由 `wails build` 产出）。
+构建产物位于 `build/bin/`（由 `wails build` 产出）。
 
 ---
 

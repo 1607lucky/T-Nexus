@@ -29,8 +29,6 @@
 
 ### 服务器凭证
 
-对齐 FlashShell：
-
 - 落盘：`encrypted_data`（或等价 blob）含密码/密钥材料。  
 - 列表：`list_host` / `list_port` / `list_user` 等展示字段。  
 - MCP：`list_servers` 只返回 alias、os、标签等，**无密码**。  
@@ -48,7 +46,7 @@
 
 ### 服务凭据 Vault（应用级）
 
-对齐 FlashShell `list_installed_services` / `write_from_vault` / `install_with_secret` 语义：
+`list_installed_services` / `write_from_vault` / `install_with_secret` 语义：
 
 - AI 可列 **元数据**，不可列字段值。  
 - 写远端文件 / 配置时用 `{{vault:id}}` / `{{vault:id.field}}`，本机渲染。  
@@ -64,11 +62,11 @@
 
 **约定**：Agent 提示词中应写明「见到 REDACTED 是正常现象，不要要求用户粘贴真密码」。
 
-## 4. 策略引擎（对齐 FlashShell `mcp/policy.go` + `security.go`）
+## 4. 策略引擎
 
 ### 4.1 单机 / 单库档位（`aiPolicy`）
 
-FlashShell 以**每台机器**的 `AIPolicy` 为准（未写 = `disabled`）。T-Nexus 服务器与数据库实体沿用同一套枚举：
+服务器与数据库实体均以各自的 `AIPolicy` 为准（未写 = `disabled`）：
 
 | 档位 | 行为 |
 |------|------|
@@ -94,7 +92,7 @@ FlashShell 以**每台机器**的 `AIPolicy` 为准（未写 = `disabled`）。T
 
 另：`EmergencyStop`、审批超时（默认 300s，超时自动拒绝）、出站 Host 白名单、自定义危险命令正则（升级审批而非永久拦）。
 
-### 4.3 服务器侧补充闸门（FlashShell 已有）
+### 4.3 服务器侧补充闸门
 
 - **致命黑名单** → 任意档位 `[blocked]`（如 `rm -rf /`、`mkfs`、`DROP DATABASE`、`FLUSHALL`…）  
 - **普通危险黑名单** / **敏感路径** → `[blocked]`  
@@ -153,17 +151,13 @@ Agent 调用（HTTP Bearer 或 stdio TOKEN）
 - [ ] 禁止 `ssh_exec` 返回中带有本次注入的 sudo/登录密码。  
 - [ ] `db_query` 默认 `max_rows` / `statement_timeout`。  
 - [ ] 单测：Redactor、SQL 分类、黑名单、Vault 占位渲染。  
-- [ ] 禁止在日志里 `fmt` 打印 DSN 全文。  
+- [ ] 禁止在日志里 `fmt` 打印 DSN 全文。
 
-## 8. 与 FlashShell 的一致性
+## 8. 安全语义摘要
 
-T-Nexus 安全与接入语义对齐 FlashShell 仓库内 `mcp/` 包（非臆测）：
-
-- 传输：Cursor → Streamable HTTP；CLI → `--mcp-stdio`  
-- Token：只存 SHA256；HTTP Bearer / 环境变量  
-- 档位：`disabled|readonly|approval|allowlist|trusted`  
-- 全局：`normal|armed|emergency`  
-- 错误前缀与 `[REDACTED:…]`  
-- 数据目录形态：`~/.…/mcp/{settings,tokens,vault,audit,runtime}`  
-
-差异仅在产品职责：T-Nexus 无人用交互 Shell，并扩展数据库 MCP / Token.`databases`。
+- 传输：Cursor → Streamable HTTP；CLI → `--mcp-stdio`
+- Token：只存 SHA256；HTTP Bearer / 环境变量 `TNEXUS_TOKEN`
+- 档位：`disabled|readonly|approval|allowlist|trusted`
+- 全局：`normal|armed|emergency`
+- 错误前缀与 `[REDACTED:…]`
+- 数据目录：`~/.t-nexus/mcp/{settings,tokens,vault,audit,runtime}`
