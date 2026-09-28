@@ -29,6 +29,7 @@ type Database struct {
 	Tags          []string `yaml:"tags,omitempty" json:"tags,omitempty"`
 	Password      string   `yaml:"-" json:"password,omitempty"`
 	HasPassword   bool     `yaml:"-" json:"hasPassword"`
+	PreviousAlias string   `yaml:"-" json:"previousAlias,omitempty"`
 }
 
 type databasesFileData struct {
@@ -173,11 +174,28 @@ func (s *Service) SaveDatabase(in Database) error {
 	}
 
 	list := s.listDatabaseRecords()
+	prevKey := strings.TrimSpace(in.PreviousAlias)
+	if prevKey == "" {
+		prevKey = in.Alias
+	}
+	in.PreviousAlias = ""
 	var prev *Database
+	prevIdx := -1
 	for i := range list {
-		if list[i].Alias == in.Alias {
+		if list[i].Alias == prevKey {
 			prev = &list[i]
+			prevIdx = i
 			break
+		}
+	}
+	if prevKey != in.Alias {
+		for _, db := range list {
+			if db.Alias == in.Alias {
+				return wrapErr("", "别名已被占用："+in.Alias)
+			}
+		}
+		if prev == nil {
+			return wrapErr("[notfound]", "原数据库不存在："+prevKey)
 		}
 	}
 	if strings.TrimSpace(in.Password) != "" {
@@ -191,16 +209,16 @@ func (s *Service) SaveDatabase(in Database) error {
 	}
 	in.Password = ""
 
-	found := false
-	for i := range list {
-		if list[i].Alias == in.Alias {
-			list[i] = in
-			found = true
-			break
-		}
-	}
-	if !found {
+	if prevIdx >= 0 {
+		list[prevIdx] = in
+	} else {
 		list = append(list, in)
+	}
+	if prevKey != in.Alias {
+		s.dropOwnedDB(prevKey)
+		if s.tokens != nil {
+			_ = s.tokens.RenameDatabaseAlias(prevKey, in.Alias)
+		}
 	}
 	s.dropOwnedDB(in.Alias)
 	return s.writeDatabases(list)

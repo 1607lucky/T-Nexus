@@ -313,6 +313,61 @@ func (st *TokenStore) EnsureClient(name, client string) (IssuedToken, error) {
 	return st.Issue(IssueOpts{Name: name, Client: client})
 }
 
+func renameInList(list []string, oldAlias, newAlias string) ([]string, bool) {
+	changed := false
+	out := make([]string, 0, len(list))
+	for _, s := range list {
+		if s == oldAlias {
+			out = append(out, newAlias)
+			changed = true
+			continue
+		}
+		out = append(out, s)
+	}
+	return out, changed
+}
+
+// RenameServerAlias Token 可见服务器列表跟随改名
+func (st *TokenStore) RenameServerAlias(oldAlias, newAlias string) error {
+	return st.renameAliasInScope(oldAlias, newAlias, true)
+}
+
+// RenameDatabaseAlias Token 可见数据库列表跟随改名
+func (st *TokenStore) RenameDatabaseAlias(oldAlias, newAlias string) error {
+	return st.renameAliasInScope(oldAlias, newAlias, false)
+}
+
+func (st *TokenStore) renameAliasInScope(oldAlias, newAlias string, servers bool) error {
+	oldAlias = strings.TrimSpace(oldAlias)
+	newAlias = strings.TrimSpace(newAlias)
+	if oldAlias == "" || newAlias == "" || oldAlias == newAlias {
+		return nil
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	_ = st.reload()
+	changed := false
+	for i := range st.tokens {
+		if servers {
+			next, ok := renameInList(st.tokens[i].Servers, oldAlias, newAlias)
+			if ok {
+				st.tokens[i].Servers = next
+				changed = true
+			}
+		} else {
+			next, ok := renameInList(st.tokens[i].Databases, oldAlias, newAlias)
+			if ok {
+				st.tokens[i].Databases = next
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return st.saveLocked()
+}
+
 func (st *TokenStore) ValidFrom(plain, remoteAddr string) (Token, bool) {
 	plain = strings.TrimSpace(plain)
 	if plain == "" {

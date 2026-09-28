@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"time"
@@ -31,10 +32,13 @@ type Server struct {
 	AIAllowlist     []string `yaml:"aiAllowlist,omitempty" json:"aiAllowlist,omitempty"`
 	AIAllowSudo     bool     `yaml:"aiAllowSudo,omitempty" json:"aiAllowSudo,omitempty"`
 	Tags            []string `yaml:"tags,omitempty" json:"tags,omitempty"`
+	Proxy           ProxySettings `yaml:"proxy,omitempty" json:"proxy"`
 	// Password 仅表单入参，不落盘
-	Password    string `yaml:"-" json:"password,omitempty"`
+	Password      string `yaml:"-" json:"password,omitempty"`
 	KeyPassphrase string `yaml:"-" json:"keyPassphrase,omitempty"`
-	HasPassword bool   `yaml:"-" json:"hasPassword"`
+	HasPassword   bool   `yaml:"-" json:"hasPassword"`
+	// PreviousAlias 编辑时改名：旧别名，空表示按 Alias 新建或覆盖
+	PreviousAlias string `yaml:"-" json:"previousAlias,omitempty"`
 }
 
 type serversFileData struct {
@@ -64,6 +68,7 @@ func publicServer(srv Server) Server {
 	out.Password = ""
 	out.KeyPassphrase = ""
 	out.HasPassword = srv.EncryptedPass != ""
+	out.Proxy = srv.Proxy.publicView()
 	return out
 }
 
@@ -75,6 +80,11 @@ func (s *Service) SaveServer(in Server) error {
 	if in.Alias == "" {
 		return wrapErr("", "请填写服务器别名")
 	}
+	prevKey := strings.TrimSpace(in.PreviousAlias)
+	if prevKey == "" {
+		prevKey = in.Alias
+	}
+	in.PreviousAlias = ""
 	if in.Port <= 0 {
 		in.Port = 22
 	}
@@ -85,10 +95,22 @@ func (s *Service) SaveServer(in Server) error {
 
 	list := s.listServerRecords()
 	var prev *Server
+	prevIdx := -1
 	for i := range list {
-		if list[i].Alias == in.Alias {
+		if list[i].Alias == prevKey {
 			prev = &list[i]
+			prevIdx = i
 			break
+		}
+	}
+	if prevKey != in.Alias {
+		for _, srv := range list {
+			if srv.Alias == in.Alias {
+				return wrapErr("", "别名已被占用："+in.Alias)
+			}
+		}
+		if prev == nil {
+			return wrapErr("[notfound]", "原服务器不存在："+prevKey)
 		}
 	}
 	if strings.TrimSpace(in.Password) != "" {
@@ -110,9 +132,6 @@ func (s *Service) SaveServer(in Server) error {
 		in.EncryptedKeyPass = prev.EncryptedKeyPass
 	}
 	if prev != nil {
-		if in.KeyFile == "" {
-			in.KeyFile = prev.KeyFile
-		}
 		if in.OS == "" {
 			in.OS = prev.OS
 		}
@@ -132,19 +151,24 @@ func (s *Service) SaveServer(in Server) error {
 	if normalizePolicy(in.AIPolicy) != PolicyAllowlist {
 		in.AIAllowlist = nil
 	}
+	prevProxy := ProxySettings{}
+	if prev != nil {
+		prevProxy = prev.Proxy
+	}
+	if err := in.Proxy.prepareForSave(prevProxy); err != nil {
+		return err
+	}
 	in.Password = ""
 	in.KeyPassphrase = ""
 
-	found := false
-	for i := range list {
-		if list[i].Alias == in.Alias {
-			list[i] = in
-			found = true
-			break
-		}
-	}
-	if !found {
+	if prevIdx >= 0 {
+		list[prevIdx] = in
+	} else {
 		list = append(list, in)
+	}
+	if prevKey != in.Alias {
+		s.dropOwnedSSH(prevKey)
+		_ = s.renameServerRefs(prevKey, in.Alias)
 	}
 	s.dropOwnedSSH(in.Alias)
 	return s.writeServers(list)
@@ -228,6 +252,19 @@ func (srv Server) toCred() (sshx.Cred, error) {
 	}, nil
 }
 
+func (srv Server) proxyDialContext() func(context.Context, string, string) (net.Conn, error) {
+	rt := srv.Proxy.toRuntime()
+	if strings.ToLower(strings.TrimSpace(rt.Mode)) != netproxy.ModeManual {
+		return nil
+	}
+	if strings.TrimSpace(rt.Host) == "" || rt.Port <= 0 {
+		return nil
+	}
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		return netproxy.DialWith(ctx, rt, network, address)
+	}
+}
+
 // TestServerConnection UI 测连
 func (s *Service) TestServerConnection(alias string) (map[string]any, error) {
 	cli, err := s.acquireSSH(alias)
@@ -262,6 +299,41 @@ func firstLine(s string) string {
 		return strings.TrimSpace(s[:i])
 	}
 	return s
+}
+
+// humanizeSSHAuthError 将常见鉴权失败转成可读中文（避免前端误当成「已取消信任」）
+func humanizeSSHAuthError(err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	low := strings.ToLower(msg)
+	switch {
+	case strings.Contains(low, "unable to authenticate"),
+		strings.Contains(low, "no supported methods remain"),
+		strings.Contains(low, "permission denied"),
+		strings.Contains(low, "auth fail"),
+		strings.Contains(low, "authentication failed"):
+		return fmt.Errorf("密码或密钥不正确")
+	case strings.Contains(low, "解析私钥"), strings.Contains(low, "passphrase"):
+		return fmt.Errorf("私钥或口令不正确")
+	case strings.Contains(low, "读取私钥"):
+		return fmt.Errorf("无法读取私钥文件")
+	case strings.Contains(low, "未提供密码或私钥"):
+		return fmt.Errorf("未提供密码或私钥")
+	default:
+		return err
+	}
+}
+
+func (s *Service) renameServerRefs(oldAlias, newAlias string) error {
+	if s.vault != nil {
+		_ = s.vault.RenameServerAlias(oldAlias, newAlias)
+	}
+	if s.tokens != nil {
+		_ = s.tokens.RenameServerAlias(oldAlias, newAlias)
+	}
+	return nil
 }
 
 func (s *Service) updateServerOS(alias, osName string) error {
@@ -303,10 +375,10 @@ func (s *Service) acquireSSH(alias string) (*ssh.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	cred.DialContext = netproxy.DialContext
+	cred.DialContext = srv.proxyDialContext()
 	cli, err := sshx.Dial(cred)
 	if err != nil {
-		return nil, fmt.Errorf("连接失败: %w", err)
+		return nil, fmt.Errorf("连接失败: %w", humanizeSSHAuthError(err))
 	}
 	s.sshMu.Lock()
 	if old := s.ownedSSH[alias]; old != nil && old != cli {

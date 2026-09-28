@@ -4,62 +4,73 @@
       <div class="head-row">
         <div>
           <h2 class="hub-main-title">凭据库</h2>
-          <p class="page-desc">人录入敏感值；AI 只能用 vaultId / &#123;&#123;vault:id&#125;&#125;，永不回传明文</p>
+          <p class="page-desc">服务凭据由人手动登记；出口脱敏捕获为 MCP 命中规则后被动入库。AI 永不回传明文。</p>
         </div>
-        <el-button type="primary" size="small" @click="openCreate">+ 登记凭据</el-button>
+        <el-button v-if="activeTab === 'service'" type="primary" size="small" @click="openCreate">+ 登记凭据</el-button>
+        <el-button v-else size="small" @click="purgeSensitive">清理过期</el-button>
       </div>
     </header>
     <div class="page-scroll">
-      <section class="app-card">
-        <h3 class="sec-title">服务凭据</h3>
-        <el-table :data="items" size="small" empty-text="暂无凭据">
-          <el-table-column prop="id" label="ID" width="110" />
-          <el-table-column prop="label" label="标签" min-width="120" show-overflow-tooltip />
-          <el-table-column prop="kind" label="类型" width="110" />
-          <el-table-column prop="serverAlias" label="服务器" width="110">
-            <template #default="{ row }">{{ row.serverAlias || '共用' }}</template>
-          </el-table-column>
-          <el-table-column label="敏感字段" width="120">
-            <template #default="{ row }">{{ (row.secretFields || []).join(', ') || '—' }}</template>
-          </el-table-column>
-          <el-table-column prop="notes" label="备注" min-width="120" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.notes || '—' }}</template>
-          </el-table-column>
-          <el-table-column label="创建" width="170">
-            <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="80" fixed="right">
-            <template #default="{ row }">
-              <el-button link type="danger" @click="remove(row.id)">删除</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
+      <el-tabs v-model="activeTab" class="vault-tabs">
+        <el-tab-pane label="服务凭据" name="service">
+          <section class="app-card">
+            <p class="hint">人录入敏感值；AI 只能用 vaultId / &#123;&#123;vault:id&#125;&#125;。</p>
+            <el-table :data="items" size="small" empty-text="暂无凭据">
+              <el-table-column prop="id" label="ID" width="110" />
+              <el-table-column prop="label" label="标签" min-width="120" show-overflow-tooltip />
+              <el-table-column prop="kind" label="类型" width="110" />
+              <el-table-column prop="serverAlias" label="服务器" width="110">
+                <template #default="{ row }">{{ row.serverAlias || '共用' }}</template>
+              </el-table-column>
+              <el-table-column label="敏感字段" width="120">
+                <template #default="{ row }">{{ (row.secretFields || []).join(', ') || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="notes" label="备注" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">{{ row.notes || '—' }}</template>
+              </el-table-column>
+              <el-table-column label="创建" width="170">
+                <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="80" fixed="right">
+                <template #default="{ row }">
+                  <el-button link type="danger" @click="remove(row.id)">删除</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </section>
+        </el-tab-pane>
 
-      <section class="app-card" style="margin-top:14px">
-        <div class="row" style="justify-content:space-between;margin-bottom:10px">
-          <h3 class="sec-title" style="margin:0">出口脱敏捕获</h3>
-          <el-button size="small" @click="purgeSensitive">清理过期</el-button>
-        </div>
-        <p class="hint">MCP 出口命中脱敏规则时被动入库（加密）；可查看/转服务凭据/标假阳性。明文仅本机 Reveal。</p>
-        <el-table :data="sensitiveItems" size="small" empty-text="暂无捕获">
-          <el-table-column prop="id" label="ID" width="110" />
-          <el-table-column prop="rule" label="规则" width="160" />
-          <el-table-column prop="kind" label="类型" width="100" />
-          <el-table-column prop="server" label="服务器" width="100" />
-          <el-table-column prop="status" label="状态" width="90" />
-          <el-table-column label="捕获" width="170">
-            <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
-          </el-table-column>
-          <el-table-column label="操作" width="200" fixed="right">
-            <template #default="{ row }">
-              <el-button v-if="row.hasValue" link type="primary" @click="revealSensitive(row.id)">查看</el-button>
-              <el-button v-if="row.hasValue" link @click="openPromote(row)">转凭据</el-button>
-              <el-button link type="danger" @click="discardSensitive(row.id)">假阳性</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-      </section>
+        <el-tab-pane label="出口脱敏捕获" name="capture">
+          <section class="app-card">
+            <p class="hint">MCP 出口命中脱敏规则时被动入库（加密）；可查看 / 转服务凭据 / 标假阳性，并可跳转到对应审计记录。</p>
+            <el-table :data="sensitiveItems" size="small" empty-text="暂无捕获">
+              <el-table-column prop="id" label="ID" width="110" />
+              <el-table-column prop="rule" label="规则" width="160" show-overflow-tooltip />
+              <el-table-column prop="kind" label="类型" width="100" />
+              <el-table-column prop="server" label="服务器" width="100">
+                <template #default="{ row }">{{ row.server || '—' }}</template>
+              </el-table-column>
+              <el-table-column prop="status" label="状态" width="90" />
+              <el-table-column label="捕获" width="170">
+                <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+              </el-table-column>
+              <el-table-column label="操作" width="260" fixed="right">
+                <template #default="{ row }">
+                  <el-button v-if="row.hasValue" link type="primary" @click="revealSensitive(row.id)">查看</el-button>
+                  <el-button v-if="row.hasValue" link @click="openPromote(row)">转凭据</el-button>
+                  <el-button
+                    link
+                    type="primary"
+                    :disabled="!row.auditId && !row.id"
+                    @click="gotoAudit(row)"
+                  >审计</el-button>
+                  <el-button link type="danger" @click="discardSensitive(row.id)">假阳性</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </section>
+        </el-tab-pane>
+      </el-tabs>
     </div>
 
     <el-dialog
@@ -164,6 +175,9 @@ import * as App from '../../wailsjs/go/app/App'
 import { formatTime } from '../utils/formatTime'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
+const emit = defineEmits(['goto-audit'])
+
+const activeTab = ref('service')
 const items = ref([])
 const sensitiveItems = ref([])
 const serverAliases = ref([])
@@ -273,6 +287,7 @@ async function doPromote() {
     })
     ElMessage.success(`已转为服务凭据 ${res?.id || ''}`)
     promoteOpen.value = false
+    activeTab.value = 'service'
     await load()
   } catch (e) {
     ElMessage.error(String(e?.message || e || '转换失败'))
@@ -287,6 +302,16 @@ async function purgeSensitive() {
   await load()
 }
 
+function gotoAudit(row) {
+  const auditId = String(row?.auditId || '').trim()
+  const sensitiveId = String(row?.id || '').trim()
+  if (!auditId && !sensitiveId) {
+    ElMessage.info('暂无关联审计')
+    return
+  }
+  emit('goto-audit', { auditId, sensitiveId })
+}
+
 watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 </script>
 
@@ -296,10 +321,12 @@ watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .hub-main-title { margin: 0; font-size: 15px; font-weight: 600; }
 .page-desc { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); }
-.page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); }
+.page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); display: flex; flex-direction: column; min-height: 0; }
+.vault-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.vault-tabs :deep(.el-tabs__header) { margin: 0 0 12px; }
+.vault-tabs :deep(.el-tabs__content) { flex: 1; overflow: auto; }
+.vault-tabs :deep(.el-tab-pane) { height: 100%; }
 .app-card { background: var(--app-panel-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius-panel); padding: 14px 16px; box-shadow: var(--app-surface-shadow); }
-.sec-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; }
 .hint { margin: 0 0 10px; font-size: 12px; color: var(--app-text-muted); }
 .field-hint { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); line-height: 1.4; }
-.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 </style>

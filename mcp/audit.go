@@ -194,6 +194,7 @@ func matchAudit(e AuditEntry, f AuditFilter) bool {
 		low := strings.ToLower(kw)
 		hay := strings.ToLower(strings.Join([]string{
 			e.ID, e.Tool, e.Server, e.Source, e.Caller, e.Decision, e.Reason, e.Params, e.Result,
+			strings.Join(e.SensitiveIDs, " "),
 		}, " "))
 		if !strings.Contains(hay, low) {
 			return false

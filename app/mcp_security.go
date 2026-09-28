@@ -47,6 +47,16 @@ func (a *App) SaveMCPCustomDangerPatterns(patterns []string) error {
 	return a.mcpSvc.SaveCustomDangerPatterns(patterns)
 }
 
+// ValidateMCPRegex 校验单条 Go 正则（自定义危险黑名单用）
+func (a *App) ValidateMCPRegex(pattern string) error {
+	return mcp.ValidateRegexPattern(pattern)
+}
+
+// ValidateMCPRegexBatch 批量校验；每项含 pattern / ok / error
+func (a *App) ValidateMCPRegexBatch(patterns []string) []map[string]any {
+	return mcp.ValidateRegexPatterns(patterns)
+}
+
 // QueryMCPAuditFiltered 带筛选的审计查询
 func (a *App) QueryMCPAuditFiltered(filter mcp.AuditFilter) []mcp.AuditEntry {
 	if a.mcpSvc == nil {

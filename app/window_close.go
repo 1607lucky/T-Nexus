@@ -10,12 +10,28 @@ import (
 )
 
 var (
-	quitMu    sync.Mutex
-	allowQuit bool
+	quitMu             sync.Mutex
+	allowQuit          bool
+	appTerminateIntent bool
 )
 
-// BeforeClose 点击窗口关闭（及系统退出请求）时触发。
-// minimize：缩小到程序坞，不退出；quit：弹确认，确认后再退出。
+func markAppTerminateIntent() {
+	quitMu.Lock()
+	appTerminateIntent = true
+	quitMu.Unlock()
+}
+
+func takeAppTerminateIntent() bool {
+	quitMu.Lock()
+	defer quitMu.Unlock()
+	v := appTerminateIntent
+	appTerminateIntent = false
+	return v
+}
+
+// BeforeClose 窗口关闭或应用退出请求时触发。
+// - 程序坞「退出」：mac 钩子先打标，再走确认
+// - 红绿灯 X：按设置最小化或确认退出
 func (a *App) BeforeClose(ctx context.Context) (prevent bool) {
 	quitMu.Lock()
 	allow := allowQuit
@@ -23,10 +39,14 @@ func (a *App) BeforeClose(ctx context.Context) (prevent bool) {
 	if allow {
 		return false
 	}
+
+	if takeAppTerminateIntent() {
+		a.requestMenuQuit()
+		return true
+	}
+
 	if a.closeAction() == data.CloseActionQuit {
-		if a.ctx != nil {
-			wailsRuntime.EventsEmit(a.ctx, "app:confirm-quit")
-		}
+		a.requestMenuQuit()
 		return true
 	}
 	if a.ctx != nil {
@@ -40,18 +60,15 @@ func (a *App) closeAction() string {
 	return s.CloseAction
 }
 
-// GetAppSettings 应用偏好
 func (a *App) GetAppSettings() data.AppSettings {
 	return data.LoadAppSettings()
 }
 
-// SaveAppSettings 保存应用偏好
 func (a *App) SaveAppSettings(in data.AppSettings) error {
 	data.NormalizeAppSettings(&in)
 	return data.SaveAppSettings(in)
 }
 
-// ConfirmQuit 用户确认退出后调用
 func (a *App) ConfirmQuit() {
 	quitMu.Lock()
 	allowQuit = true

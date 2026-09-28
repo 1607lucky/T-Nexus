@@ -2,7 +2,7 @@
   <div class="view-page">
     <header class="page-head">
       <h2 class="hub-main-title">设置</h2>
-      <p class="page-desc">外观、安全、窗口与升级</p>
+      <p class="page-desc">外观、凭据库、窗口与升级</p>
     </header>
     <div class="page-scroll">
       <section class="settings-block">
@@ -12,11 +12,11 @@
             <div class="setting-head">
               <span class="setting-label">外观模式</span>
               <div class="setting-control">
-                <el-radio-group v-model="form.mode" size="small" @change="persist">
-                  <el-radio-button label="light">浅色</el-radio-button>
-                  <el-radio-button label="dark">深色</el-radio-button>
-                  <el-radio-button label="system">系统</el-radio-button>
-                </el-radio-group>
+                <el-select v-model="form.mode" size="small" style="width:200px" @change="persist">
+                  <el-option label="浅色" value="light" />
+                  <el-option label="深色" value="dark" />
+                  <el-option label="跟随系统" value="system" />
+                </el-select>
               </div>
             </div>
             <p class="setting-desc">切换浅色、深色，或跟随操作系统外观。</p>
@@ -112,52 +112,19 @@
       </section>
 
       <section class="settings-block">
-        <h3 class="section-title">MCP 安全</h3>
-        <div class="app-card">
-          <div class="setting-item">
-            <div class="setting-head">
-              <span class="setting-label">出站白名单</span>
-              <div class="setting-control">
-                <el-button size="small" @click="openOutbound">管理</el-button>
-              </div>
-            </div>
-            <p class="setting-desc">拦截 curl/wget 等访问未列出的外网主机；可临时关闭检查。</p>
-          </div>
-          <div class="setting-item">
-            <div class="setting-head">
-              <span class="setting-label">危险黑名单</span>
-              <div class="setting-control">
-                <el-button size="small" @click="openDanger">管理</el-button>
-              </div>
-            </div>
-            <p class="setting-desc">内置规则只读；可追加自定义正则，命中后永久拦截或强制审批。</p>
-          </div>
-          <div class="setting-item">
-            <div class="setting-head">
-              <span class="setting-label">SSH 出站代理</span>
-              <div class="setting-control">
-                <el-button size="small" @click="openProxy">管理</el-button>
-              </div>
-            </div>
-            <p class="setting-desc">HTTP CONNECT / SOCKS5；SSH 与测连经代理拨号。密码加密落盘。</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="settings-block">
         <h3 class="section-title">窗口</h3>
         <div class="app-card">
           <div class="setting-item">
             <div class="setting-head">
               <span class="setting-label">点击关闭按钮</span>
               <div class="setting-control">
-                <el-radio-group v-model="appSettings.closeAction" size="small" @change="saveAppSettings">
-                  <el-radio-button label="minimize">缩小</el-radio-button>
-                  <el-radio-button label="quit">退出</el-radio-button>
-                </el-radio-group>
+                <el-select v-model="appSettings.closeAction" size="small" style="width:200px" @change="saveAppSettings">
+                  <el-option label="最小化窗口" value="minimize" />
+                  <el-option label="退出应用" value="quit" />
+                </el-select>
               </div>
             </div>
-            <p class="setting-desc">默认缩小到程序坞；选择「退出」时，每次关闭都会二次确认。</p>
+            <p class="setting-desc">仅影响窗口关闭按钮（macOS 红绿灯红色按钮）。菜单「退出」、快捷键与程序坞右键退出始终退出应用（会二次确认）。</p>
           </div>
         </div>
       </section>
@@ -179,76 +146,9 @@
         </div>
       </section>
     </div>
-
-    <el-dialog v-model="outboundOpen" title="出站白名单" width="560px" append-to-body>
-      <div v-loading="outboundLoading">
-        <el-checkbox v-model="outboundDisabled">关闭出站白名单检查</el-checkbox>
-        <p class="field-hint">每行一个 host（不含协议）</p>
-        <el-input v-model="outboundHostsText" type="textarea" :rows="10" placeholder="github.com&#10;registry.npmjs.org" />
-      </div>
-      <template #footer>
-        <el-button size="small" @click="outboundOpen = false">取消</el-button>
-        <el-button size="small" type="primary" :loading="outboundSaving" @click="saveOutbound">保存</el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="dangerOpen" title="危险黑名单" width="720px" append-to-body>
-      <div v-loading="dangerLoading">
-        <h4 class="mini-title">内置（只读）</h4>
-        <el-table :data="builtinDanger" size="small" max-height="220" empty-text="无">
-          <el-table-column prop="kind" label="类型" width="80" />
-          <el-table-column prop="label" label="说明" width="160" show-overflow-tooltip />
-          <el-table-column prop="pattern" label="规则" show-overflow-tooltip />
-        </el-table>
-        <h4 class="mini-title" style="margin-top:12px">自定义正则</h4>
-        <el-input v-model="customDangerText" type="textarea" :rows="6" placeholder="每行一条 Go 正则" />
-      </div>
-      <template #footer>
-        <el-button size="small" @click="dangerOpen = false">取消</el-button>
-        <el-button size="small" type="primary" :loading="dangerSaving" @click="saveDanger">保存自定义</el-button>
-      </template>
-    </el-dialog>
-
-    <el-dialog v-model="proxyOpen" title="SSH 出站代理" width="480px" append-to-body>
-      <el-form v-loading="proxyLoading" label-position="top" size="small">
-        <el-form-item label="模式">
-          <el-radio-group v-model="proxyForm.mode">
-            <el-radio-button label="none">直连</el-radio-button>
-            <el-radio-button label="manual">手动代理</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <template v-if="proxyForm.mode === 'manual'">
-          <el-form-item label="类型">
-            <el-radio-group v-model="proxyForm.type">
-              <el-radio-button label="http">HTTP</el-radio-button>
-              <el-radio-button label="socks">SOCKS5</el-radio-button>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="主机" required>
-            <el-input v-model="proxyForm.host" placeholder="127.0.0.1" />
-          </el-form-item>
-          <el-form-item label="端口" required>
-            <el-input-number v-model="proxyForm.port" :min="1" :max="65535" controls-position="right" style="width:100%" />
-          </el-form-item>
-          <el-form-item label="用户名">
-            <el-input v-model="proxyForm.user" placeholder="可选" />
-          </el-form-item>
-          <el-form-item :label="proxyForm.hasPassword ? '密码（留空保留）' : '密码'">
-            <el-input v-model="proxyForm.password" type="password" show-password placeholder="可选" />
-          </el-form-item>
-          <el-form-item label="测试 URL">
-            <el-input v-model="proxyTestURL" placeholder="https://www.baidu.com" />
-          </el-form-item>
-        </template>
-      </el-form>
-      <template #footer>
-        <el-button size="small" :disabled="proxyForm.mode !== 'manual'" :loading="proxyTesting" @click="testProxy">测连通</el-button>
-        <el-button size="small" @click="proxyOpen = false">取消</el-button>
-        <el-button size="small" type="primary" :loading="proxySaving" @click="saveProxy">保存</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
+
 
 <script setup>
 import { onMounted, reactive, ref, watch } from 'vue'
@@ -274,31 +174,6 @@ const idleMinutes = ref(0)
 const appVersion = ref('v0.0.0')
 const updating = ref(false)
 const appSettings = reactive({ closeAction: 'minimize' })
-
-const outboundOpen = ref(false)
-const outboundLoading = ref(false)
-const outboundSaving = ref(false)
-const outboundDisabled = ref(false)
-const outboundHostsText = ref('')
-const dangerOpen = ref(false)
-const dangerLoading = ref(false)
-const dangerSaving = ref(false)
-const builtinDanger = ref([])
-const customDangerText = ref('')
-const proxyOpen = ref(false)
-const proxyLoading = ref(false)
-const proxySaving = ref(false)
-const proxyTesting = ref(false)
-const proxyTestURL = ref('https://www.baidu.com')
-const proxyForm = reactive({
-  mode: 'none',
-  type: 'http',
-  host: '',
-  port: 7890,
-  user: '',
-  password: '',
-  hasPassword: false,
-})
 
 function syncFromComposable() {
   form.mode = themeMode.value
@@ -368,144 +243,6 @@ async function changeMaster() {
     ElMessage.success('主密码已修改')
   } catch (e) {
     if (e !== 'cancel') ElMessage.error(String(e?.message || e))
-  }
-}
-
-async function openOutbound() {
-  outboundOpen.value = true
-  outboundLoading.value = true
-  try {
-    const s = await App.GetMCPSettings()
-    outboundDisabled.value = !!s.outboundAllowlistDisabled
-    outboundHostsText.value = (s.outboundHosts || []).join('\n')
-  } catch (e) {
-    ElMessage.error(String(e?.message || e))
-  } finally {
-    outboundLoading.value = false
-  }
-}
-
-async function saveOutbound() {
-  outboundSaving.value = true
-  try {
-    const cur = await App.GetMCPSettings()
-    const hosts = String(outboundHostsText.value || '').split(/\n+/).map((x) => x.trim()).filter(Boolean)
-    await App.SaveMCPSettings({
-      ...cur,
-      outboundAllowlistDisabled: outboundDisabled.value,
-      outboundHosts: hosts,
-    })
-    outboundOpen.value = false
-    ElMessage.success('出站白名单已保存')
-  } catch (e) {
-    ElMessage.error(String(e?.message || e))
-  } finally {
-    outboundSaving.value = false
-  }
-}
-
-async function openDanger() {
-  dangerOpen.value = true
-  dangerLoading.value = true
-  try {
-    builtinDanger.value = (await App.ListMCPBuiltinDangerPatterns()) || []
-    const custom = (await App.ListMCPCustomDangerPatterns()) || []
-    customDangerText.value = custom.join('\n')
-  } catch (e) {
-    ElMessage.error(String(e?.message || e))
-  } finally {
-    dangerLoading.value = false
-  }
-}
-
-async function saveDanger() {
-  dangerSaving.value = true
-  try {
-    const patterns = String(customDangerText.value || '').split(/\n+/).map((x) => x.trim()).filter(Boolean)
-    await App.SaveMCPCustomDangerPatterns(patterns)
-    dangerOpen.value = false
-    ElMessage.success('自定义黑名单已保存')
-  } catch (e) {
-    ElMessage.error(String(e?.message || e))
-  } finally {
-    dangerSaving.value = false
-  }
-}
-
-async function openProxy() {
-  proxyOpen.value = true
-  proxyLoading.value = true
-  try {
-    const s = await App.GetMCPSettings()
-    const p = s?.proxy || {}
-    Object.assign(proxyForm, {
-      mode: p.mode === 'manual' ? 'manual' : 'none',
-      type: p.type === 'socks' ? 'socks' : 'http',
-      host: p.host || '',
-      port: p.port || 7890,
-      user: p.user || '',
-      password: '',
-      hasPassword: !!p.hasPassword,
-    })
-  } catch (e) {
-    ElMessage.error(String(e?.message || e))
-  } finally {
-    proxyLoading.value = false
-  }
-}
-
-async function saveProxy() {
-  if (proxyForm.mode === 'manual' && (!proxyForm.host?.trim() || !proxyForm.port)) {
-    ElMessage.warning('请填写代理主机与端口')
-    return
-  }
-  proxySaving.value = true
-  try {
-    const cur = await App.GetMCPSettings()
-    await App.SaveMCPSettings({
-      ...cur,
-      proxy: {
-        mode: proxyForm.mode,
-        type: proxyForm.type,
-        host: proxyForm.host.trim(),
-        port: Number(proxyForm.port) || 0,
-        user: proxyForm.user || '',
-        password: proxyForm.password || '',
-      },
-    })
-    proxyOpen.value = false
-    ElMessage.success('代理已保存')
-  } catch (e) {
-    ElMessage.error(String(e?.message || e))
-  } finally {
-    proxySaving.value = false
-  }
-}
-
-async function testProxy() {
-  proxyTesting.value = true
-  try {
-    // 先保存再测，确保使用最新配置
-    const cur = await App.GetMCPSettings()
-    await App.SaveMCPSettings({
-      ...cur,
-      proxy: {
-        mode: proxyForm.mode,
-        type: proxyForm.type,
-        host: proxyForm.host.trim(),
-        port: Number(proxyForm.port) || 0,
-        user: proxyForm.user || '',
-        password: proxyForm.password || '',
-      },
-    })
-    proxyForm.password = ''
-    proxyForm.hasPassword = true
-    await App.TestMCPProxy(proxyTestURL.value || 'https://www.baidu.com')
-    ElMessage.success('代理连通正常')
-  } catch (e) {
-    ElMessage.error(String(e?.message || e || '测连通失败'))
-  } finally {
-    proxyTesting.value = false
   }
 }
 
@@ -691,6 +428,4 @@ onMounted(async () => {
 }
 .idle-lock { gap: 8px; }
 .unit { font-size: 12px; color: var(--app-text-muted); }
-.field-hint { margin: 8px 0; font-size: 12px; color: var(--app-text-muted); }
-.mini-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
 </style>

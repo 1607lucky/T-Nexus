@@ -35,6 +35,13 @@ func NewApp() *App {
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	bindAppRef(a)
+	installMacAppTerminateHook()
+	// 再补一次：部分时机 NSApp.delegate 尚未就绪
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		installMacAppTerminateHook()
+	}()
 	a.applyWindowTheme(a.GetThemeSettings().Mode)
 	a.startMCP()
 	a.startVaultIdleWatcher()
@@ -589,6 +596,21 @@ func (a *App) TrustHostKey(host string, port int, fingerprint string, persistent
 	return nil
 }
 
+// SelectKeyFile 选择 SSH 私钥文件
+func (a *App) SelectKeyFile() (string, error) {
+	if a.ctx == nil {
+		return "", fmt.Errorf("应用未就绪")
+	}
+	path, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title:           "选择 SSH 私钥",
+		ShowHiddenFiles: true,
+	})
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(path), nil
+}
+
 func (a *App) ListTrustedHosts() []data.KnownHostRecord {
 	return data.GlobalHostKeyManager().List()
 }
@@ -676,15 +698,15 @@ func (a *App) ImportConfigBackup() (string, error) {
 	return a.mcpSvc.ImportConfigBackup(path)
 }
 
-// TestMCPProxy 用当前或传入的代理配置测连通
-func (a *App) TestMCPProxy(testURL string) error {
+// TestMCPProxy 用表单中的代理配置测连通（无需先保存）
+func (a *App) TestMCPProxy(proxy mcp.ProxySettings, testURL string) error {
 	if err := a.requireUnlocked(); err != nil {
 		return err
 	}
 	if a.mcpSvc == nil {
 		return fmt.Errorf("MCP 未初始化")
 	}
-	return a.mcpSvc.TestProxy(testURL)
+	return a.mcpSvc.TestProxyConfig(proxy, testURL)
 }
 
 // Startup / Shutdown 供 main 绑定

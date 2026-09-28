@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	// CloseActionMinimize 点击关闭时缩小到程序坞（默认）
+	// CloseActionMinimize 点击关闭时最小化窗口（默认）
 	CloseActionMinimize = "minimize"
 	// CloseActionQuit 点击关闭时退出（需确认）
 	CloseActionQuit = "quit"

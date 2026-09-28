@@ -4,9 +4,13 @@
       <div class="head-row">
         <div>
           <h2 class="hub-main-title">服务器</h2>
-          <p class="page-desc">登记别名、凭证与 AI 策略；密码加密落盘，MCP 永不回传明文</p>
+          <p class="page-desc">登记别名、凭证、出站代理与 AI 策略；密码加密落盘，MCP 永不回传明文</p>
         </div>
-        <el-button type="primary" size="small" @click="openCreate">+ 新增服务器</el-button>
+        <div class="head-actions">
+          <el-button size="small" @click="openOutbound">出站白名单</el-button>
+          <el-button size="small" @click="openDanger">危险黑名单</el-button>
+          <el-button type="primary" size="small" @click="openCreate">+ 新增服务器</el-button>
+        </div>
       </div>
     </header>
     <div class="page-scroll">
@@ -17,6 +21,9 @@
           <el-table-column prop="port" label="端口" width="70" />
           <el-table-column prop="user" label="用户" width="90" />
           <el-table-column prop="os" label="OS" width="90" />
+          <el-table-column label="代理" width="80">
+            <template #default="{ row }">{{ row.proxy?.mode === 'manual' ? '是' : '—' }}</template>
+          </el-table-column>
           <el-table-column prop="aiPolicy" label="AI 策略" width="100" />
           <el-table-column label="密码" width="70">
             <template #default="{ row }">{{ row.hasPassword ? '已存' : '—' }}</template>
@@ -35,7 +42,7 @@
     <el-dialog
       v-model="dialogOpen"
       :title="editing ? '编辑服务器' : '新增服务器'"
-      width="560px"
+      width="620px"
       append-to-body
       destroy-on-close
       @closed="resetForm"
@@ -43,7 +50,7 @@
       <el-form label-position="top" size="small">
         <div class="form-grid">
           <el-form-item label="别名" required>
-            <el-input v-model="form.alias" :disabled="editing" placeholder="唯一别名" />
+            <el-input v-model="form.alias" placeholder="唯一别名，可修改" />
           </el-form-item>
           <el-form-item label="主机" required>
             <el-input v-model="form.host" placeholder="IP 或域名" />
@@ -57,8 +64,12 @@
           <el-form-item :label="form.hasPassword ? '密码（留空保留）' : '密码'">
             <el-input v-model="form.password" type="password" show-password />
           </el-form-item>
-          <el-form-item label="私钥路径">
-            <el-input v-model="form.keyFile" placeholder="可选" />
+          <el-form-item label="私钥路径" class="full-row">
+            <div class="path-pick">
+              <el-input v-model="form.keyFile" placeholder="可选，选择私钥文件" readonly />
+              <el-button size="small" @click="pickKeyFile">选择</el-button>
+              <el-button v-if="form.keyFile" size="small" text @click="form.keyFile = ''">清除</el-button>
+            </div>
           </el-form-item>
           <el-form-item label="私钥口令">
             <el-input v-model="form.keyPassphrase" type="password" show-password placeholder="可选" />
@@ -72,16 +83,49 @@
             <el-input
               v-model="form.aiAllowlistText"
               type="textarea"
-              :rows="4"
+              :rows="3"
               placeholder="每行一条命令前缀或正则；只读命中才 auto，改动仍审批"
             />
           </el-form-item>
           <el-form-item label="sudo">
             <el-switch v-model="form.aiAllowSudo" active-text="允许" inactive-text="禁止" />
           </el-form-item>
+
+          <el-form-item label="出站代理" class="full-row">
+            <el-select v-model="form.proxyMode" style="width:100%">
+              <el-option label="直连" value="none" />
+              <el-option label="HTTP / SOCKS" value="manual" />
+            </el-select>
+          </el-form-item>
+          <template v-if="form.proxyMode === 'manual'">
+            <el-form-item label="代理类型">
+              <el-select v-model="form.proxyType" style="width:100%">
+                <el-option label="HTTP" value="http" />
+                <el-option label="SOCKS5" value="socks" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="代理主机" required>
+              <el-input v-model="form.proxyHost" placeholder="127.0.0.1" />
+            </el-form-item>
+            <el-form-item label="代理端口" required>
+              <el-input-number v-model="form.proxyPort" :min="1" :max="65535" controls-position="right" style="width:100%" />
+            </el-form-item>
+            <el-form-item label="代理用户">
+              <el-input v-model="form.proxyUser" placeholder="可选" />
+            </el-form-item>
+            <el-form-item :label="form.proxyHasPassword ? '代理密码（留空保留）' : '代理密码'">
+              <el-input v-model="form.proxyPassword" type="password" show-password placeholder="可选" />
+            </el-form-item>
+          </template>
         </div>
       </el-form>
       <template #footer>
+        <el-button
+          size="small"
+          :disabled="form.proxyMode !== 'manual'"
+          :loading="proxyTesting"
+          @click="testProxy"
+        >测代理</el-button>
         <el-button size="small" :disabled="!form.alias" :loading="testing" @click="testConn">测连</el-button>
         <el-button @click="dialogOpen = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
@@ -115,11 +159,78 @@
         <el-button type="primary" :loading="policySaving" @click="savePolicy">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="outboundOpen" title="出站白名单" width="560px" append-to-body>
+      <div v-loading="outboundLoading">
+        <el-checkbox v-model="outboundDisabled">关闭出站白名单检查</el-checkbox>
+        <p class="field-hint">每行一个 host（不含协议）；拦截 curl/wget 等访问未列出主机</p>
+        <el-input v-model="outboundHostsText" type="textarea" :rows="10" placeholder="github.com&#10;registry.npmjs.org" />
+      </div>
+      <template #footer>
+        <el-button size="small" @click="outboundOpen = false">取消</el-button>
+        <el-button size="small" type="primary" :loading="outboundSaving" @click="saveOutbound">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="dangerOpen" title="危险黑名单" width="760px" append-to-body>
+      <div v-loading="dangerLoading">
+        <h4 class="mini-title">内置（只读）</h4>
+        <el-table :data="builtinDanger" size="small" max-height="200" empty-text="无">
+          <el-table-column prop="kind" label="类型" width="80" />
+          <el-table-column prop="label" label="说明" width="160" show-overflow-tooltip />
+          <el-table-column prop="pattern" label="规则" show-overflow-tooltip />
+        </el-table>
+
+        <h4 class="mini-title" style="margin-top:14px">自定义正则</h4>
+        <p class="field-hint">命中后强制人工审批（非永久拦截）。使用 Go regexp 语法，添加时即时校验。</p>
+        <el-table :data="customDangerRows" size="small" max-height="200" empty-text="暂无自定义规则">
+          <el-table-column type="index" label="#" width="48" />
+          <el-table-column label="正则" min-width="280" show-overflow-tooltip>
+            <template #default="{ row }"><code class="mono-cell">{{ row.pattern }}</code></template>
+          </el-table-column>
+          <el-table-column label="操作" width="120" fixed="right">
+            <template #default="{ row, $index }">
+              <el-button link type="primary" @click="editCustomDanger($index)">改</el-button>
+              <el-button link type="danger" @click="removeCustomDanger($index)">删</el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+        <div class="danger-add-row">
+          <el-input
+            v-model="dangerSingleInput"
+            size="small"
+            clearable
+            placeholder="输入一条 Go 正则，如 (?i)\brm\s+-rf\s+/tmp/"
+            @keyup.enter="addCustomDangerOne"
+          />
+          <el-button size="small" type="primary" :loading="dangerValidating" @click="addCustomDangerOne">添加一条</el-button>
+          <el-button size="small" @click="openBatchDanger">批量添加</el-button>
+        </div>
+      </div>
+      <template #footer>
+        <el-button size="small" @click="dangerOpen = false">取消</el-button>
+        <el-button size="small" type="primary" :loading="dangerSaving" @click="saveDanger">保存自定义</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="batchDangerOpen" title="批量添加危险正则" width="560px" append-to-body>
+      <p class="field-hint">每行一条；全部通过 Go regexp 校验后才会加入列表。任一条无效则整批不添加。</p>
+      <el-input
+        v-model="batchDangerText"
+        type="textarea"
+        :rows="10"
+        placeholder="(?i)\brm\s+-rf\s+/data/&#10;(?i)\bmkfs\b"
+      />
+      <template #footer>
+        <el-button size="small" @click="batchDangerOpen = false">取消</el-button>
+        <el-button size="small" type="primary" :loading="dangerValidating" @click="addCustomDangerBatch">校验并添加</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as App from '../../wailsjs/go/app/App'
 
@@ -134,8 +245,10 @@ const policies = [
 const servers = ref([])
 const testing = ref(false)
 const saving = ref(false)
+const proxyTesting = ref(false)
 const dialogOpen = ref(false)
 const editing = ref(false)
+const originalAlias = ref('')
 const policyOpen = ref(false)
 const policySaving = ref(false)
 const policyForm = reactive({
@@ -149,6 +262,25 @@ const policyForm = reactive({
   aiAllowSudo: false,
   aiAllowlistText: '',
 })
+
+const outboundOpen = ref(false)
+const outboundLoading = ref(false)
+const outboundSaving = ref(false)
+const outboundDisabled = ref(false)
+const outboundHostsText = ref('')
+const dangerOpen = ref(false)
+const dangerLoading = ref(false)
+const dangerSaving = ref(false)
+const dangerValidating = ref(false)
+const builtinDanger = ref([])
+const customDangerList = ref([])
+const dangerSingleInput = ref('')
+const batchDangerOpen = ref(false)
+const batchDangerText = ref('')
+
+const customDangerRows = computed(() =>
+  (customDangerList.value || []).map((pattern) => ({ pattern })),
+)
 
 function allowlistToText(list) {
   return Array.isArray(list) ? list.filter(Boolean).join('\n') : ''
@@ -174,10 +306,47 @@ function blankForm() {
     aiAllowSudo: false,
     aiAllowlistText: '',
     hasPassword: false,
+    proxyMode: 'none',
+    proxyType: 'http',
+    proxyHost: '',
+    proxyPort: 7890,
+    proxyUser: '',
+    proxyPassword: '',
+    proxyHasPassword: false,
   }
 }
 
 const form = reactive(blankForm())
+
+function proxyPayload() {
+  return {
+    mode: form.proxyMode === 'manual' ? 'manual' : 'none',
+    type: form.proxyType === 'socks' ? 'socks' : 'http',
+    host: form.proxyHost || '',
+    port: Number(form.proxyPort) || 0,
+    user: form.proxyUser || '',
+    password: form.proxyPassword || '',
+  }
+}
+
+function serverPayload(extra = {}) {
+  const policy = form.aiPolicy || 'disabled'
+  return {
+    alias: form.alias.trim(),
+    previousAlias: editing.value ? originalAlias.value : '',
+    host: form.host.trim(),
+    port: form.port || 22,
+    user: form.user.trim(),
+    password: form.password || '',
+    keyFile: form.keyFile || '',
+    keyPassphrase: form.keyPassphrase || '',
+    aiPolicy: policy,
+    aiAllowSudo: !!form.aiAllowSudo,
+    aiAllowlist: policy === 'allowlist' ? textToAllowlist(form.aiAllowlistText) : [],
+    proxy: proxyPayload(),
+    ...extra,
+  }
+}
 
 async function load() {
   servers.value = await App.ListServers() || []
@@ -186,6 +355,7 @@ async function load() {
 function resetForm() {
   Object.assign(form, blankForm())
   editing.value = false
+  originalAlias.value = ''
 }
 
 function openCreate() {
@@ -194,6 +364,7 @@ function openCreate() {
 }
 
 function openEdit(row) {
+  const p = row.proxy || {}
   Object.assign(form, blankForm(), {
     alias: row.alias || '',
     host: row.host || '',
@@ -206,9 +377,27 @@ function openEdit(row) {
     hasPassword: !!row.hasPassword,
     password: '',
     keyPassphrase: '',
+    proxyMode: p.mode === 'manual' ? 'manual' : 'none',
+    proxyType: p.type === 'socks' ? 'socks' : 'http',
+    proxyHost: p.host || '',
+    proxyPort: p.port || 7890,
+    proxyUser: p.user || '',
+    proxyPassword: '',
+    proxyHasPassword: !!p.hasPassword,
   })
   editing.value = true
+  originalAlias.value = row.alias || ''
   dialogOpen.value = true
+}
+
+async function pickKeyFile() {
+  try {
+    const path = await App.SelectKeyFile()
+    if (path) form.keyFile = path
+  } catch (e) {
+    const msg = String(e?.message || e || '')
+    if (msg && msg !== '已取消') ElMessage.error(msg)
+  }
 }
 
 function openPolicy(row) {
@@ -256,21 +445,13 @@ async function save() {
     ElMessage.warning('请填写别名、主机与用户')
     return
   }
+  if (form.proxyMode === 'manual' && (!form.proxyHost?.trim() || !form.proxyPort)) {
+    ElMessage.warning('请填写代理主机与端口')
+    return
+  }
   saving.value = true
   try {
-    const policy = form.aiPolicy || 'disabled'
-    await App.SaveServer({
-      alias: form.alias.trim(),
-      host: form.host.trim(),
-      port: form.port || 22,
-      user: form.user.trim(),
-      password: form.password || '',
-      keyFile: form.keyFile || '',
-      keyPassphrase: form.keyPassphrase || '',
-      aiPolicy: policy,
-      aiAllowSudo: !!form.aiAllowSudo,
-      aiAllowlist: policy === 'allowlist' ? textToAllowlist(form.aiAllowlistText) : [],
-    })
+    await App.SaveServer(serverPayload())
     dialogOpen.value = false
     await load()
     ElMessage.success('已保存')
@@ -281,22 +462,29 @@ async function save() {
   }
 }
 
+async function testProxy() {
+  if (form.proxyMode !== 'manual') return
+  if (!form.proxyHost?.trim() || !form.proxyPort) {
+    ElMessage.warning('请填写代理主机与端口')
+    return
+  }
+  proxyTesting.value = true
+  try {
+    await App.TestMCPProxy(proxyPayload(), 'https://www.baidu.com')
+    ElMessage.success('代理连通正常')
+  } catch (e) {
+    ElMessage.error(String(e?.message || e || '测代理失败'))
+  } finally {
+    proxyTesting.value = false
+  }
+}
+
 async function testConn() {
   if (!form.alias?.trim()) return
-  if (form.password || form.keyFile || !editing.value) {
-    const policy = form.aiPolicy || 'disabled'
-    await App.SaveServer({
-      alias: form.alias.trim(),
-      host: form.host.trim(),
-      port: form.port || 22,
-      user: form.user.trim(),
-      password: form.password || '',
-      keyFile: form.keyFile || '',
-      keyPassphrase: form.keyPassphrase || '',
-      aiPolicy: policy,
-      aiAllowSudo: !!form.aiAllowSudo,
-      aiAllowlist: policy === 'allowlist' ? textToAllowlist(form.aiAllowlistText) : [],
-    })
+  if (form.password || form.keyFile || form.proxyPassword || !editing.value) {
+    await App.SaveServer(serverPayload())
+  } else if (editing.value) {
+    await App.SaveServer(serverPayload())
   }
   await testRow(form.alias.trim())
   await load()
@@ -313,17 +501,24 @@ async function testRow(alias) {
           '未知主机密钥',
           { confirmButtonText: '永久信任并重试', cancelButtonText: '取消', type: 'warning' },
         )
-        await App.TrustHostKey(res.host, res.port || 22, res.fingerprint, true)
-        const res2 = await App.TestServerConnection(alias)
-        if (res2?.ok) {
-          ElMessage.success(`测连成功${res2?.os ? ' · OS=' + res2.os : ''}`)
-        } else if (res2?.needsTrust) {
-          ElMessage.error('信任后仍未通过 Host Key 校验')
-        } else {
-          ElMessage.success('已信任')
-        }
       } catch {
         ElMessage.info('已取消信任')
+        return
+      }
+      try {
+        await App.TrustHostKey(res.host, res.port || 22, res.fingerprint, true)
+        const res2 = await App.TestServerConnection(alias)
+        if (res2?.needsTrust) {
+          ElMessage.error('信任后仍未通过 Host Key 校验')
+          return
+        }
+        if (res2?.ok === false) {
+          ElMessage.error(res2?.error || '测连失败')
+          return
+        }
+        ElMessage.success(`测连成功${res2?.os ? ' · OS=' + res2.os : ''}`)
+      } catch (e) {
+        ElMessage.error(String(e?.message || e || '测连失败'))
       }
       return
     }
@@ -349,6 +544,187 @@ async function remove(alias) {
   await load()
 }
 
+async function openOutbound() {
+  outboundOpen.value = true
+  outboundLoading.value = true
+  try {
+    const s = await App.GetMCPSettings()
+    outboundDisabled.value = !!s.outboundAllowlistDisabled
+    outboundHostsText.value = (s.outboundHosts || []).join('\n')
+  } catch (e) {
+    ElMessage.error(String(e?.message || e))
+  } finally {
+    outboundLoading.value = false
+  }
+}
+
+async function saveOutbound() {
+  outboundSaving.value = true
+  try {
+    const cur = await App.GetMCPSettings()
+    const hosts = String(outboundHostsText.value || '').split(/\n+/).map((x) => x.trim()).filter(Boolean)
+    await App.SaveMCPSettings({
+      ...cur,
+      outboundAllowlistDisabled: outboundDisabled.value,
+      outboundHosts: hosts,
+    })
+    outboundOpen.value = false
+    ElMessage.success('出站白名单已保存')
+  } catch (e) {
+    ElMessage.error(String(e?.message || e))
+  } finally {
+    outboundSaving.value = false
+  }
+}
+
+async function openDanger() {
+  dangerOpen.value = true
+  dangerLoading.value = true
+  dangerSingleInput.value = ''
+  try {
+    builtinDanger.value = (await App.ListMCPBuiltinDangerPatterns()) || []
+    customDangerList.value = (await App.ListMCPCustomDangerPatterns()) || []
+  } catch (e) {
+    ElMessage.error(String(e?.message || e))
+  } finally {
+    dangerLoading.value = false
+  }
+}
+
+async function validatePattern(pattern) {
+  const p = String(pattern || '').trim()
+  if (!p) return '正则不能为空'
+  try {
+    await App.ValidateMCPRegex(p)
+    return ''
+  } catch (e) {
+    return String(e?.message || e || '无效正则')
+  }
+}
+
+async function addCustomDangerOne() {
+  const pat = String(dangerSingleInput.value || '').trim()
+  if (!pat) {
+    ElMessage.warning('请输入正则')
+    return
+  }
+  if (customDangerList.value.includes(pat)) {
+    ElMessage.warning('该规则已存在')
+    return
+  }
+  dangerValidating.value = true
+  try {
+    const err = await validatePattern(pat)
+    if (err) {
+      ElMessage.error(err)
+      return
+    }
+    customDangerList.value = [...customDangerList.value, pat]
+    dangerSingleInput.value = ''
+    ElMessage.success('已加入列表（保存后生效）')
+  } finally {
+    dangerValidating.value = false
+  }
+}
+
+function openBatchDanger() {
+  batchDangerText.value = ''
+  batchDangerOpen.value = true
+}
+
+async function addCustomDangerBatch() {
+  const lines = String(batchDangerText.value || '')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  if (!lines.length) {
+    ElMessage.warning('请至少填写一条正则')
+    return
+  }
+  dangerValidating.value = true
+  try {
+    const results = (await App.ValidateMCPRegexBatch(lines)) || []
+    const bad = results.filter((r) => !r.ok)
+    if (bad.length) {
+      const msg = bad.slice(0, 5).map((r) => `${r.pattern || '(空)'} → ${r.error}`).join('\n')
+      ElMessage.error({
+        message: `有 ${bad.length} 条正则无效，整批未添加：\n${msg}`,
+        duration: 8000,
+        showClose: true,
+      })
+      return
+    }
+    const next = [...customDangerList.value]
+    let added = 0
+    for (const p of lines) {
+      if (!next.includes(p)) {
+        next.push(p)
+        added++
+      }
+    }
+    customDangerList.value = next
+    batchDangerOpen.value = false
+    ElMessage.success(added ? `已加入 ${added} 条（保存后生效）` : '规则均已存在，未新增')
+  } catch (e) {
+    ElMessage.error(String(e?.message || e || '校验失败'))
+  } finally {
+    dangerValidating.value = false
+  }
+}
+
+async function editCustomDanger(index) {
+  const cur = customDangerList.value[index]
+  if (cur == null) return
+  try {
+    const { value } = await ElMessageBox.prompt('修改自定义危险正则（Go regexp）', '编辑规则', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      inputValue: cur,
+      inputPlaceholder: '(?i)\\brm\\s+-rf\\s+/data/',
+    })
+    const pat = String(value || '').trim()
+    if (!pat) return
+    const err = await validatePattern(pat)
+    if (err) {
+      ElMessage.error(err)
+      return
+    }
+    if (customDangerList.value.some((x, i) => i !== index && x === pat)) {
+      ElMessage.warning('该规则已存在')
+      return
+    }
+    const next = [...customDangerList.value]
+    next[index] = pat
+    customDangerList.value = next
+  } catch {
+    /* cancel */
+  }
+}
+
+function removeCustomDanger(index) {
+  customDangerList.value = customDangerList.value.filter((_, i) => i !== index)
+}
+
+async function saveDanger() {
+  dangerSaving.value = true
+  try {
+    // 保存前再校验一遍，防止列表被外部改坏
+    const results = (await App.ValidateMCPRegexBatch(customDangerList.value)) || []
+    const bad = results.filter((r) => !r.ok)
+    if (bad.length) {
+      ElMessage.error(`仍有 ${bad.length} 条无效正则，请先修正再保存`)
+      return
+    }
+    await App.SaveMCPCustomDangerPatterns(customDangerList.value)
+    dangerOpen.value = false
+    ElMessage.success('自定义黑名单已保存')
+  } catch (e) {
+    ElMessage.error(String(e?.message || e))
+  } finally {
+    dangerSaving.value = false
+  }
+}
+
 watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 </script>
 
@@ -356,12 +732,29 @@ watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 .view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--app-bg); color: var(--app-text); }
 .page-head { padding: var(--app-space-panel-head); border-bottom: 1px solid var(--app-border); background: var(--app-panel-bg); }
 .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .hub-main-title { margin: 0; font-size: 15px; font-weight: 600; }
 .page-desc { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); }
 .page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); }
 .app-card { background: var(--app-panel-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius-panel); padding: 14px 16px; box-shadow: var(--app-surface-shadow); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .form-grid :deep(.full-row) { grid-column: 1 / -1; }
+.path-pick { display: flex; gap: 8px; width: 100%; align-items: center; }
+.path-pick .el-input { flex: 1; min-width: 0; }
+.field-hint { margin: 8px 0; font-size: 12px; color: var(--app-text-muted); }
+.mini-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+.danger-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+.danger-add-row .el-input { flex: 1; min-width: 200px; }
+.mono-cell {
+  font-family: var(--app-font-mono, ui-monospace, Menlo, monospace);
+  font-size: 12px;
+}
 @media (max-width: 640px) {
   .form-grid { grid-template-columns: 1fr; }
 }

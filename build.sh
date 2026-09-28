@@ -28,6 +28,12 @@ if [ $? -ne 0 ]; then
 fi
 cd ..
 
+# 确保 macOS 圆角图标（透明四角），避免部分机器显示为直角方块
+if [ -f build/icons/tnexus-icon-tn-01-fullbleed.png ]; then
+  echo "生成圆角应用图标..."
+  go run ./scripts/round-appicon.go || echo "警告: 圆角图标生成失败，继续使用现有 appicon.png"
+fi
+
 # 构建应用
 echo "构建应用..."
 wails build

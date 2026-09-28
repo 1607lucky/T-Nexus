@@ -11,10 +11,10 @@
         <McpAccessView v-show="activeView === 'mcp'" :active="activeView === 'mcp'" ref="mcpRef" />
         <ServersView v-show="activeView === 'servers'" :active="activeView === 'servers'" />
         <DatabasesView v-show="activeView === 'databases'" :active="activeView === 'databases'" />
-        <VaultView v-show="activeView === 'vault'" :active="activeView === 'vault'" />
+        <VaultView v-show="activeView === 'vault'" :active="activeView === 'vault'" @goto-audit="onGotoAudit" />
         <SkillsView v-show="activeView === 'skills'" :active="activeView === 'skills'" />
         <ApprovalsView v-show="activeView === 'approvals'" :active="activeView === 'approvals'" ref="approvalsRef" @changed="onPending" />
-        <AuditView v-show="activeView === 'audit'" :active="activeView === 'audit'" />
+        <AuditView v-show="activeView === 'audit'" :active="activeView === 'audit'" ref="auditRef" />
         <AppearanceView v-show="activeView === 'appearance'" :active="activeView === 'appearance'" />
       </main>
     </div>
@@ -58,6 +58,7 @@ export default {
     const pendingCount = ref(0)
     const mcpRef = ref(null)
     const approvalsRef = ref(null)
+    const auditRef = ref(null)
     const { isDark, loadTheme, applyThemeSettings } = useTheme()
 
     let offTheme = null
@@ -70,14 +71,25 @@ export default {
 
     const onPending = (n) => { pendingCount.value = n }
 
+    const onGotoAudit = async (payload) => {
+      activeView.value = 'audit'
+      // 等审计页 active 钩子跑完再定位，避免被并发 load 冲掉展开态
+      await new Promise((r) => setTimeout(r, 50))
+      await auditRef.value?.focusEntry?.(payload || {})
+    }
+
     const handleConfirmQuit = async () => {
       if (quitConfirmOpen) return
       quitConfirmOpen = true
+      bringToFront()
+      // 再前置一次，确保从程序坞退出时确认框可见
+      setTimeout(() => bringToFront(), 50)
       try {
         await ElMessageBox.confirm('确定要退出 T-Nexus 吗？', '退出应用', {
           confirmButtonText: '退出',
           cancelButtonText: '取消',
           type: 'warning',
+          appendTo: document.body,
         })
         await App.ConfirmQuit()
       } catch {
@@ -133,7 +145,7 @@ export default {
       offConfirmQuit?.()
     })
 
-    return { activeView, pendingCount, mcpRef, approvalsRef, isDark, onPending }
+    return { activeView, pendingCount, mcpRef, approvalsRef, auditRef, isDark, onPending, onGotoAudit }
   },
 }
 </script>

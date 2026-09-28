@@ -50,6 +50,7 @@ func main() {
 		Title:  app.ProductName,
 		Width:  1100,
 		Height: 760,
+		Menu:   application.ApplicationMenu(),
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},

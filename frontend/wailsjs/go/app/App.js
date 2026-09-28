@@ -6,6 +6,10 @@ export function AddMCPOutboundHost(arg1) {
   return window['go']['app']['App']['AddMCPOutboundHost'](arg1);
 }
 
+export function ApplicationMenu() {
+  return window['go']['app']['App']['ApplicationMenu']();
+}
+
 export function ChangeVaultMasterPassword(arg1, arg2, arg3) {
   return window['go']['app']['App']['ChangeVaultMasterPassword'](arg1, arg2, arg3);
 }
@@ -44,6 +48,14 @@ export function ExportConfigBackup(arg1) {
 
 export function ExportMCPAudit(arg1, arg2) {
   return window['go']['app']['App']['ExportMCPAudit'](arg1, arg2);
+}
+
+export function ExportSkillMarkdown(arg1) {
+  return window['go']['app']['App']['ExportSkillMarkdown'](arg1);
+}
+
+export function ExportSkillsZip(arg1) {
+  return window['go']['app']['App']['ExportSkillsZip'](arg1);
 }
 
 export function GetAppSettings() {
@@ -92,6 +104,14 @@ export function GetVaultStatus() {
 
 export function ImportConfigBackup() {
   return window['go']['app']['App']['ImportConfigBackup']();
+}
+
+export function ImportSkillsFromFile(arg1) {
+  return window['go']['app']['App']['ImportSkillsFromFile'](arg1);
+}
+
+export function ImportSkillsFromFolder(arg1) {
+  return window['go']['app']['App']['ImportSkillsFromFolder'](arg1);
 }
 
 export function InstallCursorMCP(arg1) {
@@ -238,6 +258,14 @@ export function SaveVaultItem(arg1) {
   return window['go']['app']['App']['SaveVaultItem'](arg1);
 }
 
+export function SelectKeyFile() {
+  return window['go']['app']['App']['SelectKeyFile']();
+}
+
+export function SetUserSkillEnabled(arg1, arg2) {
+  return window['go']['app']['App']['SetUserSkillEnabled'](arg1, arg2);
+}
+
 export function SetVaultIdleLockMinutes(arg1) {
   return window['go']['app']['App']['SetVaultIdleLockMinutes'](arg1);
 }
@@ -250,8 +278,8 @@ export function TestDatabaseConnection(arg1) {
   return window['go']['app']['App']['TestDatabaseConnection'](arg1);
 }
 
-export function TestMCPProxy(arg1) {
-  return window['go']['app']['App']['TestMCPProxy'](arg1);
+export function TestMCPProxy(arg1, arg2) {
+  return window['go']['app']['App']['TestMCPProxy'](arg1, arg2);
 }
 
 export function TestServerConnection(arg1) {
@@ -276,6 +304,14 @@ export function UnlockVault(arg1) {
 
 export function UpdateMCPToken(arg1) {
   return window['go']['app']['App']['UpdateMCPToken'](arg1);
+}
+
+export function ValidateMCPRegex(arg1) {
+  return window['go']['app']['App']['ValidateMCPRegex'](arg1);
+}
+
+export function ValidateMCPRegexBatch(arg1) {
+  return window['go']['app']['App']['ValidateMCPRegexBatch'](arg1);
 }
 
 export function VaultTouchActivity() {

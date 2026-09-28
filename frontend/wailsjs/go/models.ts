@@ -109,6 +109,25 @@ export namespace data {
 
 }
 
+export namespace keys {
+	
+	export class Accelerator {
+	    Key: string;
+	    Modifiers: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Accelerator(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Key = source["Key"];
+	        this.Modifiers = source["Modifiers"];
+	    }
+	}
+
+}
+
 export namespace mcp {
 	
 	export class ApprovalItem {
@@ -303,6 +322,7 @@ export namespace mcp {
 	    tags?: string[];
 	    password?: string;
 	    hasPassword: boolean;
+	    previousAlias?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Database(source);
@@ -325,6 +345,7 @@ export namespace mcp {
 	        this.tags = source["tags"];
 	        this.password = source["password"];
 	        this.hasPassword = source["hasPassword"];
+	        this.previousAlias = source["previousAlias"];
 	    }
 	}
 	export class GuidanceStatus {
@@ -489,9 +510,11 @@ export namespace mcp {
 	    aiAllowlist?: string[];
 	    aiAllowSudo?: boolean;
 	    tags?: string[];
+	    proxy: ProxySettings;
 	    password?: string;
 	    keyPassphrase?: string;
 	    hasPassword: boolean;
+	    previousAlias?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Server(source);
@@ -510,10 +533,30 @@ export namespace mcp {
 	        this.aiAllowlist = source["aiAllowlist"];
 	        this.aiAllowSudo = source["aiAllowSudo"];
 	        this.tags = source["tags"];
+	        this.proxy = this.convertValues(source["proxy"], ProxySettings);
 	        this.password = source["password"];
 	        this.keyPassphrase = source["keyPassphrase"];
 	        this.hasPassword = source["hasPassword"];
+	        this.previousAlias = source["previousAlias"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class Settings {
 	    enabled: boolean;
@@ -570,6 +613,24 @@ export namespace mcp {
 		    }
 		    return a;
 		}
+	}
+	export class SkillImportResult {
+	    imported: string[];
+	    overwritten: string[];
+	    skipped: string[];
+	    failed: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SkillImportResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.imported = source["imported"];
+	        this.overwritten = source["overwritten"];
+	        this.skipped = source["skipped"];
+	        this.failed = source["failed"];
+	    }
 	}
 	export class Status {
 	    enabled: boolean;
@@ -652,6 +713,85 @@ export namespace mcp {
 	        this.databases = source["databases"];
 	        this.cidrs = source["cidrs"];
 	    }
+	}
+
+}
+
+export namespace menu {
+	
+	export class MenuItem {
+	    Label: string;
+	    Role: number;
+	    Accelerator?: keys.Accelerator;
+	    Type: string;
+	    Disabled: boolean;
+	    Hidden: boolean;
+	    Checked: boolean;
+	    SubMenu?: Menu;
+	
+	    static createFrom(source: any = {}) {
+	        return new MenuItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Label = source["Label"];
+	        this.Role = source["Role"];
+	        this.Accelerator = this.convertValues(source["Accelerator"], keys.Accelerator);
+	        this.Type = source["Type"];
+	        this.Disabled = source["Disabled"];
+	        this.Hidden = source["Hidden"];
+	        this.Checked = source["Checked"];
+	        this.SubMenu = this.convertValues(source["SubMenu"], Menu);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Menu {
+	    Items: MenuItem[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Menu(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.Items = this.convertValues(source["Items"], MenuItem);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }

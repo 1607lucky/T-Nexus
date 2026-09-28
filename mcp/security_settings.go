@@ -69,18 +69,50 @@ func (s *Service) ListCustomDangerPatterns() []string {
 	return append([]string{}, st.CustomDangerPatterns...)
 }
 
+// ValidateRegexPattern 校验 Go regexp 是否可编译
+func ValidateRegexPattern(pattern string) error {
+	pattern = strings.TrimSpace(pattern)
+	if pattern == "" {
+		return fmt.Errorf("正则不能为空")
+	}
+	if _, err := regexp.Compile(pattern); err != nil {
+		return fmt.Errorf("无效正则: %v", err)
+	}
+	return nil
+}
+
+// ValidateRegexPatterns 批量校验；返回每条的校验结果（顺序与入参一致）
+func ValidateRegexPatterns(patterns []string) []map[string]any {
+	out := make([]map[string]any, 0, len(patterns))
+	for _, raw := range patterns {
+		p := strings.TrimSpace(raw)
+		item := map[string]any{"pattern": p, "ok": true, "error": ""}
+		if err := ValidateRegexPattern(p); err != nil {
+			item["ok"] = false
+			item["error"] = err.Error()
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
 func (s *Service) SaveCustomDangerPatterns(patterns []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var norm []string
+	seen := map[string]struct{}{}
 	for _, p := range patterns {
 		p = strings.TrimSpace(p)
 		if p == "" {
 			continue
 		}
-		if _, err := regexp.Compile(p); err != nil {
-			return wrapErr("[denied]", "无效正则: "+p+" — "+err.Error())
+		if err := ValidateRegexPattern(p); err != nil {
+			return wrapErr("[denied]", err.Error()+" — "+p)
 		}
+		if _, ok := seen[p]; ok {
+			continue
+		}
+		seen[p] = struct{}{}
 		norm = append(norm, p)
 	}
 	s.settings.CustomDangerPatterns = norm

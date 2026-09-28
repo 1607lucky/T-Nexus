@@ -212,7 +212,6 @@ function buildFilter() {
 }
 
 async function load() {
-  expandedKeys.value = []
   try {
     if (App.QueryMCPAuditFiltered) {
       rows.value = await App.QueryMCPAuditFiltered(buildFilter())
@@ -233,11 +232,13 @@ async function load() {
 
 function reload() {
   page.value = 1
+  expandedKeys.value = []
   load()
 }
 
 function onPageSize() {
   page.value = 1
+  expandedKeys.value = []
   load()
 }
 
@@ -276,6 +277,32 @@ async function purgeNow() {
 }
 
 watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
+
+/** 从凭据库跳转：按审计 ID（优先）或敏感捕获 ID 定位并展开 */
+async function focusEntry({ auditId = '', sensitiveId = '' } = {}) {
+  const kw = String(auditId || sensitiveId || '').trim()
+  if (!kw) return
+  filter.keyword = kw
+  filter.decision = ''
+  filter.tool = ''
+  filter.server = ''
+  page.value = 1
+  await load()
+  const hit = (rows.value || []).find((r) => {
+    if (auditId && r.id === auditId) return true
+    if (sensitiveId && Array.isArray(r.sensitiveIds) && r.sensitiveIds.includes(sensitiveId)) return true
+    if (r.id === kw) return true
+    return false
+  })
+  if (hit) {
+    expandedKeys.value = [rowKey(hit)]
+  } else {
+    expandedKeys.value = []
+    ElMessage.warning('未找到对应审计记录（可能已清理）')
+  }
+}
+
+defineExpose({ load, focusEntry })
 </script>
 
 <style scoped>

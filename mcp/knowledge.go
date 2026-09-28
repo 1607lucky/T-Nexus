@@ -74,18 +74,21 @@ func (k *Knowledge) ListSkillNames() []string {
 }
 
 func (k *Knowledge) ListSkills() []map[string]any {
-	return k.listSkills(false)
+	return k.listSkills(false, true) // UI：含停用，展示 enabled
 }
 
-// ListSkillsCatalog MCP evaluate_skills（无 prompt）用：仅 name/source/description（截断），无 triggers/正文
+// ListSkillsCatalog MCP evaluate_skills（无 prompt）用：仅启用中的技能短目录
 func (k *Knowledge) ListSkillsCatalog() []map[string]any {
-	return k.listSkills(true)
+	return k.listSkills(true, false)
 }
 
-func (k *Knowledge) listSkills(catalogOnly bool) []map[string]any {
+func (k *Knowledge) listSkills(catalogOnly, includeDisabled bool) []map[string]any {
 	byName := map[string]map[string]any{}
 	order := make([]string, 0)
-	add := func(name, source, desc string, triggers []string) {
+	add := func(name, source, desc string, triggers []string, enabled bool) {
+		if source == "user" && !enabled && !includeDisabled {
+			return
+		}
 		if _, ok := byName[name]; !ok {
 			order = append(order, name)
 		}
@@ -101,6 +104,7 @@ func (k *Knowledge) listSkills(catalogOnly bool) []map[string]any {
 				"name":        name,
 				"source":      source,
 				"description": descOut,
+				"enabled":     enabled,
 			}
 			return
 		}
@@ -113,10 +117,11 @@ func (k *Knowledge) listSkills(catalogOnly bool) []map[string]any {
 			"source":      source,
 			"description": descOut,
 			"triggers":    tr,
+			"enabled":     enabled,
 		}
 	}
 	for _, s := range builtinSkills() {
-		add(s.Name, "builtin", s.Description, s.Triggers)
+		add(s.Name, "builtin", s.Description, s.Triggers, true)
 	}
 	dir := mustSubdir(userSkillsDir)
 	ents, _ := os.ReadDir(dir)
@@ -127,7 +132,7 @@ func (k *Knowledge) listSkills(catalogOnly bool) []map[string]any {
 		name := strings.TrimSuffix(e.Name(), ".md")
 		body, _ := os.ReadFile(filepath.Join(dir, e.Name()))
 		meta := parseSkillMeta(string(body))
-		add(name, "user", meta.Description, meta.Triggers)
+		add(name, "user", meta.Description, meta.Triggers, meta.Enabled)
 	}
 	out := make([]map[string]any, 0, len(order))
 	sort.Strings(order)
@@ -169,11 +174,14 @@ func (k *Knowledge) GetSkill(name string) (string, error) {
 	return "", wrapErr("[notfound]", "未找到技能 "+name)
 }
 
-// GetSkillDetail detail=outline|full；默认 outline
+// GetSkillDetail detail=outline|full；默认 outline。停用的用户技能对 MCP 不可见。
 func (k *Knowledge) GetSkillDetail(name, detail string) (map[string]any, error) {
 	body, err := k.GetSkill(name)
 	if err != nil {
 		return nil, err
+	}
+	if !k.IsBuiltinSkill(name) && !parseSkillMeta(body).Enabled {
+		return nil, wrapErr("[notfound]", "技能已停用或不存在: "+name)
 	}
 	detail = strings.ToLower(strings.TrimSpace(detail))
 	if detail == "" {
@@ -184,6 +192,7 @@ func (k *Knowledge) GetSkillDetail(name, detail string) (map[string]any, error) 
 		"name":        name,
 		"detail":      detail,
 		"description": meta.Description,
+		"enabled":     true,
 	}
 	if detail == "full" {
 		out["content"] = body
@@ -288,6 +297,27 @@ func (k *Knowledge) DeleteUserSkill(name string) error {
 	return os.Remove(path)
 }
 
+// SetUserSkillEnabled 启用/停用用户技能（写入 frontmatter enabled）；内置不可改
+func (k *Knowledge) SetUserSkillEnabled(name string, enabled bool) error {
+	name = strings.TrimSpace(name)
+	if !skillNameOK(name) {
+		return wrapErr("[denied]", "技能名非法")
+	}
+	if k.IsBuiltinSkill(name) {
+		return wrapErr("[denied]", "内置技能不可停用")
+	}
+	path := filepath.Join(mustSubdir(userSkillsDir), name+".md")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return wrapErr("[notfound]", "未找到用户技能 "+name)
+		}
+		return err
+	}
+	next := setFrontmatterEnabled(string(b), enabled)
+	return os.WriteFile(path, []byte(next), 0600)
+}
+
 func (k *Knowledge) Evaluate(prompt string) []SkillHit {
 	return k.EvaluateLimit(prompt, 5)
 }
@@ -331,6 +361,9 @@ func (k *Knowledge) EvaluateLimit(prompt string, limit int) []SkillHit {
 		name := strings.TrimSuffix(e.Name(), ".md")
 		body, _ := os.ReadFile(filepath.Join(dir, e.Name()))
 		meta := parseSkillMeta(string(body))
+		if !meta.Enabled {
+			continue
+		}
 		add(name, "user", meta.Description, meta.Triggers)
 	}
 	sort.SliceStable(hits, func(i, j int) bool {
@@ -357,10 +390,11 @@ func sourcePri(s string) int {
 type skillMeta struct {
 	Description string
 	Triggers    []string
+	Enabled     bool // 用户技能；缺省 true。内置恒为 true。
 }
 
 func parseSkillMeta(body string) skillMeta {
-	m := skillMeta{}
+	m := skillMeta{Enabled: true}
 	if strings.HasPrefix(body, "---") {
 		if i := strings.Index(body[3:], "---"); i >= 0 {
 			fm := body[3 : 3+i]
@@ -378,6 +412,10 @@ func parseSkillMeta(body string) skillMeta {
 						}
 					}
 				}
+				if strings.HasPrefix(line, "enabled:") {
+					v := strings.ToLower(strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "enabled:")), `"'`))
+					m.Enabled = v != "false" && v != "0" && v != "no" && v != "off"
+				}
 			}
 		}
 	}
@@ -385,4 +423,45 @@ func parseSkillMeta(body string) skillMeta {
 		m.Description = firstLine(body)
 	}
 	return m
+}
+
+// setFrontmatterEnabled 写入或更新 YAML frontmatter 的 enabled 字段
+func setFrontmatterEnabled(body string, enabled bool) string {
+	val := "true"
+	if !enabled {
+		val = "false"
+	}
+	body = strings.ReplaceAll(body, "\r\n", "\n")
+	if strings.HasPrefix(strings.TrimSpace(body), "---") {
+		// 已有 frontmatter
+		rest := body
+		if strings.HasPrefix(body, "---\n") {
+			rest = body[4:]
+		} else if strings.HasPrefix(body, "---") {
+			rest = strings.TrimPrefix(body, "---")
+			rest = strings.TrimPrefix(rest, "\n")
+		}
+		end := strings.Index(rest, "\n---")
+		if end < 0 {
+			// 残缺 frontmatter，整篇前插
+			return "---\nenabled: " + val + "\n---\n" + body
+		}
+		fm := rest[:end]
+		after := rest[end+1:] // starts with ---
+		lines := strings.Split(fm, "\n")
+		found := false
+		for i, line := range lines {
+			trim := strings.TrimSpace(line)
+			if strings.HasPrefix(trim, "enabled:") {
+				lines[i] = "enabled: " + val
+				found = true
+				break
+			}
+		}
+		if !found {
+			lines = append([]string{"enabled: " + val}, lines...)
+		}
+		return "---\n" + strings.Join(lines, "\n") + "\n" + after
+	}
+	return "---\nenabled: " + val + "\n---\n\n" + body
 }

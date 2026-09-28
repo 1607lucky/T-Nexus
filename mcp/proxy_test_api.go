@@ -2,16 +2,28 @@ package mcp
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"TNexus/netproxy"
 )
 
-// TestProxy 用当前已保存代理配置测连通
-func (s *Service) TestProxy(testURL string) error {
-	s.mu.Lock()
-	cfg := s.settings.Proxy.toRuntime()
-	s.mu.Unlock()
+// TestProxyConfig 按传入配置测连通（用于加服务器表单；可不先落盘）
+func (s *Service) TestProxyConfig(p ProxySettings, testURL string) error {
+	cfg := netproxy.Normalize(netproxy.Settings{
+		Mode:     p.Mode,
+		Type:     p.Type,
+		Host:     p.Host,
+		Port:     p.Port,
+		User:     p.User,
+		Password: p.Password,
+	})
+	if cfg.Mode != netproxy.ModeManual {
+		return nil
+	}
+	if strings.TrimSpace(p.Password) == "" && p.EncryptedPassword != "" {
+		cfg = netproxy.Normalize(p.toRuntime())
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	return netproxy.Test(ctx, cfg, testURL)

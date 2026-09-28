@@ -49,7 +49,7 @@
       <el-form label-position="top" size="small">
         <div class="form-grid">
           <el-form-item label="别名" required>
-            <el-input v-model="form.alias" :disabled="editing" placeholder="唯一别名" />
+            <el-input v-model="form.alias" placeholder="唯一别名，可修改" />
           </el-form-item>
           <el-form-item label="引擎" required>
             <el-select v-model="form.engine" style="width:100%">
@@ -210,6 +210,7 @@ const testing = ref(false)
 const saving = ref(false)
 const dialogOpen = ref(false)
 const editing = ref(false)
+const originalAlias = ref('')
 const permOpen = ref(false)
 const permSaving = ref(false)
 const permRow = ref(null)
@@ -346,6 +347,7 @@ async function load() {
 function resetForm() {
   Object.assign(form, blankForm())
   editing.value = false
+  originalAlias.value = ''
 }
 
 function openCreate() {
@@ -368,6 +370,7 @@ function openEdit(row) {
     password: '',
   })
   editing.value = true
+  originalAlias.value = row.alias || ''
   dialogOpen.value = true
 }
 
@@ -395,11 +398,13 @@ function existingPerms(alias) {
 function payload() {
   const policy = form.aiPolicy || 'disabled'
   const alias = form.alias.trim()
+  const lookupAlias = editing.value ? (originalAlias.value || alias) : alias
   const allowed = form.engine === 'redis' ? new Set(redisValues) : new Set(sqlAllValues)
   // 新增/编辑表单不再改权限：编辑时保留原权限（按当前引擎过滤），新增默认空
-  const perms = (editing.value ? existingPerms(alias) : []).filter((p) => allowed.has(p))
+  const perms = (editing.value ? existingPerms(lookupAlias) : []).filter((p) => allowed.has(p))
   return {
     alias,
+    previousAlias: editing.value ? originalAlias.value : '',
     engine: form.engine,
     host: form.host.trim(),
     port: form.port || defaultPort(form.engine),

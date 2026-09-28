@@ -274,3 +274,25 @@ func isRedactionCapture(it VaultItem) bool {
 	}
 	return false
 }
+
+// RenameServerAlias 凭据条目跟随服务器别名变更
+func (v *Vault) RenameServerAlias(oldAlias, newAlias string) error {
+	oldAlias = strings.TrimSpace(oldAlias)
+	newAlias = strings.TrimSpace(newAlias)
+	if oldAlias == "" || newAlias == "" || oldAlias == newAlias {
+		return nil
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	changed := false
+	for i := range v.items {
+		if v.items[i].ServerAlias == oldAlias {
+			v.items[i].ServerAlias = newAlias
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return v.save()
+}

@@ -523,3 +523,31 @@ func (s *Service) DeleteUserSkill(name string) error {
 	}
 	return s.knowledge.DeleteUserSkill(name)
 }
+
+func (s *Service) SetUserSkillEnabled(name string, enabled bool) error {
+	if s.knowledge == nil {
+		return fmt.Errorf("技能库未初始化")
+	}
+	return s.knowledge.SetUserSkillEnabled(name, enabled)
+}
+
+func (s *Service) ImportSkillsFromPath(path string, overwrite bool) (SkillImportResult, error) {
+	if s.knowledge == nil {
+		return SkillImportResult{}, fmt.Errorf("技能库未初始化")
+	}
+	return s.knowledge.ImportSkillsFromPath(path, overwrite)
+}
+
+func (s *Service) ExportUserSkillsZip(destPath string, names []string) error {
+	if s.knowledge == nil {
+		return fmt.Errorf("技能库未初始化")
+	}
+	return s.knowledge.ExportUserSkillsZip(destPath, names)
+}
+
+func (s *Service) ExportSkillMarkdown(destPath, name string) error {
+	if s.knowledge == nil {
+		return fmt.Errorf("技能库未初始化")
+	}
+	return s.knowledge.ExportSkillMarkdown(destPath, name)
+}
