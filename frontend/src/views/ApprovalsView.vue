@@ -91,7 +91,7 @@
         </div>
         <p v-if="current.reason" class="reason">{{ current.reason }}</p>
         <div class="preview-label">命令 / SQL 预览</div>
-        <pre class="mono pre diff" :class="{ danger: current.isDanger }">{{ current.preview }}</pre>
+        <CodePreview :tool="current.tool" :text="current.preview" :danger="!!current.isDanger" />
         <el-collapse v-if="current.paramsJson" class="params-collapse">
           <el-collapse-item title="参数（已脱敏）" name="params">
             <pre class="mono pre">{{ prettyJson(current.paramsJson) }}</pre>
@@ -121,6 +121,7 @@ import { onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as App from '../../wailsjs/go/app/App'
 import { formatTime } from '../utils/formatTime'
+import CodePreview from '../components/CodePreview.vue'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 const emit = defineEmits(['changed'])

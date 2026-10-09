@@ -21,3 +21,4 @@ frontend/dist/
 
 # Go
 vendor/
+.gocache/
