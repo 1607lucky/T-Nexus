@@ -8,17 +8,20 @@ import (
 )
 
 const (
-	dirName      = "mcp"
-	settingsFile = "settings.yaml"
-	tokensFile   = "tokens.yaml"
-	auditFile    = "audit.jsonl"
-	runtimeFile  = "runtime.json"
-	serversFile  = "servers.yaml"
+	dirName            = "mcp"
+	settingsFile       = "settings.yaml"
+	tokensFile         = "tokens.yaml"
+	auditFile          = "audit.jsonl"
+	runtimeFile        = "runtime.json"
+	serversFile        = "servers.yaml"
 	vaultFile          = "vault.yaml"
 	sensitiveVaultFile = "sensitive_vault.yaml"
 	falsePositivesFile = "false_positives.yaml"
 	databasesFile      = "databases.yaml"
+	s3File             = "s3.yaml"
 	userSkillsDir      = "skills-user"
+	notificationsFile  = "notifications.yaml"
+	usageFile          = "usage.yaml"
 )
 
 func homeDir() (string, error) {
@@ -45,9 +48,25 @@ func mustHome() string {
 func mustSubdir(name string) string {
 	root, err := homeDir()
 	if err != nil {
+		data.AppLogf("[dir] 解析配置目录失败(%s): %v", name, err)
 		return ""
 	}
 	dir := filepath.Join(root, name)
-	_ = os.MkdirAll(dir, 0700)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		data.AppLogf("[dir] 创建目录失败 %s: %v", dir, err)
+	}
 	return dir
+}
+
+// writeFileAtomic 先写临时文件再 rename，避免读写并发或崩溃时留下半截文件
+func writeFileAtomic(path string, b []byte, perm os.FileMode) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, perm); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }

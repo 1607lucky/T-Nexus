@@ -26,13 +26,24 @@ const (
 	vaultMetaFile       = "vault_meta.yaml"
 	secretsFallbackFile = "secrets.enc"
 
-	argonMemoryKiB = 19 * 1024
-	argonTime      = 2
-	argonThreads   = 1
-	argonKeyLen    = 32
-	saltLen        = 16
-	dekLen         = 32
+	argonThreads = 1
+	argonKeyLen  = 32
+	saltLen      = 16
+	dekLen       = 32
 )
+
+// Argon2 开销做成变量，便于测试降档；生产保持默认值
+var (
+	argonMemoryKiB uint32 = 19 * 1024
+	argonTime      uint32 = 2
+)
+
+// SetKDFCostForTest 仅供测试把 Argon2 开销降到最低，避免用例被 KDF 拖到十几秒。
+// 生产代码不要调用。
+func SetKDFCostForTest(memoryKiB, iterations uint32) {
+	argonMemoryKiB = memoryKiB
+	argonTime = iterations
+}
 
 // Status 凭据库状态（给前端）
 type Status struct {
@@ -44,6 +55,9 @@ type Status struct {
 	UnlockFailCount   int    `json:"unlockFailCount"`
 	UnlockLockedUntil string `json:"unlockLockedUntil,omitempty"`
 	CredentialAlgo    string `json:"credentialAlgo"`
+	// InitError 启动初始化失败原因；非空表示凭据库目前不可用。
+	// 不能让 InitVault 的失败只留在 stderr：用户会看到「已锁定」而找不到原因
+	InitError string `json:"initError,omitempty"`
 }
 
 type metaFile struct {
@@ -66,6 +80,8 @@ type vault struct {
 	lockedUntil    time.Time
 	lastActivity   time.Time
 	configHomeFunc func() string
+	// initErr 最近一次 InitVault 的失败原因（空表示正常）
+	initErr string
 }
 
 var globalVault = &vault{
@@ -103,7 +119,21 @@ func (v *vault) home() string {
 
 // InitVault 启动初始化
 func InitVault() error {
-	return globalVault.init()
+	err := globalVault.init()
+	globalVault.recordInitErr(err)
+	return err
+}
+
+// recordInitErr 把初始化结果暴露到 GetStatus，供界面提示与重试；
+// 成功时清空，让惰性恢复（如钥匙串重新可用）后提示自然消失。
+func (v *vault) recordInitErr(err error) {
+	v.mu.Lock()
+	if err == nil {
+		v.initErr = ""
+	} else {
+		v.initErr = err.Error()
+	}
+	v.mu.Unlock()
 }
 
 func (v *vault) init() error {
@@ -116,6 +146,11 @@ func (v *vault) init() error {
 
 	if v.hasMaster {
 		_, backend, _ := v.readKeyring(keyringWrappedDEK)
+		// 钥匙串恢复可用时自动迁回：历史上钥匙串读写失败会把包装后的 DEK 落在兜底文件里，
+		// 一旦落到兜底就不会自行回去，只能靠这里补救
+		if backend == "file" && v.migrateKeyringLocked(keyringWrappedDEK) {
+			backend = "keyring"
+		}
 		v.backend = backend
 		v.unlocked = false
 		v.dek = nil
@@ -123,6 +158,11 @@ func (v *vault) init() error {
 	}
 
 	plain, backend, err := v.readKeyring(keyringDEK)
+	if backend == "file" && err == nil && strings.TrimSpace(plain) != "" {
+		if v.migrateKeyringLocked(keyringDEK) {
+			backend = "keyring"
+		}
+	}
 	v.backend = backend
 	if err == nil && strings.TrimSpace(plain) != "" {
 		raw, err := base64.StdEncoding.DecodeString(plain)
@@ -165,15 +205,13 @@ func (v *vault) status() Status {
 		KeyringBackend:    v.backend,
 		UnlockFailCount:   v.failCount,
 		CredentialAlgo:    "AES-256-GCM",
+		InitError:         v.initErr,
 	}
 	if v.hasMaster {
 		st.Mode = "master"
 	}
 	if !v.lockedUntil.IsZero() && time.Now().Before(v.lockedUntil) {
 		st.UnlockLockedUntil = v.lockedUntil.Format(time.RFC3339)
-	}
-	if st.KeyringBackend == "" {
-		st.KeyringBackend = "file"
 	}
 	return st
 }
@@ -231,6 +269,9 @@ func (v *vault) unlock(masterPassword string) error {
 	}
 	if v.hasMaster {
 		wrapped, backend, err := v.readKeyring(keyringWrappedDEK)
+		if backend == "file" && err == nil && wrapped != "" && v.migrateKeyringLocked(keyringWrappedDEK) {
+			backend = "keyring"
+		}
 		v.backend = backend
 		if err != nil || wrapped == "" {
 			v.recordFailLocked()
@@ -249,6 +290,9 @@ func (v *vault) unlock(masterPassword string) error {
 		return nil
 	}
 	plain, backend, err := v.readKeyring(keyringDEK)
+	if backend == "file" && err == nil && plain != "" && v.migrateKeyringLocked(keyringDEK) {
+		backend = "keyring"
+	}
 	v.backend = backend
 	if err != nil || plain == "" {
 		return fmt.Errorf("无法读取 DEK: %w", err)
@@ -457,9 +501,15 @@ func (v *vault) requireDEK() ([]byte, error) {
 				v.dek = raw
 				v.unlocked = true
 				v.lastActivity = time.Now()
+				// 惰性恢复成功：启动时的初始化失败不再成立
+				v.initErr = ""
 				return v.dek, nil
 			}
 		}
+	}
+	// 初始化失败时给出真实原因，否则用户只会看到「已锁定」而无从下手
+	if strings.TrimSpace(v.initErr) != "" {
+		return nil, fmt.Errorf("凭据库初始化失败（%s），请到「凭据库」页重新初始化", v.initErr)
 	}
 	return nil, ErrLocked
 }
@@ -503,6 +553,34 @@ func unwrapDEK(blobJSON, password string) ([]byte, error) {
 
 func forceFileKeyring() bool {
 	return strings.TrimSpace(os.Getenv("TNEXUS_FORCE_FILE_KEYRING")) != ""
+}
+
+// migrateKeyringLocked 把兜底文件里的密钥迁回系统钥匙串，成功返回 true。
+// 只应在「钥匙串读不到、兜底文件可读」时调用——此时兜底里才是权威值，
+// 直接拿兜底值覆盖钥匙串，顺带修掉钥匙串里可能残留的旧值。
+func (v *vault) migrateKeyringLocked(user string) bool {
+	if forceFileKeyring() {
+		return false
+	}
+	val, err := v.readFallback(user)
+	if err != nil || strings.TrimSpace(val) == "" {
+		return false
+	}
+	if err := keyring.Set(keyringService, user, val); err != nil {
+		return false
+	}
+	// 回读确认写进去的就是同一个值，否则不能删兜底，避免把唯一可用的密钥弄丢
+	back, err := keyring.Get(keyringService, user)
+	if err != nil || back != val {
+		return false
+	}
+	_ = v.deleteFallback(user)
+	if user == keyringWrappedDEK {
+		// 主密码模式下明文 DEK 不应继续留在任何地方，否则等于绕过主密码
+		_ = keyring.Delete(keyringService, keyringDEK)
+		_ = v.deleteFallback(keyringDEK)
+	}
+	return true
 }
 
 func (v *vault) metaPath() string {

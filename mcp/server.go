@@ -11,6 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"TNexus/data"
+	"TNexus/version"
+
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/crypto/ssh"
 )
@@ -21,13 +24,14 @@ const serverInstructions = `你正连接到 T-Nexus（本机 AI Agent 操作枢�
 1. 先 nexus_ping 确认连通；再 list_servers / list_databases，参数只用返回的 alias。
 2. 看清 os / 引擎：Windows 用 PowerShell/cmd；数据库先 db_ping。
 3. 服务器只读：system_info / disk_usage / port_check / service_status / tail_log / sftp_list / sftp_read。
-4. 数据库只读：db_schemas / db_tables / db_describe / db_query / db_explain（默认限行）。
+4. 数据库只读：db_schemas / db_tables / db_describe / db_query / db_explain / db_slow_queries / db_index_advice（默认限行）。
 5. 执行：ssh_exec（默认 30s）/ ssh_exec_script / ssh_exec_multi（多机并发）；写库用 db_exec。**改动型必须填 intent**，否则 [denied]。
 6. 写文件：sftp_write（可含 {{vault:id}}）或 sftp_upload；写凭据明文用 write_from_vault。
 7. 技能循序披露：evaluate_skills（prompt 空=短目录；有 prompt=匹配摘要）→ get_skill(outline) → 必要时 get_skill(full)。禁止批量拉全文。沉淀用 save_skill（不可改内置名），删除用 delete_skill。
-8. 装带密码的服务必须 install_with_secret 或 write_from_vault，不要 ssh_exec 自造并回显密码（无 install_app 时用 install_with_secret）。
-9. 错误前缀：[denied] 策略拒；[blocked] 危险黑名单；[approval]/[cancelled] 审批；[timeout] 超时；[notfound] 别名/技能/凭据不存在。
-10. 出口可能出现 [REDACTED:xxx]，这是脱敏占位，不是泄漏。`
+8. 流水线：list_pipelines → get_pipeline（含 YAML）→ save_pipeline（结构化 stages 或 yaml，改动型需 intent）→ run_pipeline（改动型需 intent，返回 run_id）→ get_pipeline_run 轮询；取消用 cancel_pipeline_run（止损，免审批）。阶段串行、阶段内任务并行。「是否允许 AI 运行」（allowAIRun）**只能由人在界面开启**：save_pipeline 不接受该参数、也会忽略 yaml 里的该字段，且保存成功即关闭该授权（更新已有流水线也会关掉，AI 改过就要人重新确认），新建一律关闭；不要试图通过改 yaml 打开它，被拒绝时请让用户在界面开启。脚本/环境变量可用 {{vault:id}} 引用凭据，执行时本机解密、输出强制脱敏。**不要绕过平台直接改配置目录里的 pipelines.yaml / pipeline_guards.yaml**：平台会比对完整性基线，被外部改过的流水线会被标记并要求人工确认，改动前后还会写审计；要改就用 save_pipeline。
+9. 装带密码的服务必须 install_with_secret 或 write_from_vault，不要 ssh_exec 自造并回显密码（无 install_app 时用 install_with_secret）。
+10. 错误前缀：[denied] 策略拒；[blocked] 危险黑名单；[approval]/[cancelled] 审批；[timeout] 超时；[notfound] 别名/技能/凭据不存在。
+11. 出口可能出现 [REDACTED:xxx]，这是脱敏占位，不是泄漏。`
 
 // Status MCP 运行状态
 type Status struct {
@@ -69,6 +73,16 @@ type Service struct {
 	startedAt time.Time
 	emit      func(event string, data any)
 
+	// 后台任务生命周期：Stop 关闭开关，StartHTTP 负责重建。
+	// 后台 goroutine 统一登记（bgCount），退出时限时等待收尾。
+	lifeMu         sync.Mutex
+	lifeStop       chan struct{}
+	lifeOn         bool
+	auditJanitorOn bool
+	bgCount        int
+	bgIdle         chan struct{}
+	stopMu         sync.Mutex
+
 	sshMu    sync.Mutex
 	ownedSSH map[string]*ssh.Client
 
@@ -80,6 +94,41 @@ type Service struct {
 	vault     *Vault
 	sensitive *SensitiveVault
 	prov      *provenanceBuf
+
+	// 通知中心、限流与日配额
+	notifications *notificationStore
+	notifyMu      sync.Mutex
+	notifySeen    map[string]time.Time
+	limiter       *rateLimiter
+	usage         *usageStore
+
+	// 审批限时记忆：同类操作在人批准后可短期免问
+	remember *approvalMemory
+
+	// 流水线定时调度与错过补偿基准
+	schedMu       sync.Mutex
+	scheduler     *pipelineScheduler
+	scheduleState *scheduleState
+
+	pipelineRunMu   sync.Mutex
+	pipelineRuns    map[string]*PipelineRun
+	pipelineCancels map[string]context.CancelFunc
+
+	// 人工卡点：运行到 approve 任务时等人在界面确认
+	pipelineGateMu sync.Mutex
+	pipelineGates  map[string]*pipelineGateWait
+
+	// 流水线文件读改写串行化，避免并发保存互相覆盖
+	pipelineStoreMu sync.Mutex
+	// 审批通过后的流水线快照指纹：防止审批与执行之间定义被改（TOCTOU）
+	pipelineApprovalMu sync.Mutex
+	approvedRuns       map[string]approvedPipelineRun
+
+	// stdio 侧车转交过来的审批结果（桌面端审批后由侧车轮询取走）
+	remoteApprovals *remoteApprovalStore
+
+	// HTTP 会话登记：识别客户端重启后残留的旧 Mcp-Session-Id
+	sessions *sessionRegistry
 }
 
 func newService() *Service {
@@ -92,7 +141,22 @@ func newService() *Service {
 		vault:     loadVault(),
 		sensitive: loadSensitiveVault(),
 		prov:      newProvenance(),
+
+		notifications: loadNotifications(),
+		notifySeen:    map[string]time.Time{},
+		limiter:       newRateLimiter(),
+		usage:         loadUsage(),
+		remember:      newApprovalMemory(),
+
+		scheduleState: loadScheduleState(),
+
+		approvedRuns: map[string]approvedPipelineRun{},
+
+		remoteApprovals: newRemoteApprovalStore(),
+		sessions:        newSessionRegistry(),
 	}
+	// 生命周期随服务创建打开；Stop 之后由 StartHTTP 重新打开
+	s.ensureLife()
 	if _, err := s.tokens.EnsureClient("Cursor", "cursor"); err != nil {
 		fmt.Fprintf(os.Stderr, "MCP 生成默认 token 失败: %v\n", err)
 	}
@@ -102,6 +166,14 @@ func newService() *Service {
 			Server: item.Server, Params: clip(item.ParamsJSON, 4000),
 			Result: "审批超时，自动拒绝", Decision: "denied", Reason: "denied_by_timeout",
 		})
+		s.notify(NotifyLevelWarn, NotifyKindApproval, "审批超时已自动拒绝",
+			item.Tool+" · "+item.Server, item.ID, 0, "")
+	})
+	// 审计实时流：界面可按时间增量插入，不用手动刷新
+	s.audit.SetOnAppend(func(e AuditEntry) {
+		if s.emit != nil {
+			s.emit("audit:appended", e)
+		}
 	})
 	s.mcp = mcpsdk.NewServer(&mcpsdk.Implementation{
 		Name:    "t-nexus",
@@ -109,9 +181,15 @@ func newService() *Service {
 	}, &mcpsdk.ServerOptions{
 		Instructions: serverInstructions,
 	})
+	s.loadPipelineRuns()
+	// 启动即校验一次流水线完整性，避免首次打开列表才建基线
+	s.applyPipelineGuards(s.listPipelineRecords())
 	s.registerTools()
+	s.registerSkillResources()
+	s.registerPrompts()
 	s.mcp.AddReceivingMiddleware(s.tokenScopeMiddleware())
 	s.applyProxyLocked()
+	s.startPipelineScheduler()
 	return s
 }
 
@@ -120,7 +198,7 @@ func New() *Service {
 	return newService()
 }
 
-func appVersion() string { return "0.1.0" }
+func appVersion() string { return version.Value }
 
 type ctxKeySource struct{}
 type ctxKeyToken struct{}
@@ -150,8 +228,33 @@ func (s *Service) tokenScopeMiddleware() mcpsdk.Middleware {
 	}
 }
 
-// StartHTTP 启动 Streamable HTTP
+func (s *Service) httpMux() *http.ServeMux {
+	stateful, stateless := s.newStreamableHandlers()
+	handler := s.sessionAwareHandler(stateful, stateless)
+	mux := http.NewServeMux()
+	health := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"name":"t-nexus"}`))
+	})
+	if s.settings.BindLAN {
+		mux.Handle("/health", s.authMiddleware(health))
+	} else {
+		mux.Handle("/health", health)
+	}
+	mux.Handle("/mcp", s.authMiddleware(handler))
+	// stdio 侧车的审批转交端点（同样需要 MCP Token）
+	s.registerApprovalRoutes(mux)
+	// stdio 侧车的凭据加解密代理：桌面解锁后侧车才能读写凭据
+	s.registerVaultProxyRoutes(mux)
+	return mux
+}
+
+// StartHTTP 启动 Streamable HTTP。设置变更会先 Stop 再调这里，
+// 因此每次都要重新打开生命周期并恢复调度/审计维护（HTTP 关闭时只跳过监听）。
 func (s *Service) StartHTTP() error {
+	s.ensureLife()
+	s.startPipelineScheduler()
+	s.startAuditJanitor()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if !s.settings.Enabled {
@@ -173,28 +276,20 @@ func (s *Service) StartHTTP() error {
 		}
 		s.settings.HTTPPort = ln.Addr().(*net.TCPAddr).Port
 	}
-	handler := mcpsdk.NewStreamableHTTPHandler(func(r *http.Request) *mcpsdk.Server {
-		return s.mcp
-	}, nil)
-	mux := http.NewServeMux()
-	health := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true,"name":"t-nexus"}`))
-	})
-	if s.settings.BindLAN {
-		mux.Handle("/health", s.authMiddleware(health))
-	} else {
-		mux.Handle("/health", health)
-	}
-	mux.Handle("/mcp", s.authMiddleware(handler))
+	mux := s.httpMux()
+	// 新进程/新监听周期不继承任何旧会话，客户端带来的历史 Mcp-Session-Id 一律按旧会话处理
+	s.sessions.reset()
 	s.httpSrv = &http.Server{Handler: mux}
 	s.listener = ln
 	s.online = true
 	s.startedAt = time.Now()
-	go func() {
-		_, _ = s.PurgeAuditByRetention()
-	}()
-	go func() { _ = s.httpSrv.Serve(ln) }()
+	srv := s.httpSrv
+	s.goBackground("audit-retention", func() { _, _ = s.PurgeAuditByRetention() })
+	// 应用启动时补一次规则同步：配置可能是在应用关闭期间被改的（手改 yaml、多端同步）
+	s.goBackground("guidance-sync", s.refreshGuidance)
+	// 老版本只给 Qoder CLI 写了配置，启动时补齐 IDE 的 mcp.json
+	s.goBackground("qoder-migrate", s.migrateQoderConfigs)
+	s.goBackground("mcp-http", func() { _ = srv.Serve(ln) })
 	_ = s.writeRuntime()
 	return nil
 }
@@ -225,6 +320,8 @@ func (s *Service) authMiddleware(next http.Handler) http.Handler {
 func clientNameFromUA(ua string) string {
 	ua = strings.ToLower(ua)
 	switch {
+	case strings.Contains(ua, "qoder"):
+		return "Qoder"
 	case strings.Contains(ua, "cursor"):
 		return "Cursor"
 	case strings.Contains(ua, "claude"):
@@ -238,24 +335,128 @@ func clientNameFromUA(ua string) string {
 
 // CloseAllConnectionsOnLock 凭据库锁定时断开 SSH / DB 连接池
 func (s *Service) CloseAllConnectionsOnLock() {
+	s.cancelAllPipelineRuns()
 	s.closeAllDB()
 	s.closeAllSSH()
 }
 
+// Stop 停止 HTTP 与全部后台任务。可重复调用，之后可用 StartHTTP 重新启动，
+// 所以生命周期开关是「关闭-重建」而不是一次性的。
 func (s *Service) Stop() {
-	s.closeAllSSH()
+	s.stopMu.Lock()
+	defer s.stopMu.Unlock()
+
+	// 1. 先关生命周期开关：维护循环收到信号退出，新后台任务一律拒绝
+	s.stopLife()
+	// 2. 停调度器与运行中的流水线
+	s.stopPipelineScheduler()
+	s.cancelAllPipelineRuns()
+	// 3. 先关 HTTP（Serve goroutine 随之退出），再统一等待后台任务收尾
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.httpSrv != nil {
+	srv, ln := s.httpSrv, s.listener
+	s.httpSrv, s.listener = nil, nil
+	s.online = false
+	s.mu.Unlock()
+	if srv != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		_ = s.httpSrv.Shutdown(ctx)
+		_ = srv.Shutdown(ctx)
 		cancel()
 	}
-	if s.listener != nil {
-		_ = s.listener.Close()
+	if ln != nil {
+		_ = ln.Close()
 	}
-	s.online = false
+	// 4. 限时等待，避免慢任务把退出流程无限拖住
+	if !s.waitBackground(3 * time.Second) {
+		data.AppLogf("[mcp] 后台任务未在 3 秒内全部退出，继续关闭")
+	}
+	s.closeAllSSH()
 	_ = os.Remove(join(mustHome(), runtimeFile))
+}
+
+// ensureLife 打开（或重新打开）服务生命周期。设置变更会先 Stop 再 StartHTTP，
+// 不能像一次性开关那样停了就再也不开。
+func (s *Service) ensureLife() {
+	s.lifeMu.Lock()
+	defer s.lifeMu.Unlock()
+	if s.lifeOn {
+		return
+	}
+	s.lifeStop = make(chan struct{})
+	s.lifeOn = true
+}
+
+// stopLife 关闭生命周期开关：运行中的维护循环退出，也不再接受新的后台任务。
+func (s *Service) stopLife() {
+	s.lifeMu.Lock()
+	defer s.lifeMu.Unlock()
+	if s.lifeOn && s.lifeStop != nil {
+		close(s.lifeStop)
+	}
+	s.lifeOn = false
+	s.auditJanitorOn = false
+}
+
+// beginBackground 登记一个后台任务；生命周期已关闭时返回 false。
+// 用计数而不是 WaitGroup：Stop 超时返回后 StartHTTP 会重新拉起后台任务，
+// WaitGroup 在「等待超时后又复用」的场景下不安全。
+func (s *Service) beginBackground() bool {
+	s.lifeMu.Lock()
+	defer s.lifeMu.Unlock()
+	if !s.lifeOn {
+		return false
+	}
+	s.bgCount++
+	return true
+}
+
+func (s *Service) endBackground() {
+	s.lifeMu.Lock()
+	s.bgCount--
+	// 最后一个任务退出时唤醒等待方；bgIdle 只在有等待方时创建
+	if s.bgCount == 0 && s.bgIdle != nil {
+		close(s.bgIdle)
+		s.bgIdle = nil
+	}
+	s.lifeMu.Unlock()
+}
+
+// goBackground 启动受生命周期管理的后台任务，panic 只记日志，不影响其他任务。
+func (s *Service) goBackground(name string, fn func()) bool {
+	if !s.beginBackground() {
+		return false
+	}
+	go func() {
+		defer s.endBackground()
+		defer func() {
+			if r := recover(); r != nil {
+				data.LogPanic(name, r)
+			}
+		}()
+		fn()
+	}()
+	return true
+}
+
+// waitBackground 等待已登记的后台任务全部退出；超时返回 false。
+func (s *Service) waitBackground(timeout time.Duration) bool {
+	s.lifeMu.Lock()
+	if s.bgCount == 0 {
+		s.lifeMu.Unlock()
+		return true
+	}
+	if s.bgIdle == nil {
+		s.bgIdle = make(chan struct{})
+	}
+	idle := s.bgIdle
+	s.lifeMu.Unlock()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-idle:
+		return true
+	case <-timer.C:
+		return false
+	}
 }
 
 type runtimeInfo struct {
@@ -329,7 +530,7 @@ func (s *Service) GetStatus() Status {
 		LANURL:       s.lanURL(),
 		StdioPath:    exe,
 		TokenCount:   len(s.tokens.List()),
-		ToolCount:    30,
+		ToolCount:    40,
 		ServerCount:  len(s.listServerRecords()),
 		PendingCount: len(s.approvals.List()),
 		StartedAt:    s.startedAt.Format("2006-01-02 15:04:05"),
@@ -350,14 +551,19 @@ func (s *Service) UpdateSettings(in Settings) error {
 	}
 	needRestart := s.settings.HTTPPort != in.HTTPPort || s.settings.BindLAN != in.BindLAN || s.settings.Enabled != in.Enabled
 	s.settings = in
-	_ = saveSettings(in)
+	saveErr := saveSettings(in)
 	s.applyProxyLocked()
 	s.mu.Unlock()
 	if needRestart {
 		s.Stop()
-		if in.Enabled {
-			return s.StartHTTP()
+		// 即使 HTTP 被关掉，也要恢复定时调度与审计维护等后台循环
+		if err := s.StartHTTP(); err != nil {
+			return err
 		}
+	}
+	if saveErr != nil {
+		data.AppLogf("[settings] 保存设置失败: %v", saveErr)
+		return fmt.Errorf("设置已生效，但写入磁盘失败（重启后会丢失）: %w", saveErr)
 	}
 	return nil
 }
@@ -432,7 +638,7 @@ func (s *Service) Snippets() ClientSnippet {
 	}
 }
 
-func (s *Service) ListTokens() []Token                         { return s.tokens.List() }
+func (s *Service) ListTokens() []Token                            { return s.tokens.List() }
 func (s *Service) IssueToken(opts IssueOpts) (IssuedToken, error) { return s.tokens.Issue(opts) }
 func (s *Service) GenerateToken(name, client string) (IssuedToken, error) {
 	return s.IssueToken(IssueOpts{Name: name, Client: client})
@@ -494,6 +700,50 @@ func (s *Service) PurgeAuditByRetention() (int, error) {
 		days = 90
 	}
 	return s.audit.PurgeOlderThan(days)
+}
+
+// startAuditJanitor 定时维护审计：启动先跑一次，之后每 6 小时轮转 + 清理一次。
+// 单次处理量很小（单文件上限 8MB），不会阻塞主流程；随 Stop 退出，可重复启动。
+func (s *Service) startAuditJanitor() {
+	s.lifeMu.Lock()
+	if s.auditJanitorOn || !s.lifeOn || s.lifeStop == nil {
+		s.lifeMu.Unlock()
+		return
+	}
+	s.auditJanitorOn = true
+	stop := s.lifeStop
+	s.bgCount++
+	s.lifeMu.Unlock()
+	go func() {
+		defer s.endBackground()
+		s.maintainAudit()
+		ticker := time.NewTicker(6 * time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+				s.maintainAudit()
+			}
+		}
+	}()
+}
+
+// maintainAudit 执行一次审计轮转与清理；panic 只记录，不能让维护循环退出。
+func (s *Service) maintainAudit() {
+	defer func() {
+		if r := recover(); r != nil {
+			data.LogPanic("audit-janitor", r)
+		}
+	}()
+	days := s.GetSettings().AuditRetentionDays
+	if days < 0 {
+		days = 90
+	}
+	if s.audit != nil {
+		s.audit.Maintain(days)
+	}
 }
 
 func (s *Service) ListSkillsPublic() []map[string]any {

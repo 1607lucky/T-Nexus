@@ -247,7 +247,10 @@ func (s *Service) writeDatabases(list []Database) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(join(root, databasesFile), b, 0600)
+	if err := os.WriteFile(join(root, databasesFile), b, 0600); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Service) decryptDBPassword(db Database) (string, error) {

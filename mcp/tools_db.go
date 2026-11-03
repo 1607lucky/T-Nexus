@@ -9,14 +9,34 @@ import (
 	"time"
 )
 
-func (s *Service) handleListDatabases(ctx context.Context, _ EmptyArgs) (any, error) {
+func (s *Service) handleListDatabases(ctx context.Context, a ListDatabasesArgs) (any, error) {
 	tok, hasTok := s.activeToken(ctx)
+	policyWant := ""
+	if a.Policy != nil {
+		policyWant = normalizePolicy(*a.Policy)
+	}
+	query := optString(a.Query)
+	tagWant := optString(a.Tag)
+	engineWant := normalizeEngine(optString(a.Engine))
 	var out []map[string]any
 	for _, db := range s.listDatabaseRecords() {
-		if normalizePolicy(db.AIPolicy) == PolicyDisabled {
+		policy := normalizePolicy(db.AIPolicy)
+		if policy == PolicyDisabled {
 			continue
 		}
 		if hasTok && !tok.SeesDatabase(db.Alias) {
+			continue
+		}
+		if policyWant != "" && policy != policyWant {
+			continue
+		}
+		if engineWant != "" && normalizeEngine(db.Engine) != engineWant {
+			continue
+		}
+		if !hasTag(db.Tags, tagWant) {
+			continue
+		}
+		if !matchKeywords(query, db.Alias, db.Name, db.Engine, db.Host, db.User, db.DBName, strings.Join(db.Tags, " ")) {
 			continue
 		}
 		port := db.Port
@@ -28,22 +48,20 @@ func (s *Service) handleListDatabases(ctx context.Context, _ EmptyArgs) (any, er
 			tags = []string{}
 		}
 		out = append(out, map[string]any{
-			"alias":    db.Alias,
-			"engine":   normalizeEngine(db.Engine),
-			"host":     db.Host,
-			"port":     port,
-			"user":     db.User,
-			"database": db.DBName,
-			"aiPolicy": normalizePolicy(db.AIPolicy),
+			"alias":         db.Alias,
+			"engine":        normalizeEngine(db.Engine),
+			"host":          db.Host,
+			"port":          port,
+			"user":          db.User,
+			"database":      db.DBName,
+			"aiPolicy":      policy,
 			"aiPermissions": normalizeDBPermissions(db.AIPermissions),
-			"readOnly": db.ReadOnly || !dbHasWritePermission(db.AIPermissions),
-			"tags":     tags,
+			"readOnly":      db.ReadOnly || !dbHasWritePermission(db.AIPermissions),
+			"tags":          tags,
 		})
 	}
-	if out == nil {
-		out = []map[string]any{}
-	}
-	return out, nil
+	limit, offset := pageWindow(a.Limit, a.Offset)
+	return pageList(out, limit, offset), nil
 }
 
 func (s *Service) handleDbPing(ctx context.Context, a DbOnlyArgs) (any, error) {

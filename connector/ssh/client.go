@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -266,4 +267,154 @@ func SFTPUpload(client *ssh.Client, localPath, remotePath string) error {
 	defer out.Close()
 	_, err = io.Copy(out, in)
 	return err
+}
+
+// SFTPUploadPath 上传文件或目录到远端。
+// remotePath 是目标路径：本机为文件时写到该路径；本机为目录时在远端建同名目录并递归上传。
+// progress 可为 nil，用于上传过程中回报已完成文件数与字节数；ctx 取消时在文件之间尽快退出。
+// 返回上传的文件数与总字节数，便于流水线输出统计。
+func SFTPUploadPath(ctx context.Context, client *ssh.Client, localPath, remotePath string, progress func(files int, bytes int64)) (files int, bytes int64, err error) {
+	st, err := os.Stat(localPath)
+	if err != nil {
+		return 0, 0, err
+	}
+	sc, err := sftp.NewClient(client)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer sc.Close()
+	remote := strings.ReplaceAll(remotePath, "\\", "/")
+	if !st.IsDir() {
+		n, err := uploadOne(sc, localPath, remote)
+		return 1, n, err
+	}
+	root := strings.TrimSuffix(remote, "/")
+	if err := sc.MkdirAll(root); err != nil {
+		return 0, 0, err
+	}
+	err = filepath.WalkDir(localPath, func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if cerr := ctx.Err(); cerr != nil {
+			return cerr
+		}
+		rel, relErr := filepath.Rel(localPath, path)
+		if relErr != nil {
+			return relErr
+		}
+		// 目标路径统一用正斜杠，Windows 本机上传也不会拼出反斜杠目录
+		next := root + "/" + filepath.ToSlash(rel)
+		if rel == "." {
+			return nil
+		}
+		if d.IsDir() {
+			return sc.MkdirAll(next)
+		}
+		if !d.Type().IsRegular() {
+			// 符号链接等直接跳过，避免把链接目标意外传出去
+			return nil
+		}
+		n, uerr := uploadOne(sc, path, next)
+		if uerr != nil {
+			return uerr
+		}
+		files++
+		bytes += n
+		if progress != nil && files%20 == 0 {
+			progress(files, bytes)
+		}
+		return nil
+	})
+	return files, bytes, err
+}
+
+func uploadOne(sc *sftp.Client, localPath, remotePath string) (int64, error) {
+	in, err := os.Open(localPath)
+	if err != nil {
+		return 0, err
+	}
+	defer in.Close()
+	if i := strings.LastIndex(remotePath, "/"); i > 0 {
+		_ = sc.MkdirAll(remotePath[:i])
+	}
+	out, err := sc.Create(remotePath)
+	if err != nil {
+		return 0, err
+	}
+	defer out.Close()
+	return io.Copy(out, in)
+}
+
+// SFTPDownloadPath 下载远端文件或目录到本机。
+// localPath 是本机目标路径：远端为文件时写到该路径；远端为目录时在本机建同名目录并递归下载。
+// progress 可为 nil，用于下载过程中回报已完成文件数与字节数；ctx 取消时在文件之间尽快退出。
+func SFTPDownloadPath(ctx context.Context, client *ssh.Client, remotePath, localPath string, progress func(files int, bytes int64)) (files int, bytes int64, err error) {
+	sc, err := sftp.NewClient(client)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer sc.Close()
+	src := strings.ReplaceAll(remotePath, "\\", "/")
+	st, err := sc.Stat(src)
+	if err != nil {
+		return 0, 0, err
+	}
+	if !st.IsDir() {
+		n, err := downloadOne(sc, src, localPath)
+		return 1, n, err
+	}
+	root := filepath.Clean(localPath)
+	walker := sc.Walk(src)
+	for walker.Step() {
+		if walkErr := walker.Err(); walkErr != nil {
+			return files, bytes, walkErr
+		}
+		if cerr := ctx.Err(); cerr != nil {
+			return files, bytes, cerr
+		}
+		rel, relErr := filepath.Rel(src, walker.Path())
+		if relErr != nil {
+			return files, bytes, relErr
+		}
+		target := filepath.Join(root, rel)
+		if walker.Stat().IsDir() {
+			if mkErr := os.MkdirAll(target, 0o755); mkErr != nil {
+				return files, bytes, mkErr
+			}
+			continue
+		}
+		if !walker.Stat().Mode().IsRegular() {
+			continue
+		}
+		n, dErr := downloadOne(sc, walker.Path(), target)
+		if dErr != nil {
+			return files, bytes, dErr
+		}
+		files++
+		bytes += n
+		if progress != nil && files%20 == 0 {
+			progress(files, bytes)
+		}
+	}
+	return files, bytes, nil
+}
+
+func downloadOne(sc *sftp.Client, remotePath, localPath string) (int64, error) {
+	in, err := sc.Open(remotePath)
+	if err != nil {
+		return 0, err
+	}
+	defer in.Close()
+	if dir := filepath.Dir(localPath); dir != "" {
+		if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+			return 0, mkErr
+		}
+	}
+	out, err := os.Create(localPath)
+	if err != nil {
+		return 0, err
+	}
+	defer out.Close()
+	return io.Copy(out, in)
 }

@@ -95,6 +95,10 @@ make dev
 make build
 ```
 
+版本号不需要手改：脚本按 `APP_VERSION` > 最近的 git tag（如 `v0.2.0`）> `wails.json` 的顺序解析，
+自动同步 `wails.json`、前端 `package.json` 并通过 ldflags 注入程序；发布只需打 tag，`make version` 可随时查看解析结果。
+直接用 `wails build` 不经过脚本时版本为 `v0.0.0-dev`，需要正确版本号的构建请用 `./build.sh` / `make build`。
+
 构建产物位于 `build/bin/`（macOS 为 `T-Nexus.app`）。
 
 stdio MCP 旁路：

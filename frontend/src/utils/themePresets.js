@@ -1,10 +1,10 @@
 /** UI 强调色（界面主题变体） */
 export const UI_ACCENTS = [
   {
-    id: 'blue',
-    label: '默认蓝',
-    light: { accent: '#409eff', accentBg: '#ecf5ff' },
-    dark: { accent: '#79bbff', accentBg: '#1a3a5c' },
+    id: 'teal',
+    label: '青碧',
+    light: { accent: '#0f766e', accentBg: '#e6f7f5' },
+    dark: { accent: '#2dd4bf', accentBg: '#123a37' },
   },
   {
     id: 'indigo',
@@ -650,7 +650,7 @@ function mixHex(a, b, t) {
  */
 export function applyElementPrimaryCssVars(root, accentHex, dark = false) {
   if (!root?.style) return
-  const accent = normalizeHex(accentHex || '#409eff')
+  const accent = normalizeHex(accentHex || '#0f766e')
   const { r, g, b } = parseHex(accent)
   root.style.setProperty('--el-color-primary', accent)
   root.style.setProperty('--el-color-primary-rgb', `${r}, ${g}, ${b}`)
@@ -696,7 +696,7 @@ export function buildAccentFromHex(hex) {
  * design-system.css 里仅为首屏回退值，运行时以此为准。
  */
 export function buildAccentDesignTokens(accentHex, dark, lightBg) {
-  const accent = normalizeHex(accentHex || '#409eff')
+  const accent = normalizeHex(accentHex || '#0f766e')
   const accentSoft = resolveAccentBg(accent, dark, lightBg)
   const accentStrong = dark ? mixHex(accent, '#ffffff', 0.18) : mixHex(accent, '#000000', 0.15)
   const onAccent = dark ? mixHex(accent, '#000000', 0.78) : '#ffffff'

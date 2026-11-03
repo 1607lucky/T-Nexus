@@ -11,6 +11,38 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+// ListSkillMarket 策展技能市场目录
+func (a *App) ListSkillMarket() []mcp.SkillMarketItem {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListSkillMarket()
+}
+
+// InstallSkillMarketItem 从策展目录安装技能
+func (a *App) InstallSkillMarketItem(id string, overwrite bool) (mcp.SkillMarketInstallResult, error) {
+	empty := mcp.SkillMarketInstallResult{}
+	if err := a.requireUnlocked(); err != nil {
+		return empty, err
+	}
+	if a.mcpSvc == nil {
+		return empty, fmt.Errorf("MCP 服务未初始化")
+	}
+	return a.mcpSvc.InstallSkillMarketItem(id, overwrite)
+}
+
+// InstallSkillFromURL 从 URL 下载并安装技能（可选 SHA256 校验）
+func (a *App) InstallSkillFromURL(rawURL, expectedSHA256 string, overwrite bool) (mcp.SkillMarketInstallResult, error) {
+	empty := mcp.SkillMarketInstallResult{}
+	if err := a.requireUnlocked(); err != nil {
+		return empty, err
+	}
+	if a.mcpSvc == nil {
+		return empty, fmt.Errorf("MCP 服务未初始化")
+	}
+	return a.mcpSvc.InstallSkillFromURL(rawURL, expectedSHA256, overwrite)
+}
+
 // GetSkillBody 读取技能正文（内置或用户）
 func (a *App) GetSkillBody(name string) (string, error) {
 	if a.mcpSvc == nil {

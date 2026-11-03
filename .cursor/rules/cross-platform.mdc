@@ -1,0 +1,11 @@
+---
+description: 项目约定以 AGENTS.md 为准；新规则必须写入 AGENTS.md
+alwaysApply: true
+---
+
+# 项目约定入口
+
+**权威来源**：仓库根目录 [`AGENTS.md`](../../AGENTS.md)。
+
+1. **规则维护**：以后定义的项目规则必须写入 `AGENTS.md`；本目录只放摘要与链接，不单开全文副本。
+2. **跨平台与文案**：OS 能力须同时支持 macOS 与 Windows；用户可见文案禁止出现平台名或底层 API，只用中性「系统」表述。详见 `AGENTS.md`。

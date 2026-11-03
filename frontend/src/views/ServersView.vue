@@ -16,15 +16,17 @@
     <div class="page-scroll">
       <section class="app-card">
         <el-table :data="servers" size="small" empty-text="暂无服务器" @row-click="openEdit">
-          <el-table-column prop="alias" label="别名" width="110" />
-          <el-table-column prop="host" label="主机" />
+          <el-table-column prop="alias" label="别名" min-width="140" show-overflow-tooltip class-name="col-nowrap" />
+          <el-table-column prop="host" label="主机" min-width="140" show-overflow-tooltip class-name="col-nowrap" />
           <el-table-column prop="port" label="端口" width="70" />
           <el-table-column prop="user" label="用户" width="90" />
           <el-table-column prop="os" label="OS" width="90" />
           <el-table-column label="代理" width="80">
             <template #default="{ row }">{{ row.proxy?.mode === 'manual' ? '是' : '—' }}</template>
           </el-table-column>
-          <el-table-column prop="aiPolicy" label="AI 策略" width="100" />
+          <el-table-column label="AI 策略" width="100">
+            <template #default="{ row }">{{ policyShort(row.aiPolicy) }}</template>
+          </el-table-column>
           <el-table-column label="密码" width="70">
             <template #default="{ row }">{{ row.hasPassword ? '已存' : '—' }}</template>
           </el-table-column>
@@ -232,6 +234,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { friendlyError } from '../utils/errorMessage'
 import * as App from '../../wailsjs/go/app/App'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
@@ -243,6 +246,10 @@ const policies = [
   { value: 'trusted', label: 'trusted · 只读 auto，改动一律审批' },
 ]
 const servers = ref([])
+function policyShort(v) {
+  const map = { disabled: '禁止', readonly: '只读', approval: '审批', allowlist: '白名单', trusted: '信任' }
+  return map[v] || v || '禁止'
+}
 const testing = ref(false)
 const saving = ref(false)
 const proxyTesting = ref(false)
@@ -396,7 +403,7 @@ async function pickKeyFile() {
     if (path) form.keyFile = path
   } catch (e) {
     const msg = String(e?.message || e || '')
-    if (msg && msg !== '已取消') ElMessage.error(msg)
+    if (msg && msg !== '已取消') ElMessage.error(friendlyError(msg))
   }
 }
 
@@ -434,7 +441,7 @@ async function savePolicy() {
     await load()
     ElMessage.success('策略已更新')
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '保存失败'))
+    ElMessage.error(friendlyError(e, '保存失败'))
   } finally {
     policySaving.value = false
   }
@@ -456,7 +463,7 @@ async function save() {
     await load()
     ElMessage.success('已保存')
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '保存失败'))
+    ElMessage.error(friendlyError(e, '保存失败'))
   } finally {
     saving.value = false
   }
@@ -473,7 +480,7 @@ async function testProxy() {
     await App.TestMCPProxy(proxyPayload(), 'https://www.baidu.com')
     ElMessage.success('代理连通正常')
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '测代理失败'))
+    ElMessage.error(friendlyError(e, '测代理失败'))
   } finally {
     proxyTesting.value = false
   }
@@ -513,22 +520,22 @@ async function testRow(alias) {
           return
         }
         if (res2?.ok === false) {
-          ElMessage.error(res2?.error || '测连失败')
+          ElMessage.error(friendlyError(res2?.error, '测连失败'))
           return
         }
         ElMessage.success(`测连成功${res2?.os ? ' · OS=' + res2.os : ''}`)
       } catch (e) {
-        ElMessage.error(String(e?.message || e || '测连失败'))
+        ElMessage.error(friendlyError(e, '测连失败'))
       }
       return
     }
     if (res?.ok === false) {
-      ElMessage.error(res?.error || '测连失败')
+      ElMessage.error(friendlyError(res?.error, '测连失败'))
       return
     }
     ElMessage.success(`测连成功${res?.os ? ' · OS=' + res.os : ''}`)
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '测连失败'))
+    ElMessage.error(friendlyError(e, '测连失败'))
   } finally {
     testing.value = false
   }
@@ -552,7 +559,7 @@ async function openOutbound() {
     outboundDisabled.value = !!s.outboundAllowlistDisabled
     outboundHostsText.value = (s.outboundHosts || []).join('\n')
   } catch (e) {
-    ElMessage.error(String(e?.message || e))
+    ElMessage.error(friendlyError(e))
   } finally {
     outboundLoading.value = false
   }
@@ -571,7 +578,7 @@ async function saveOutbound() {
     outboundOpen.value = false
     ElMessage.success('出站白名单已保存')
   } catch (e) {
-    ElMessage.error(String(e?.message || e))
+    ElMessage.error(friendlyError(e))
   } finally {
     outboundSaving.value = false
   }
@@ -585,7 +592,7 @@ async function openDanger() {
     builtinDanger.value = (await App.ListMCPBuiltinDangerPatterns()) || []
     customDangerList.value = (await App.ListMCPCustomDangerPatterns()) || []
   } catch (e) {
-    ElMessage.error(String(e?.message || e))
+    ElMessage.error(friendlyError(e))
   } finally {
     dangerLoading.value = false
   }
@@ -616,7 +623,7 @@ async function addCustomDangerOne() {
   try {
     const err = await validatePattern(pat)
     if (err) {
-      ElMessage.error(err)
+      ElMessage.error(friendlyError(err))
       return
     }
     customDangerList.value = [...customDangerList.value, pat]
@@ -666,7 +673,7 @@ async function addCustomDangerBatch() {
     batchDangerOpen.value = false
     ElMessage.success(added ? `已加入 ${added} 条（保存后生效）` : '规则均已存在，未新增')
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '校验失败'))
+    ElMessage.error(friendlyError(e, '校验失败'))
   } finally {
     dangerValidating.value = false
   }
@@ -686,7 +693,7 @@ async function editCustomDanger(index) {
     if (!pat) return
     const err = await validatePattern(pat)
     if (err) {
-      ElMessage.error(err)
+      ElMessage.error(friendlyError(err))
       return
     }
     if (customDangerList.value.some((x, i) => i !== index && x === pat)) {
@@ -719,7 +726,7 @@ async function saveDanger() {
     dangerOpen.value = false
     ElMessage.success('自定义黑名单已保存')
   } catch (e) {
-    ElMessage.error(String(e?.message || e))
+    ElMessage.error(friendlyError(e))
   } finally {
     dangerSaving.value = false
   }
@@ -729,20 +736,17 @@ watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 </script>
 
 <style scoped>
-.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--app-bg); color: var(--app-text); }
-.page-head { padding: var(--app-space-panel-head); border-bottom: 1px solid var(--app-border); background: var(--app-panel-bg); }
-.head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.hub-main-title { margin: 0; font-size: 15px; font-weight: 600; }
-.page-desc { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); }
+.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: transparent; color: var(--app-text); }
 .page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); }
-.app-card { background: var(--app-panel-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius-panel); padding: 14px 16px; box-shadow: var(--app-surface-shadow); }
+:deep(.col-nowrap .cell) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .form-grid :deep(.full-row) { grid-column: 1 / -1; }
 .path-pick { display: flex; gap: 8px; width: 100%; align-items: center; }
 .path-pick .el-input { flex: 1; min-width: 0; }
-.field-hint { margin: 8px 0; font-size: 12px; color: var(--app-text-muted); }
-.mini-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
 .danger-add-row {
   display: flex;
   flex-wrap: wrap;

@@ -54,3 +54,21 @@ func clip(s string, n int) string {
 	}
 	return s[:n] + "…"
 }
+
+// toolErrRes 供底层 ToolHandler 使用：把错误包成可读的工具错误结果，而不是协议级错误。
+func toolErrRes(err error) (*mcpsdk.CallToolResult, error) {
+	res, _, _ := toolErr(err)
+	return res, nil
+}
+
+// textOKRes 供底层 ToolHandler 使用：纯文本结果。
+func textOKRes(s string) (*mcpsdk.CallToolResult, error) {
+	res, _, _ := textOK(s)
+	return res, nil
+}
+
+// jsonOKRes 供底层 ToolHandler 使用：JSON 结果。
+func jsonOKRes(v any) (*mcpsdk.CallToolResult, error) {
+	res, _, err := jsonOK(v)
+	return res, err
+}

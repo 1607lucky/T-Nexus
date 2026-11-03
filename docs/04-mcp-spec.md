@@ -51,8 +51,14 @@ Token 不可见目标 → `[denied]`（如「该 Token 不可见服务器 xxx」
 |--------|----------|----------|
 | Cursor | `~/.cursor/mcp.json` → `mcpServers.t-nexus` | **HTTP**：`url` + `headers.Authorization` |
 | Claude Code | `~/.claude.json` | **stdio**：`command` + `args: ["--mcp-stdio"]` + `env` |
+| Qoder | `~/.qoder/settings.json`（尊重 `QODER_CONFIG_DIR`）| **HTTP**：`type: "http"` + `url` + `headers.Authorization`；按 JSON 合并、保留其它设置 |
 | Codex | `~/.codex/config.toml` | **stdio** TOML |
 | OpenCode | `~/.config/opencode/opencode.json` 等 | **stdio** |
+
+**stdio 客户端的审批**：侧车是独立进程、没有界面，`gate` 需要人工审批时通过桌面应用的 `POST /approvals`（Bearer Token 鉴权）转交，人在桌面 UI 里点允许/拒绝，侧车用 `GET /approvals/{id}` 轮询结果。桌面应用未启动时立即返回 `[approval]` 错误，不会空转到超时。
+
+**凭据库锁定的影响**：Cursor / Qoder 走本机 HTTP，请求在桌面进程内处理，用桌面那份 DEK——解锁即可用，锁定即拒绝。stdio 客户端（Claude Code / Codex）是独立进程，主密码模式下自己解不开凭据库，因此通过 `/vault/status`、`/vault/seal`、`/vault/reveal` 把加解密转交桌面：桌面解锁时侧车可用，桌面上锁或退出立刻失效。**能用 HTTP 的客户端不要配 stdio**，否则会多出这层代理依赖。
+
 
 手动片段（占位 Token，人对齐 UI「复制后替换」）：
 
@@ -98,6 +104,8 @@ Token 不可见目标 → `[denied]`（如「该 Token 不可见服务器 xxx」
 | Implementation.Name | `t-nexus` |
 | ServerOptions.Instructions | 中文工作流说明（见下） |
 | 工具注册 | `mcpsdk.AddTool`；错误用文本 Content + 前缀 |
+| 工具 annotations | `title`（中文短名）+ `readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`，由 `toolKinds` 推导（见 §6.1） |
+| Resources | `tnexus://skills` 目录 + `tnexus://skills/{name}` 正文（见 §6.2） |
 
 ### 1.5 Agent 工作流（Instructions）
 
@@ -127,10 +135,10 @@ Token 不可见目标 → `[denied]`（如「该 Token 不可见服务器 xxx」
 |------|------|
 | 接入面板 | 开关、端口、Token、一键接入、片段复制（`McpAccessView`） |
 | 审批弹窗 | 仅审批，无终端（`McpApprovalDialog`） |
-| Wails API | `GetMCPStatus` / `SaveMCPSettings` / Token CRUD / Approve… |
-| 事件 | `mcp:status-changed`、审批事件 |
+| Wails API | `GetMCPStatus` / `SaveMCPSettings` / Token CRUD / Approve / `GetMCPToolCatalog` / `GetMCPAuditStats` / `GetMCPUsageToday` / 通知 / `SetPipelineSchedule`… |
+| 事件 | `mcp:status-changed`、`approval:requested` / `approval:resolved`、`audit:appended`、`notify:new`、`pipeline:changed` / `pipeline:run` |
 | 运行时文件 | `~/.t-nexus/mcp/runtime.json`（端口/PID，**不落 Token 明文**） |
-| 设置 | `settings.yaml`：`enabled` / `autoStart` / `httpPort` / `bindLan` / `aiMode` / 审批超时 / 审计保留等 |
+| 设置 | `settings.yaml`：`enabled` / `autoStart` / `httpPort` / `bindLan` / `aiMode` / 审批超时 / 审计保留 / `rateLimitPerMin` / `dailyCallQuota` / `approvalRememberMins` / `pipelineMaxConcurrent` / 通知开关 |
 | 自动启动 | `AutoStart` 为真才拉 HTTP；否则忽略历史 `enabled` |
 
 推荐日常：「开着桌面 + Cursor HTTP」；人界面不提供交互 Shell。
@@ -251,7 +259,58 @@ SQLite：`database` 字段为本地文件路径；结构探查走 `sqlite_master
 
 ---
 
-## 6. 契约与版本
+## 6. MCP 原生能力补充
+
+### 6.1 工具 annotations
+
+客户端（Cursor / Qoder 等）根据 annotations 决定是否强制二次确认、是否允许并行重试：
+
+| 字段 | 取值 |
+|------|------|
+| `title` | `toolTitles` 中文短名，与界面工具目录同源 |
+| `readOnlyHint` | `meta` / `readonly` = `true`；`mutating` = `false` |
+| `destructiveHint` | `mutating` = `true`（改动型必走审批，客户端多确认一次是预期行为）；其余 `false` |
+| `idempotentHint` | 只读类 `true`，改动类 `false` |
+| `openWorldHint` | 默认 `true`；`nexus_ping` 为 `false`（纯进程内） |
+
+人侧目录：`GetMCPToolCatalog` 返回 `name / title / kind / scope / description / readOnly / idempotent`，按 **meta → readonly → mutating** 排序，与注册表逐项对齐（单测覆盖）。
+
+### 6.2 Resources（技能）
+
+| URI | 类型 | 说明 |
+|-----|------|------|
+| `tnexus://skills` | 固定资源 | 技能目录（`text/markdown`，按内置 / 用户技能分组） |
+| `tnexus://skills/{name}` | 资源模板 | 单个技能正文；复用 `get_skill` 的校验，停用技能对 MCP 不可见，拒绝路径穿越 |
+
+有了 Resources，客户端可原生浏览技能，不必先调 `evaluate_skills` 再 `get_skill`。
+
+### 6.3 进度通知
+
+- 仅在客户端在请求 `_meta.progressToken` 中带了 token 时启用，否则完全零开销。
+- 工具可按阶段上报（如 `sftp_upload` 的传输字节）；`runTool` 另带 2 秒心跳兜底，长任务不会让客户端空转。
+- 上报走 `notifications/progress`，不影响工具返回体。
+
+### 6.4 治理：限流 / 配额 / 审批记忆 / 通知
+
+| 能力 | 设置项 | 行为 |
+|------|--------|------|
+| 速率限制 | `rateLimitPerMin` | 每 Token 每分钟调用上限；超限 `[blocked]` + 通知 |
+| 日配额 | `dailyCallQuota` | 每 Token 每日调用上限；`usage.yaml` 按自然日重置 |
+| 限时审批记忆 | `approvalRememberMins` | 批准后 N 分钟内「工具 + 目标 + 操作哈希」完全相同的操作免问；sudo、无 WHERE 的 DML、流水线不写入记忆 |
+| 通知中心 | `notifyBlocked` / `notifyPipelineFail` | 审批积压/超时、危险拦截、流水线失败、限流落盘 `notifications.yaml`（保留 200 条），按 key 节流避免刷屏 |
+
+限流与配额都在 `gate` 最前面判定，被拒绝的调用同样计入审计与 Token 调用计数。
+
+### 6.5 流水线定时与并发
+
+- `schedule`（`enabled` / `cron` / `timezone`）**只能由界面** `SetPipelineSchedule` 设置；`save_pipeline` 不接受该字段。AI 改过定义后调度自动停用（cron 保留，人可一键重开）。
+- cron 为五段式：支持 `*` / `a-b` / `*/n` / 逗号列表；周字段 `0-7`（`7` 等同周日），日与周同时受限时按标准 OR 语义。界面默认用「每天 / 每周 / 每月 / 按间隔」的表单拼表达式，仅识别不了的写法才要求手写 cron；打开已存的表达式会自动回填成表单，摘要（如「每周一、周三 03:00」）同步出现在列表 tooltip。
+- 同一条流水线不允许并发堆叠（界面 / AI / 定时一致），超过全局 `pipelineMaxConcurrent` 时直接 `[denied]`，不排队。
+- 定时运行在定义被平台外修改（`tampered`）时跳过并通知，需人先在界面确认。
+
+---
+
+## 7. 契约与版本
 
 - 服务器域：工具名、参数名、返回形态保持稳定——例如 `list_servers` 返回 **JSON 数组**，不要包成 `{ "servers": [...] }`。  
 - 数据库域：T-Nexus 自有契约，变更走 `apiVersion` / 文档。  
@@ -259,7 +318,7 @@ SQLite：`database` 字段为本地文件路径；结构探查走 `sqlite_master
 
 ---
 
-## 7. 非目标
+## 8. 非目标
 
 - 任何返回 password / private_key 明文的 MCP 工具  
 - 把交互式 PTY 暴露给模型  

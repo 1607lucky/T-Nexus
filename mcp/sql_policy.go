@@ -6,9 +6,9 @@ import (
 )
 
 var (
-	reSQLCommentLine = regexp.MustCompile(`(?m)--.*?$`)
+	reSQLCommentLine  = regexp.MustCompile(`(?m)--.*?$`)
 	reSQLCommentBlock = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	reSQLLeadingKW   = regexp.MustCompile(`(?i)^\s*(WITH|SELECT|SHOW|DESCRIBE|DESC|EXPLAIN|INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP|TRUNCATE|RENAME|GRANT|REVOKE|CALL|DO|SET|USE|BEGIN|COMMIT|ROLLBACK|ANALYZE|VACUUM|COPY|LOAD)\b`)
+	reSQLLeadingKW    = regexp.MustCompile(`(?i)^\s*(WITH|SELECT|SHOW|DESCRIBE|DESC|EXPLAIN|INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP|TRUNCATE|RENAME|GRANT|REVOKE|CALL|DO|SET|USE|BEGIN|COMMIT|ROLLBACK|ANALYZE|VACUUM|COPY|LOAD)\b`)
 )
 
 // stripSQLNoise 去掉注释与多余空白，便于分类（不做完整解析）。

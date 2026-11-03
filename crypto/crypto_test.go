@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/zalando/go-keyring"
 )
 
 func TestVaultBasicEncryptRoundTrip(t *testing.T) {
@@ -88,5 +90,48 @@ func TestResetForgotMasterPassword(t *testing.T) {
 	}
 	if _, err := EncryptText("new-secret"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMigrateKeyringFromFallback(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TNEXUS_FORCE_FILE_KEYRING", "")
+	// 用内存版钥匙串替代系统钥匙串，避免测试改动真实 Keychain
+	keyring.MockInit()
+	v := &vault{configHomeFunc: func() string { return dir }}
+	if err := v.writeFallback(keyringWrappedDEK, "wrapped-value"); err != nil {
+		t.Fatalf("写兜底文件失败: %v", err)
+	}
+	// 模拟历史遗留：主密码模式开启后明文 DEK 仍留在钥匙串里
+	if err := keyring.Set(keyringService, keyringDEK, "stale-dek"); err != nil {
+		t.Fatalf("预置钥匙串失败: %v", err)
+	}
+	if !v.migrateKeyringLocked(keyringWrappedDEK) {
+		t.Fatal("钥匙串可用时应迁移成功")
+	}
+	if got, err := keyring.Get(keyringService, keyringWrappedDEK); err != nil || got != "wrapped-value" {
+		t.Fatalf("迁移后钥匙串值不对: %q %v", got, err)
+	}
+	if _, err := os.Stat(v.fallbackPath()); !os.IsNotExist(err) {
+		t.Fatal("迁移成功后兜底文件应被删除")
+	}
+	if _, err := keyring.Get(keyringService, keyringDEK); err == nil {
+		t.Fatal("主密码模式下明文 DEK 不应残留")
+	}
+}
+
+func TestMigrateKeyringSkippedWhenForced(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TNEXUS_FORCE_FILE_KEYRING", "1")
+	keyring.MockInit()
+	v := &vault{configHomeFunc: func() string { return dir }}
+	if err := v.writeFallback(keyringWrappedDEK, "wrapped-value"); err != nil {
+		t.Fatalf("写兜底文件失败: %v", err)
+	}
+	if v.migrateKeyringLocked(keyringWrappedDEK) {
+		t.Fatal("强制文件模式不应迁移")
+	}
+	if _, err := os.Stat(v.fallbackPath()); err != nil {
+		t.Fatal("强制文件模式应保底文件")
 	}
 }

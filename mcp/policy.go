@@ -44,6 +44,8 @@ var toolKinds = map[string]string{
 	"db_describe":              kindReadonly,
 	"db_query":                 kindReadonly,
 	"db_explain":               kindReadonly,
+	"db_slow_queries":          kindReadonly,
+	"db_index_advice":          kindReadonly,
 	"ssh_exec":                 kindMutating,
 	"ssh_exec_script":          kindMutating,
 	"ssh_exec_multi":           kindMutating,
@@ -55,6 +57,16 @@ var toolKinds = map[string]string{
 	"install_with_secret":      kindMutating,
 	"db_exec":                  kindMutating,
 	"demo_mutate":              kindMutating,
+	"list_pipelines":           kindReadonly,
+	"get_pipeline":             kindReadonly,
+	"get_pipeline_run":         kindReadonly,
+	"list_pipeline_runs":       kindReadonly,
+	"save_pipeline":            kindMutating,
+	"delete_pipeline":          kindMutating,
+	"run_pipeline":             kindMutating,
+	"cancel_pipeline_run":      kindMeta,
+	"preflight_pipeline":       kindReadonly,
+	"s3_presign":               kindReadonly,
 }
 
 func normalizePolicy(p string) string {

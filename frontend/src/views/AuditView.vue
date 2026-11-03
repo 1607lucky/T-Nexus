@@ -9,16 +9,19 @@
         <div class="toolbar-left">
           <el-input v-model="filter.keyword" size="small" clearable placeholder="关键词" style="width:140px" @clear="reload" @keyup.enter="reload" />
           <el-select v-model="filter.decision" size="small" clearable placeholder="决策" style="width:110px" @change="reload">
-            <el-option label="auto" value="auto" />
-            <el-option label="approved" value="approved" />
-            <el-option label="denied" value="denied" />
-            <el-option label="blocked" value="blocked" />
-            <el-option label="cancelled" value="cancelled" />
+            <el-option label="自动放行" value="auto" />
+            <el-option label="已批准" value="approved" />
+            <el-option label="已拒绝" value="denied" />
+            <el-option label="已拦截" value="blocked" />
+            <el-option label="已取消" value="cancelled" />
           </el-select>
           <el-input v-model="filter.tool" size="small" clearable placeholder="工具" style="width:120px" @clear="reload" @keyup.enter="reload" />
           <el-input v-model="filter.server" size="small" clearable placeholder="服务器/库" style="width:110px" @clear="reload" @keyup.enter="reload" />
           <el-button size="small" type="primary" @click="reload">查询</el-button>
-          <el-button size="small" @click="load">刷新</el-button>
+          <el-button size="small" @click="reload">刷新</el-button>
+          <el-button v-if="liveCount > 0" size="small" type="warning" plain @click="reload">
+            {{ liveCount }} 条新记录
+          </el-button>
           <span class="size-pill">{{ storageLabel }}</span>
         </div>
         <div class="toolbar-right">
@@ -36,6 +39,86 @@
           <el-button size="small" @click="purgeNow">立即清理过期</el-button>
         </div>
       </div>
+      <section class="stats-wrap">
+        <div class="stat-head">
+          <div class="stat-tabs">
+            <button
+              v-for="d in dayOptions"
+              :key="d"
+              type="button"
+              class="stat-tab"
+              :class="{ active: statDays === d }"
+              @click="setStatDays(d)"
+            >{{ d === 0 ? '全部' : `近 ${d} 天` }}</button>
+          </div>
+          <span class="hint">按决策与工具聚合，统计范围跟随上方天数</span>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-tile">
+            <span class="stat-k">总调用</span>
+            <b class="stat-v">{{ stats.total.toLocaleString() }}</b>
+          </div>
+          <div class="stat-tile ok">
+            <span class="stat-k">自动放行</span>
+            <b class="stat-v">{{ stats.auto.toLocaleString() }}</b>
+            <span class="stat-sub">{{ pct(stats.auto) }}</span>
+          </div>
+          <div class="stat-tile info">
+            <span class="stat-k">审批通过</span>
+            <b class="stat-v">{{ stats.approved.toLocaleString() }}</b>
+            <span class="stat-sub">{{ pct(stats.approved) }}</span>
+          </div>
+          <div class="stat-tile bad">
+            <span class="stat-k">拒绝</span>
+            <b class="stat-v">{{ stats.denied.toLocaleString() }}</b>
+            <span class="stat-sub">{{ (stats.deniedRate * 100).toFixed(1) }}%</span>
+          </div>
+          <div class="stat-tile warn">
+            <span class="stat-k">黑名单拦截</span>
+            <b class="stat-v">{{ stats.blocked.toLocaleString() }}</b>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-k">平均耗时</span>
+            <b class="stat-v">{{ stats.avgMs ? stats.avgMs + ' ms' : '—' }}</b>
+          </div>
+        </div>
+        <div class="stat-cols">
+          <div class="stat-panel">
+            <div class="stat-panel-head"><b>高频工具</b><span class="hint">次数 / 其中拒绝</span></div>
+            <div v-if="topTools.length" class="bar-list">
+              <div v-for="b in topTools" :key="b.key" class="bar-row">
+                <span class="bar-k" :title="b.key">{{ b.key }}</span>
+                <span class="bar-track">
+                  <i class="bar-fill" :style="{ width: barWidth(b.count, maxToolCount) }" />
+                  <i v-if="b.denied" class="bar-deny" :style="{ width: barWidth(b.denied, maxToolCount) }" />
+                </span>
+                <span class="bar-v">{{ b.count }}<em v-if="b.denied">/{{ b.denied }}</em></span>
+              </div>
+            </div>
+            <p v-else class="empty-line">暂无调用</p>
+          </div>
+          <div class="stat-panel">
+            <div class="stat-panel-head"><b>拒绝原因</b><span class="hint">Top 5</span></div>
+            <div v-if="stats.topReasons.length" class="bar-list">
+              <div v-for="b in stats.topReasons.slice(0, 5)" :key="b.key" class="bar-row">
+                <span class="bar-k" :title="b.key">{{ b.key }}</span>
+                <span class="bar-track"><i class="bar-fill deny" :style="{ width: barWidth(b.count, maxReasonCount) }" /></span>
+                <span class="bar-v">{{ b.count }}</span>
+              </div>
+            </div>
+            <p v-else class="empty-line">没有拒绝记录</p>
+          </div>
+          <div class="stat-panel">
+            <div class="stat-panel-head"><b>每日调用</b><span class="hint">最近 {{ trendDays.length }} 天</span></div>
+            <div v-if="trendDays.length" class="trend">
+              <div v-for="d in trendDays" :key="d.key" class="trend-col" :title="`${d.key} · ${d.count} 次`">
+                <i :style="{ height: trendHeight(d.count) }" />
+              </div>
+            </div>
+            <p v-else class="empty-line">暂无数据</p>
+          </div>
+        </div>
+      </section>
       <section class="app-card">
         <el-table
           :data="rows"
@@ -59,6 +142,18 @@
                     <span class="mk">敏感库</span>
                     <code v-for="sid in row.sensitiveIds" :key="sid" class="sid">{{ sid }}</code>
                   </div>
+                </div>
+                <div class="block" @click.stop>
+                  <div class="block-head">
+                    <b>操作预览</b>
+                    <span class="pv-tip">还原该次调用要执行的内容</span>
+                  </div>
+                  <div v-if="previews[rowKey(row)]?.loading" class="pv-status">正在还原…</div>
+                  <AuditPreview
+                    v-else-if="previews[rowKey(row)]?.preview"
+                    :preview="previews[rowKey(row)].preview"
+                  />
+                  <p v-else class="pv-status">{{ previews[rowKey(row)]?.error || '该记录无法还原预览' }}</p>
                 </div>
                 <div class="block">
                   <div class="block-head">
@@ -100,7 +195,7 @@
             :page-sizes="[50, 100, 200]"
             layout="total, sizes, prev, pager, next"
             :total="totalApprox"
-            small
+            size="small"
             @current-change="load"
             @size-change="onPageSize"
           />
@@ -111,10 +206,13 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
+import { friendlyError } from '../utils/errorMessage'
 import * as App from '../../wailsjs/go/app/App'
+import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { formatTime } from '../utils/formatTime'
+import AuditPreview from '../components/AuditPreview.vue'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 const rows = ref([])
@@ -124,6 +222,77 @@ const page = ref(1)
 const pageSize = ref(100)
 const filter = reactive({ keyword: '', decision: '', tool: '', server: '' })
 const expandedKeys = ref([])
+// 详情预览缓存：只在展开详情时按需加载，列表本身不请求
+const previews = reactive({})
+
+// ---- 统计面板 ----
+const dayOptions = [1, 7, 30, 90, 0]
+const statDays = ref(7)
+const stats = ref({
+  days: 7, total: 0, auto: 0, approved: 0, denied: 0, blocked: 0, cancelled: 0,
+  deniedRate: 0, avgMs: 0, byTool: [], byServer: [], byDecision: [], byDay: [], topReasons: [],
+})
+const topTools = computed(() => (stats.value.byTool || []).slice(0, 6))
+const maxToolCount = computed(() => Math.max(1, ...topTools.value.map((b) => Number(b.count) || 0)))
+const maxReasonCount = computed(() => Math.max(1, ...(stats.value.topReasons || []).slice(0, 5).map((b) => Number(b.count) || 0)))
+// 趋势只展示最近 14 天，全量范围的图会挤成一条线
+const trendDays = computed(() => (stats.value.byDay || []).slice(-14))
+const maxDayCount = computed(() => Math.max(1, ...trendDays.value.map((d) => Number(d.count) || 0)))
+
+const pct = (v) => {
+  const t = Number(stats.value.total) || 0
+  if (!t) return '0%'
+  return `${((Number(v) || 0) / t * 100).toFixed(1)}%`
+}
+const barWidth = (v, max) => {
+  const n = Number(v) || 0
+  if (!n) return '0%'
+  return `${Math.max(2, Math.round((n / (max || 1)) * 100))}%`
+}
+const trendHeight = (v) => {
+  const n = Number(v) || 0
+  if (!n) return '2px'
+  return `${Math.max(4, Math.round((n / maxDayCount.value) * 46))}px`
+}
+
+async function loadStats() {
+  if (!App.GetMCPAuditStats) return
+  try {
+    stats.value = (await App.GetMCPAuditStats(statDays.value)) || stats.value
+  } catch {
+    /* 统计失败不清空旧数据，避免面板闪烁 */
+  }
+}
+
+let statsTimer = null
+function scheduleStatsRefresh() {
+  clearTimeout(statsTimer)
+  statsTimer = setTimeout(() => { loadStats() }, 1200)
+}
+
+function setStatDays(d) {
+  statDays.value = d
+  loadStats()
+}
+
+// ---- 实时流 ----
+const liveCount = ref(0)
+let offAudit = null
+
+function onAuditAppended(entry) {
+  if (!entry) return
+  // 没筛选且在首页时直接插到表头；翻页/筛选中只提示条数，避免行位置乱跳
+  const atTop = page.value === 1 && !filter.keyword && !filter.decision && !filter.tool && !filter.server
+  if (!atTop) {
+    liveCount.value += 1
+    scheduleStatsRefresh()
+    return
+  }
+  if (entry.id && rows.value.some((r) => r.id === entry.id)) return
+  rows.value = [entry, ...rows.value].slice(0, pageSize.value)
+  storage.value = { ...(storage.value || {}), entries: Number(storage.value?.entries || 0) + 1 }
+  scheduleStatsRefresh()
+}
 
 const storageLabel = computed(() => {
   const n = Number(storage.value?.entries || 0)
@@ -148,11 +317,11 @@ const norm = (d) => ({
 }[d] || d)
 
 const decisionLabel = (d) => ({
-  auto: 'auto',
-  approved: 'approved',
-  denied: 'denied',
-  blocked: 'blocked',
-  cancelled: 'cancelled',
+  auto: '自动放行',
+  approved: '已批准',
+  denied: '已拒绝',
+  blocked: '已拦截',
+  cancelled: '已取消',
 }[norm(d)] || d || '—')
 
 function resultPreview(row) {
@@ -175,15 +344,37 @@ function rowKey(row) {
   return row?.id || `${row?.time || ''}|${row?.tool || ''}|${row?.server || ''}`
 }
 
-function onRowClick(row) {
+// 展开详情才去后端还原预览：列表本身不请求，避免每条记录都建预览
+async function ensurePreview(row) {
+  const tool = String(row?.tool || '').trim()
+  if (!tool) return
+  const key = rowKey(row)
+  const cached = previews[key]
+  if (cached && (cached.loading || cached.preview || cached.error)) return
+  previews[key] = { loading: true, preview: null, error: '' }
+  try {
+    const data = await App.PreviewAuditEntry(tool, String(row.server || ''), String(row.params || ''))
+    previews[key] = { loading: false, preview: data || null, error: data ? '' : '该记录无法还原预览' }
+  } catch (e) {
+    previews[key] = { loading: false, preview: null, error: friendlyError(e, '预览加载失败') }
+  }
+}
+
+function onRowClick(row, column, event) {
+  // 详情区里的画布/复制等交互不触发折叠
+  if (event?.target?.closest?.('.expand')) return
   const key = rowKey(row)
   if (!key) return
   const i = expandedKeys.value.indexOf(key)
-  expandedKeys.value = i >= 0 ? [] : [key]
+  const next = i >= 0 ? [] : [key]
+  expandedKeys.value = next
+  if (next.length) ensurePreview(row)
 }
 
 function onExpandChange(row, expandedRows) {
   expandedKeys.value = (expandedRows || []).map((r) => rowKey(r)).filter(Boolean)
+  // 展开一行时其余行可能刚被折叠：只给仍在展开状态的记录加载预览
+  ;(expandedRows || []).forEach((r) => ensurePreview(r))
 }
 
 async function copyText(text) {
@@ -212,6 +403,8 @@ function buildFilter() {
 }
 
 async function load() {
+  liveCount.value = 0
+  loadStats()
   try {
     if (App.QueryMCPAuditFiltered) {
       rows.value = await App.QueryMCPAuditFiltered(buildFilter())
@@ -253,7 +446,7 @@ async function exportAudit(format) {
     })
     if (path) ElMessage.success(`已导出：${path}`)
   } catch (e) {
-    if (e?.message && e.message !== '已取消') ElMessage.error(String(e?.message || e))
+    if (e?.message && e.message !== '已取消') ElMessage.error(friendlyError(e))
   }
 }
 
@@ -272,11 +465,22 @@ async function purgeNow() {
     ElMessage.success(n > 0 ? `已清理 ${n} 条过期审计` : '没有需要清理的记录')
     await load()
   } catch (e) {
-    ElMessage.error(`清理失败: ${e?.message || e}`)
+    ElMessage.error(friendlyError(e, '清理失败'))
   }
 }
 
 watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
+
+onMounted(() => {
+  // 审计写入即推送，无需手动刷新；卸载时必须退订，否则切页后会重复累加
+  offAudit = EventsOn('audit:appended', onAuditAppended)
+})
+
+onUnmounted(() => {
+  if (typeof offAudit === 'function') offAudit()
+  offAudit = null
+  clearTimeout(statsTimer)
+})
 
 /** 从凭据库跳转：按审计 ID（优先）或敏感捕获 ID 定位并展开 */
 async function focusEntry({ auditId = '', sensitiveId = '' } = {}) {
@@ -296,6 +500,7 @@ async function focusEntry({ auditId = '', sensitiveId = '' } = {}) {
   })
   if (hit) {
     expandedKeys.value = [rowKey(hit)]
+    ensurePreview(hit)
   } else {
     expandedKeys.value = []
     ElMessage.warning('未找到对应审计记录（可能已清理）')
@@ -306,24 +511,27 @@ defineExpose({ load, focusEntry })
 </script>
 
 <style scoped>
-.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--app-bg); color: var(--app-text); }
-.page-head { padding: var(--app-space-panel-head); border-bottom: 1px solid var(--app-border); background: var(--app-panel-bg); }
-.hub-main-title { margin: 0; font-size: 15px; font-weight: 600; }
-.page-desc { margin: 4px 0 0; font-size: 12px; color: var(--app-text-secondary); }
-.page-scroll { flex: 1; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: transparent; color: var(--app-text); }
+.page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); display: flex; flex-direction: column; gap: 10px; }
 .toolbar-left, .toolbar-right { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.size-pill { font-size: 12px; color: var(--app-text-secondary); padding: 2px 8px; border: 1px solid var(--app-border); border-radius: 999px; }
-.hint { font-size: 12px; color: var(--app-text-secondary); }
-.app-card { background: var(--app-card-bg, var(--app-panel-bg)); border: 1px solid var(--app-border); border-radius: 8px; padding: 10px; }
+.size-pill { font-size: var(--fs-micro); color: var(--fg-2); padding: 2px 8px; border: 1px solid var(--hairline); border-radius: var(--r-full); }
 .pager { margin-top: 10px; display: flex; justify-content: flex-end; }
-.badge { font-size: 11px; padding: 1px 6px; border-radius: 4px; }
-.badge.auto { background: color-mix(in srgb, #22c55e 18%, transparent); color: #16a34a; }
-.badge.approved { background: color-mix(in srgb, #3b82f6 18%, transparent); color: #2563eb; }
-.badge.denied { background: color-mix(in srgb, #ef4444 18%, transparent); color: #dc2626; }
-.badge.blocked { background: color-mix(in srgb, #f59e0b 18%, transparent); color: #d97706; }
-.badge.cancelled { background: color-mix(in srgb, #94a3b8 22%, transparent); color: #64748b; }
+.badge { font-size: var(--fs-micro); padding: 1px 7px; border-radius: var(--r-sm); font-weight: 600; }
+.badge.auto { background: color-mix(in oklch, var(--accent) 16%, transparent); color: var(--accent); }
+.badge.approved { background: color-mix(in oklch, var(--info) 16%, transparent); color: var(--info); }
+.badge.denied { background: color-mix(in oklch, var(--danger) 16%, transparent); color: var(--danger); }
+.badge.blocked { background: color-mix(in oklch, var(--warning) 16%, transparent); color: var(--warning); }
+.badge.cancelled { background: color-mix(in oklch, var(--muted) 18%, transparent); color: var(--muted); }
 .result-text { font-size: 12px; color: var(--app-text-secondary); }
+.pv-tip { font-size: 10.5px; color: var(--app-text-muted); }
+.pv-status {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 11.5px;
+  color: var(--app-text-muted);
+  border: 1px dashed var(--app-border);
+  border-radius: 6px;
+}
 .expand {
   padding: 8px 12px 12px 48px;
   display: flex;
@@ -371,4 +579,68 @@ defineExpose({ load, focusEntry })
   color: var(--app-text);
 }
 :deep(.el-table__row) { cursor: pointer; }
+
+/* ---- 统计面板 ---- */
+.stats-wrap {
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-card-bg, var(--app-panel-bg));
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.stat-tabs { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--hairline); border-radius: var(--r-md); }
+.stat-tab {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  padding: 3px 10px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.stat-tab:hover { color: var(--fg); }
+.stat-tab.active { background: color-mix(in oklch, var(--accent) 16%, transparent); color: var(--accent); }
+.stat-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.stat-tile {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  background: var(--surface);
+}
+.stat-k { font-size: var(--fs-micro); color: var(--muted); }
+.stat-v { font-size: 17px; font-weight: 620; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat-sub { font-size: var(--fs-micro); color: var(--muted); }
+.stat-tile.ok .stat-v { color: var(--accent); }
+.stat-tile.info .stat-v { color: var(--info); }
+.stat-tile.bad .stat-v { color: var(--danger); }
+.stat-tile.warn .stat-v { color: var(--warning); }
+.stat-cols { display: grid; grid-template-columns: 1.4fr 1fr 0.9fr; gap: 12px; }
+.stat-panel { min-width: 0; }
+.stat-panel-head { display: flex; align-items: baseline; justify-content: space-between; font-size: 12px; margin-bottom: 6px; }
+.bar-list { display: flex; flex-direction: column; gap: 4px; }
+.bar-row { display: grid; grid-template-columns: 92px 1fr auto; gap: 8px; align-items: center; font-size: 11.5px; }
+.bar-k { color: var(--app-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { position: relative; height: 8px; border-radius: var(--r-xs); background: color-mix(in oklch, var(--fg) 7%, transparent); overflow: hidden; }
+.bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: var(--r-xs); background: color-mix(in oklch, var(--accent) 65%, transparent); }
+.bar-fill.deny, .bar-deny { background: color-mix(in oklch, var(--danger) 70%, transparent); }
+.bar-deny { position: absolute; inset: 0 auto 0 0; border-radius: var(--r-xs); }
+.bar-v { color: var(--app-text); font-variant-numeric: tabular-nums; }
+.bar-v em { font-style: normal; color: var(--danger); }
+.empty-line { margin: 0; padding: 12px 0; font-size: 11.5px; color: var(--app-text-muted); }
+.trend { display: flex; align-items: flex-end; gap: 3px; height: 50px; }
+.trend-col { flex: 1; display: flex; align-items: flex-end; justify-content: center; height: 100%; }
+.trend-col i { width: 100%; border-radius: 2px 2px 0 0; background: color-mix(in oklch, var(--accent) 55%, transparent); }
+
+@media (max-width: 1080px) {
+  .stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .stat-cols { grid-template-columns: 1fr; }
+}
 </style>

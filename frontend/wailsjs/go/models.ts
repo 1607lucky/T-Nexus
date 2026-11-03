@@ -1,5 +1,103 @@
 export namespace app {
 	
+	export class AutoStartStatus {
+	    supported: boolean;
+	    enabled: boolean;
+	    needsApproval: boolean;
+	    target: string;
+	    location: string;
+	    hint?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AutoStartStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.supported = source["supported"];
+	        this.enabled = source["enabled"];
+	        this.needsApproval = source["needsApproval"];
+	        this.target = source["target"];
+	        this.location = source["location"];
+	        this.hint = source["hint"];
+	    }
+	}
+	export class UpdateAsset {
+	    url: string;
+	    size?: number;
+	    sha256?: string;
+	    teamId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateAsset(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.url = source["url"];
+	        this.size = source["size"];
+	        this.sha256 = source["sha256"];
+	        this.teamId = source["teamId"];
+	    }
+	}
+	export class UpdateCheckResult {
+	    ok: boolean;
+	    currentVersion: string;
+	    latestVersion?: string;
+	    hasUpdate: boolean;
+	    mandatory?: boolean;
+	    minSupported?: string;
+	    forced?: boolean;
+	    notes?: string;
+	    pubDate?: string;
+	    skipped?: boolean;
+	    platform: string;
+	    manifestUrl: string;
+	    asset?: UpdateAsset;
+	    checkedAt?: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateCheckResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ok = source["ok"];
+	        this.currentVersion = source["currentVersion"];
+	        this.latestVersion = source["latestVersion"];
+	        this.hasUpdate = source["hasUpdate"];
+	        this.mandatory = source["mandatory"];
+	        this.minSupported = source["minSupported"];
+	        this.forced = source["forced"];
+	        this.notes = source["notes"];
+	        this.pubDate = source["pubDate"];
+	        this.skipped = source["skipped"];
+	        this.platform = source["platform"];
+	        this.manifestUrl = source["manifestUrl"];
+	        this.asset = this.convertValues(source["asset"], UpdateAsset);
+	        this.checkedAt = source["checkedAt"];
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class UpdateInstallResult {
 	    success: boolean;
 	    message: string;
@@ -16,6 +114,44 @@ export namespace app {
 	        this.logPath = source["logPath"];
 	    }
 	}
+	export class UpdateProgress {
+	    stage: string;
+	    received: number;
+	    total: number;
+	    percent: number;
+	    message?: string;
+	    filePath?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateProgress(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.stage = source["stage"];
+	        this.received = source["received"];
+	        this.total = source["total"];
+	        this.percent = source["percent"];
+	        this.message = source["message"];
+	        this.filePath = source["filePath"];
+	    }
+	}
+	export class UpdateSettings {
+	    autoCheck: boolean;
+	    lastCheckedAt?: string;
+	    skippedVersion?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.autoCheck = source["autoCheck"];
+	        this.lastCheckedAt = source["lastCheckedAt"];
+	        this.skippedVersion = source["skippedVersion"];
+	    }
+	}
 
 }
 
@@ -30,6 +166,7 @@ export namespace crypto {
 	    unlockFailCount: number;
 	    unlockLockedUntil?: string;
 	    credentialAlgo: string;
+	    initError?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Status(source);
@@ -45,6 +182,7 @@ export namespace crypto {
 	        this.unlockFailCount = source["unlockFailCount"];
 	        this.unlockLockedUntil = source["unlockLockedUntil"];
 	        this.credentialAlgo = source["credentialAlgo"];
+	        this.initError = source["initError"];
 	    }
 	}
 
@@ -54,6 +192,7 @@ export namespace data {
 	
 	export class AppSettings {
 	    closeAction: string;
+	    preventSleep: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new AppSettings(source);
@@ -62,6 +201,7 @@ export namespace data {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.closeAction = source["closeAction"];
+	        this.preventSleep = source["preventSleep"];
 	    }
 	}
 	export class KnownHostRecord {
@@ -130,6 +270,286 @@ export namespace keys {
 
 export namespace mcp {
 	
+	export class ApprovalBatchResult {
+	    resolved: number;
+	    failed: number;
+	    errors?: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new ApprovalBatchResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.resolved = source["resolved"];
+	        this.failed = source["failed"];
+	        this.errors = source["errors"];
+	    }
+	}
+	export class PipelineFieldDiff {
+	    key: string;
+	    label: string;
+	    old: string;
+	    new: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineFieldDiff(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.label = source["label"];
+	        this.old = source["old"];
+	        this.new = source["new"];
+	    }
+	}
+	export class PipelineMark {
+	    stage: number;
+	    task: number;
+	    kind: string;
+	    note?: string;
+	    fields?: PipelineFieldDiff[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineMark(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.stage = source["stage"];
+	        this.task = source["task"];
+	        this.kind = source["kind"];
+	        this.note = source["note"];
+	        this.fields = this.convertValues(source["fields"], PipelineFieldDiff);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PipelineSchedule {
+	    enabled: boolean;
+	    cron: string;
+	    timezone: string;
+	    catchUp?: string;
+	    catchUpWindowMins?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineSchedule(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.cron = source["cron"];
+	        this.timezone = source["timezone"];
+	        this.catchUp = source["catchUp"];
+	        this.catchUpWindowMins = source["catchUpWindowMins"];
+	    }
+	}
+	export class PipelineTask {
+	    name: string;
+	    type: string;
+	    server?: string;
+	    script?: string;
+	    workdir?: string;
+	    timeoutSecs?: number;
+	    retry?: number;
+	    continueOnFail?: boolean;
+	    localPath?: string;
+	    remotePath?: string;
+	    s3?: string;
+	    waitSecs?: number;
+	    message?: string;
+	    url?: string;
+	    method?: string;
+	    expectStatus?: number;
+	    intervalSecs?: number;
+	    env?: Record<string, string>;
+	    envNotes?: Record<string, string>;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineTask(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.server = source["server"];
+	        this.script = source["script"];
+	        this.workdir = source["workdir"];
+	        this.timeoutSecs = source["timeoutSecs"];
+	        this.retry = source["retry"];
+	        this.continueOnFail = source["continueOnFail"];
+	        this.localPath = source["localPath"];
+	        this.remotePath = source["remotePath"];
+	        this.s3 = source["s3"];
+	        this.waitSecs = source["waitSecs"];
+	        this.message = source["message"];
+	        this.url = source["url"];
+	        this.method = source["method"];
+	        this.expectStatus = source["expectStatus"];
+	        this.intervalSecs = source["intervalSecs"];
+	        this.env = source["env"];
+	        this.envNotes = source["envNotes"];
+	    }
+	}
+	export class PipelineStage {
+	    name: string;
+	    tasks: PipelineTask[];
+	    mode?: string;
+	    maxParallel?: number;
+	    ignoreFailure?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineStage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.tasks = this.convertValues(source["tasks"], PipelineTask);
+	        this.mode = source["mode"];
+	        this.maxParallel = source["maxParallel"];
+	        this.ignoreFailure = source["ignoreFailure"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class Pipeline {
+	    id: string;
+	    name: string;
+	    description?: string;
+	    enabled: boolean;
+	    allowAIRun: boolean;
+	    variables?: Record<string, string>;
+	    variableNotes?: Record<string, string>;
+	    stages: PipelineStage[];
+	    schedule?: PipelineSchedule;
+	    createdAt?: string;
+	    updatedAt?: string;
+	    tampered?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Pipeline(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.description = source["description"];
+	        this.enabled = source["enabled"];
+	        this.allowAIRun = source["allowAIRun"];
+	        this.variables = source["variables"];
+	        this.variableNotes = source["variableNotes"];
+	        this.stages = this.convertValues(source["stages"], PipelineStage);
+	        this.schedule = this.convertValues(source["schedule"], PipelineSchedule);
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.tampered = source["tampered"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PipelineApprovalPreview {
+	    action: string;
+	    pipeline: Pipeline;
+	    current?: Pipeline;
+	    marks: PipelineMark[];
+	    oldMarks?: PipelineMark[];
+	    changes: string[];
+	    warnings?: string[];
+	    blocked?: string;
+	    fingerprint?: string;
+	    note?: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineApprovalPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.action = source["action"];
+	        this.pipeline = this.convertValues(source["pipeline"], Pipeline);
+	        this.current = this.convertValues(source["current"], Pipeline);
+	        this.marks = this.convertValues(source["marks"], PipelineMark);
+	        this.oldMarks = this.convertValues(source["oldMarks"], PipelineMark);
+	        this.changes = source["changes"];
+	        this.warnings = source["warnings"];
+	        this.blocked = source["blocked"];
+	        this.fingerprint = source["fingerprint"];
+	        this.note = source["note"];
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ApprovalItem {
 	    id: string;
 	    tool: string;
@@ -145,6 +565,7 @@ export namespace mcp {
 	    expiresAt: string;
 	    remainingSecs: number;
 	    isDanger: boolean;
+	    pipeline?: PipelineApprovalPreview;
 	
 	    static createFrom(source: any = {}) {
 	        return new ApprovalItem(source);
@@ -166,7 +587,26 @@ export namespace mcp {
 	        this.expiresAt = source["expiresAt"];
 	        this.remainingSecs = source["remainingSecs"];
 	        this.isDanger = source["isDanger"];
+	        this.pipeline = this.convertValues(source["pipeline"], PipelineApprovalPreview);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class AuditEntry {
 	    id?: string;
@@ -226,6 +666,139 @@ export namespace mcp {
 	        this.offset = source["offset"];
 	    }
 	}
+	export class AuditPreviewField {
+	    label: string;
+	    value: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AuditPreviewField(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.label = source["label"];
+	        this.value = source["value"];
+	    }
+	}
+	export class AuditPreview {
+	    kind: string;
+	    tool: string;
+	    server?: string;
+	    label?: string;
+	    text?: string;
+	    meta: AuditPreviewField[];
+	    danger?: boolean;
+	    note?: string;
+	    pipeline?: PipelineApprovalPreview;
+	
+	    static createFrom(source: any = {}) {
+	        return new AuditPreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.kind = source["kind"];
+	        this.tool = source["tool"];
+	        this.server = source["server"];
+	        this.label = source["label"];
+	        this.text = source["text"];
+	        this.meta = this.convertValues(source["meta"], AuditPreviewField);
+	        this.danger = source["danger"];
+	        this.note = source["note"];
+	        this.pipeline = this.convertValues(source["pipeline"], PipelineApprovalPreview);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	
+	export class AuditStatBucket {
+	    key: string;
+	    count: number;
+	    denied: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new AuditStatBucket(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.count = source["count"];
+	        this.denied = source["denied"];
+	    }
+	}
+	export class AuditStats {
+	    days: number;
+	    total: number;
+	    auto: number;
+	    approved: number;
+	    denied: number;
+	    blocked: number;
+	    cancelled: number;
+	    deniedRate: number;
+	    avgMs: number;
+	    byTool: AuditStatBucket[];
+	    byServer: AuditStatBucket[];
+	    byDecision: AuditStatBucket[];
+	    byDay: AuditStatBucket[];
+	    topReasons: AuditStatBucket[];
+	
+	    static createFrom(source: any = {}) {
+	        return new AuditStats(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.days = source["days"];
+	        this.total = source["total"];
+	        this.auto = source["auto"];
+	        this.approved = source["approved"];
+	        this.denied = source["denied"];
+	        this.blocked = source["blocked"];
+	        this.cancelled = source["cancelled"];
+	        this.deniedRate = source["deniedRate"];
+	        this.avgMs = source["avgMs"];
+	        this.byTool = this.convertValues(source["byTool"], AuditStatBucket);
+	        this.byServer = this.convertValues(source["byServer"], AuditStatBucket);
+	        this.byDecision = this.convertValues(source["byDecision"], AuditStatBucket);
+	        this.byDay = this.convertValues(source["byDay"], AuditStatBucket);
+	        this.topReasons = this.convertValues(source["topReasons"], AuditStatBucket);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class AuditStorage {
 	    entries: number;
 	    bytes: number;
@@ -252,6 +825,7 @@ export namespace mcp {
 	    installed: boolean;
 	    guidanceOk: boolean;
 	    guidancePath: string;
+	    guidanceMode: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new ClientLink(source);
@@ -268,6 +842,7 @@ export namespace mcp {
 	        this.installed = source["installed"];
 	        this.guidanceOk = source["guidanceOk"];
 	        this.guidancePath = source["guidancePath"];
+	        this.guidanceMode = source["guidanceMode"];
 	    }
 	}
 	export class ClientSnippet {
@@ -411,6 +986,7 @@ export namespace mcp {
 	    cidrs: string[];
 	    createdAt: string;
 	    lastUsedAt?: string;
+	    calls: number;
 	    token: string;
 	
 	    static createFrom(source: any = {}) {
@@ -427,9 +1003,306 @@ export namespace mcp {
 	        this.cidrs = source["cidrs"];
 	        this.createdAt = source["createdAt"];
 	        this.lastUsedAt = source["lastUsedAt"];
+	        this.calls = source["calls"];
 	        this.token = source["token"];
 	    }
 	}
+	export class Notification {
+	    id: string;
+	    time: string;
+	    level: string;
+	    kind: string;
+	    title: string;
+	    body?: string;
+	    ref?: string;
+	    read: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new Notification(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.time = source["time"];
+	        this.level = source["level"];
+	        this.kind = source["kind"];
+	        this.title = source["title"];
+	        this.body = source["body"];
+	        this.ref = source["ref"];
+	        this.read = source["read"];
+	    }
+	}
+	
+	
+	
+	export class PipelineGateInfo {
+	    runId: string;
+	    pipelineId: string;
+	    pipelineName?: string;
+	    stage: number;
+	    task: number;
+	    stageName: string;
+	    taskName: string;
+	    message: string;
+	    expiresAt: string;
+	    remainingSecs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineGateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.runId = source["runId"];
+	        this.pipelineId = source["pipelineId"];
+	        this.pipelineName = source["pipelineName"];
+	        this.stage = source["stage"];
+	        this.task = source["task"];
+	        this.stageName = source["stageName"];
+	        this.taskName = source["taskName"];
+	        this.message = source["message"];
+	        this.expiresAt = source["expiresAt"];
+	        this.remainingSecs = source["remainingSecs"];
+	    }
+	}
+	
+	export class PreflightIssue {
+	    level: string;
+	    stage: number;
+	    task: number;
+	    taskName: string;
+	    message: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PreflightIssue(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.level = source["level"];
+	        this.stage = source["stage"];
+	        this.task = source["task"];
+	        this.taskName = source["taskName"];
+	        this.message = source["message"];
+	    }
+	}
+	export class PipelinePreflight {
+	    pipelineId: string;
+	    pipelineName: string;
+	    ok: boolean;
+	    deep: boolean;
+	    issues: PreflightIssue[];
+	    checkedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelinePreflight(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pipelineId = source["pipelineId"];
+	        this.pipelineName = source["pipelineName"];
+	        this.ok = source["ok"];
+	        this.deep = source["deep"];
+	        this.issues = this.convertValues(source["issues"], PreflightIssue);
+	        this.checkedAt = source["checkedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PipelineTaskRun {
+	    name: string;
+	    type: string;
+	    server?: string;
+	    status: string;
+	    exitCode: number;
+	    attempts: number;
+	    output?: string;
+	    error?: string;
+	    startedAt?: string;
+	    finishedAt?: string;
+	    durationMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineTaskRun(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.type = source["type"];
+	        this.server = source["server"];
+	        this.status = source["status"];
+	        this.exitCode = source["exitCode"];
+	        this.attempts = source["attempts"];
+	        this.output = source["output"];
+	        this.error = source["error"];
+	        this.startedAt = source["startedAt"];
+	        this.finishedAt = source["finishedAt"];
+	        this.durationMs = source["durationMs"];
+	    }
+	}
+	export class PipelineStageRun {
+	    name: string;
+	    status: string;
+	    tasks: PipelineTaskRun[];
+	    startedAt?: string;
+	    finishedAt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineStageRun(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.status = source["status"];
+	        this.tasks = this.convertValues(source["tasks"], PipelineTaskRun);
+	        this.startedAt = source["startedAt"];
+	        this.finishedAt = source["finishedAt"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PipelineRun {
+	    id: string;
+	    pipelineId: string;
+	    pipelineName: string;
+	    status: string;
+	    trigger: string;
+	    actor?: string;
+	    overriddenVars?: string[];
+	    startedAt?: string;
+	    finishedAt?: string;
+	    error?: string;
+	    currentStage?: string;
+	    stages: PipelineStageRun[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineRun(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.pipelineId = source["pipelineId"];
+	        this.pipelineName = source["pipelineName"];
+	        this.status = source["status"];
+	        this.trigger = source["trigger"];
+	        this.actor = source["actor"];
+	        this.overriddenVars = source["overriddenVars"];
+	        this.startedAt = source["startedAt"];
+	        this.finishedAt = source["finishedAt"];
+	        this.error = source["error"];
+	        this.currentStage = source["currentStage"];
+	        this.stages = this.convertValues(source["stages"], PipelineStageRun);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class PipelineRunSummary {
+	    id: string;
+	    pipelineId: string;
+	    pipelineName: string;
+	    status: string;
+	    trigger: string;
+	    actor?: string;
+	    overriddenVars?: string[];
+	    startedAt?: string;
+	    finishedAt?: string;
+	    currentStage?: string;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineRunSummary(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.pipelineId = source["pipelineId"];
+	        this.pipelineName = source["pipelineName"];
+	        this.status = source["status"];
+	        this.trigger = source["trigger"];
+	        this.actor = source["actor"];
+	        this.overriddenVars = source["overriddenVars"];
+	        this.startedAt = source["startedAt"];
+	        this.finishedAt = source["finishedAt"];
+	        this.currentStage = source["currentStage"];
+	        this.error = source["error"];
+	    }
+	}
+	
+	export class PipelineScheduleState {
+	    pipelineId: string;
+	    lastFiredAt?: string;
+	    lastCatchUp?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineScheduleState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.pipelineId = source["pipelineId"];
+	        this.lastFiredAt = source["lastFiredAt"];
+	        this.lastCatchUp = source["lastCatchUp"];
+	    }
+	}
+	
+	
+	
+	
+	
 	export class PromoteSensitiveOpts {
 	    id: string;
 	    server: string;
@@ -448,6 +1321,24 @@ export namespace mcp {
 	        this.kind = source["kind"];
 	        this.label = source["label"];
 	        this.field = source["field"];
+	    }
+	}
+	export class PromptCatalogEntry {
+	    name: string;
+	    title: string;
+	    description: string;
+	    arguments: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new PromptCatalogEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.title = source["title"];
+	        this.description = source["description"];
+	        this.arguments = source["arguments"];
 	    }
 	}
 	export class ProxySettings {
@@ -474,6 +1365,68 @@ export namespace mcp {
 	        this.hasPassword = source["hasPassword"];
 	    }
 	}
+	export class S3PresignResult {
+	    alias: string;
+	    bucket: string;
+	    key: string;
+	    method: string;
+	    url: string;
+	    expiresIn: number;
+	    expiresAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new S3PresignResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.alias = source["alias"];
+	        this.bucket = source["bucket"];
+	        this.key = source["key"];
+	        this.method = source["method"];
+	        this.url = source["url"];
+	        this.expiresIn = source["expiresIn"];
+	        this.expiresAt = source["expiresAt"];
+	    }
+	}
+	export class S3Storage {
+	    alias: string;
+	    name?: string;
+	    vendor?: string;
+	    endpoint: string;
+	    region?: string;
+	    bucket: string;
+	    accessKeyId: string;
+	    pathStyle: boolean;
+	    bucketInEndpoint: boolean;
+	    useSSL: boolean;
+	    tags?: string[];
+	    secretKey?: string;
+	    hasSecretKey: boolean;
+	    previousAlias?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new S3Storage(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.alias = source["alias"];
+	        this.name = source["name"];
+	        this.vendor = source["vendor"];
+	        this.endpoint = source["endpoint"];
+	        this.region = source["region"];
+	        this.bucket = source["bucket"];
+	        this.accessKeyId = source["accessKeyId"];
+	        this.pathStyle = source["pathStyle"];
+	        this.bucketInEndpoint = source["bucketInEndpoint"];
+	        this.useSSL = source["useSSL"];
+	        this.tags = source["tags"];
+	        this.secretKey = source["secretKey"];
+	        this.hasSecretKey = source["hasSecretKey"];
+	        this.previousAlias = source["previousAlias"];
+	    }
+	}
 	export class SaveInstalledOpts {
 	    server: string;
 	    kind: string;
@@ -496,6 +1449,22 @@ export namespace mcp {
 	        this.value = source["value"];
 	        this.notes = source["notes"];
 	        this.public = source["public"];
+	    }
+	}
+	export class SchedulePreview {
+	    valid: boolean;
+	    error?: string;
+	    next: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new SchedulePreview(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.valid = source["valid"];
+	        this.error = source["error"];
+	        this.next = source["next"];
 	    }
 	}
 	export class Server {
@@ -568,6 +1537,12 @@ export namespace mcp {
 	    emergencyStop: boolean;
 	    auditRetentionDays: number;
 	    approvalTimeoutSecs?: number;
+	    rateLimitPerMin: number;
+	    dailyCallQuota: number;
+	    approvalRememberMins: number;
+	    pipelineMaxConcurrent: number;
+	    notifyBlocked: boolean;
+	    notifyPipelineFail: boolean;
 	    outboundAllowlistDisabled: boolean;
 	    outboundHosts: string[];
 	    redactionTTLDays: number;
@@ -589,6 +1564,12 @@ export namespace mcp {
 	        this.emergencyStop = source["emergencyStop"];
 	        this.auditRetentionDays = source["auditRetentionDays"];
 	        this.approvalTimeoutSecs = source["approvalTimeoutSecs"];
+	        this.rateLimitPerMin = source["rateLimitPerMin"];
+	        this.dailyCallQuota = source["dailyCallQuota"];
+	        this.approvalRememberMins = source["approvalRememberMins"];
+	        this.pipelineMaxConcurrent = source["pipelineMaxConcurrent"];
+	        this.notifyBlocked = source["notifyBlocked"];
+	        this.notifyPipelineFail = source["notifyPipelineFail"];
 	        this.outboundAllowlistDisabled = source["outboundAllowlistDisabled"];
 	        this.outboundHosts = source["outboundHosts"];
 	        this.redactionTTLDays = source["redactionTTLDays"];
@@ -630,6 +1611,56 @@ export namespace mcp {
 	        this.overwritten = source["overwritten"];
 	        this.skipped = source["skipped"];
 	        this.failed = source["failed"];
+	    }
+	}
+	export class SkillMarketInstallResult {
+	    name: string;
+	    overwrote: boolean;
+	    source: string;
+	    sha256?: string;
+	    bytes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkillMarketInstallResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.overwrote = source["overwrote"];
+	        this.source = source["source"];
+	        this.sha256 = source["sha256"];
+	        this.bytes = source["bytes"];
+	    }
+	}
+	export class SkillMarketItem {
+	    id: string;
+	    name: string;
+	    title: string;
+	    description: string;
+	    triggers: string[];
+	    category: string;
+	    url?: string;
+	    sha256?: string;
+	    prompt?: string;
+	    installed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new SkillMarketItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.title = source["title"];
+	        this.description = source["description"];
+	        this.triggers = source["triggers"];
+	        this.category = source["category"];
+	        this.url = source["url"];
+	        this.sha256 = source["sha256"];
+	        this.prompt = source["prompt"];
+	        this.installed = source["installed"];
 	    }
 	}
 	export class Status {
@@ -677,6 +1708,7 @@ export namespace mcp {
 	    cidrs: string[];
 	    createdAt: string;
 	    lastUsedAt?: string;
+	    calls: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Token(source);
@@ -692,6 +1724,31 @@ export namespace mcp {
 	        this.cidrs = source["cidrs"];
 	        this.createdAt = source["createdAt"];
 	        this.lastUsedAt = source["lastUsedAt"];
+	        this.calls = source["calls"];
+	    }
+	}
+	export class ToolCatalogEntry {
+	    name: string;
+	    title: string;
+	    kind: string;
+	    scope: string;
+	    description: string;
+	    readOnly: boolean;
+	    idempotent: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ToolCatalogEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.title = source["title"];
+	        this.kind = source["kind"];
+	        this.scope = source["scope"];
+	        this.description = source["description"];
+	        this.readOnly = source["readOnly"];
+	        this.idempotent = source["idempotent"];
 	    }
 	}
 	export class UpdateTokenOpts {

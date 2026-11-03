@@ -21,6 +21,9 @@ type ClientLink struct {
 	Installed    bool   `json:"installed"`
 	GuidanceOK   bool   `json:"guidanceOk"`
 	GuidancePath string `json:"guidancePath"`
+	// GuidanceMode 规则接入方式：file = 直接写入规则文件，copy = 复制文本由用户粘贴。
+	// 交给后端决定，前端不再按客户端 id 硬编码。
+	GuidanceMode string `json:"guidanceMode"`
 }
 
 // InstallOpts 一键接入参数
@@ -68,6 +71,7 @@ func (s *Service) ListClientLinks() []ClientLink {
 	return []ClientLink{
 		s.clientLinkOf("cursor"),
 		s.clientLinkOf("claude-code"),
+		s.clientLinkOf("qoder"),
 	}
 }
 
@@ -75,12 +79,24 @@ func (s *Service) clientLinkOf(id string) ClientLink {
 	switch id {
 	case "claude-code":
 		p, _ := claudeJSONPath()
-		st := guidanceStatus("claude-code")
+		st := s.guidanceStatus("claude-code")
 		return ClientLink{
 			ID: "claude-code", Name: "Claude Code", Desc: "Anthropic CLI · ~/.claude.json · stdio",
 			Config: "stdio", ConfigPath: p, Linked: claudeLinked(),
-			Installed: pathExists(p) || dirExists(filepath.Join(mustUserHome(), ".claude")),
-			GuidanceOK: st.OK, GuidancePath: st.Path,
+			Installed:    pathExists(p) || dirExists(filepath.Join(mustUserHome(), ".claude")),
+			GuidanceOK:   st.OK,
+			GuidancePath: st.Path,
+			GuidanceMode: "file",
+		}
+	case "qoder":
+		return ClientLink{
+			ID: "qoder", Name: "Qoder", Desc: "Qoder IDE / CLI · ~/.qoder/mcp.json · Streamable HTTP",
+			Config: "http", ConfigPath: qoderPrimaryConfigPath(), Linked: qoderLinked(),
+			Installed:    qoderInstalled(),
+			GuidanceOK:   false,
+			GuidancePath: "",
+			// Qoder 的规则入口与 Cursor 一样需要用户自己粘贴，不强写它的配置文件
+			GuidanceMode: "copy",
 		}
 	default:
 		p, _ := cursorMCPPath()
@@ -88,8 +104,10 @@ func (s *Service) clientLinkOf(id string) ClientLink {
 		return ClientLink{
 			ID: "cursor", Name: "Cursor", Desc: "AI 编辑器 · mcp.json · Streamable HTTP",
 			Config: "http", ConfigPath: p, Linked: cursorLinked(),
-			Installed: pathExists(p) || dirExists(cursorDir),
-			GuidanceOK: false, GuidancePath: "",
+			Installed:    pathExists(p) || dirExists(cursorDir),
+			GuidanceOK:   false,
+			GuidancePath: "",
+			GuidanceMode: "copy",
 		}
 	}
 }
@@ -146,7 +164,7 @@ func (s *Service) InstallClient(id string, opts InstallOpts) (IssuedToken, error
 	}
 	clientID := id
 	switch id {
-	case "claude-code", "cursor":
+	case "claude-code", "cursor", "qoder":
 	default:
 		return IssuedToken{}, fmt.Errorf("未知客户端: %s", id)
 	}
@@ -162,6 +180,8 @@ func (s *Service) InstallClient(id string, opts InstallOpts) (IssuedToken, error
 		ierr = s.installClaude(issued.Plaintext)
 	case "cursor":
 		ierr = s.installCursorPlain(issued.Plaintext)
+	case "qoder":
+		ierr = s.installQoder(issued.Plaintext)
 	}
 	if ierr != nil {
 		_, _ = s.tokens.Revoke(issued.ID)
@@ -180,6 +200,8 @@ func (s *Service) UninstallClient(id string) error {
 		return s.uninstallClaude()
 	case "cursor":
 		return s.uninstallCursor()
+	case "qoder":
+		return s.uninstallQoder()
 	default:
 		return fmt.Errorf("未知客户端: %s", id)
 	}

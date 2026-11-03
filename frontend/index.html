@@ -6,7 +6,23 @@
   <title>T-Nexus</title>
   <style>
     html, body, #app { height: 100%; margin: 0; overflow: hidden; }
+    /* 首屏底色：与暗色底一致，避免加载瞬间白闪 */
+    html { background: #111318; }
+    html:not(.dark) { background: #f4f6f9; }
   </style>
+  <script>
+    // 主题首屏防闪：useTheme 会把最终模式写入 localStorage，这里同步应用
+    (function () {
+      try {
+        var mode = localStorage.getItem('tn-theme-mode') || 'dark';
+        var dark = mode === 'dark' ||
+          (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) document.documentElement.classList.add('dark');
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
 </head>
 <body>
   <div id="app"></div>

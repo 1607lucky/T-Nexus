@@ -27,6 +27,8 @@ type Token struct {
 	CIDRs      []string `yaml:"cidrs,omitempty" json:"cidrs"`
 	CreatedAt  string   `yaml:"createdAt" json:"createdAt"`
 	LastUsedAt string   `yaml:"lastUsedAt,omitempty" json:"lastUsedAt,omitempty"`
+	// Calls 累计工具调用次数（用于识别僵尸 Token 与用量观察）
+	Calls int64 `yaml:"calls,omitempty" json:"calls"`
 }
 
 // IssuedToken 签发响应：Plaintext 仅返回一次
@@ -399,6 +401,26 @@ func (st *TokenStore) ValidFrom(plain, remoteAddr string) (Token, bool) {
 		return out, true
 	}
 	return Token{}, false
+}
+
+// TouchUsed 记录一次工具调用：累加计数并刷新最后使用时间。
+func (st *TokenStore) TouchUsed(id string) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	_ = st.reload()
+	for i := range st.tokens {
+		if st.tokens[i].ID != id {
+			continue
+		}
+		st.tokens[i].Calls++
+		st.tokens[i].LastUsedAt = time.Now().Format(time.RFC3339)
+		_ = st.saveLocked()
+		return
+	}
 }
 
 func cidrAllows(cidrs []string, ip net.IP) bool {

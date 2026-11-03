@@ -2,9 +2,13 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
 	"strings"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -14,46 +18,147 @@ func toolDescription(name string) string {
 	return toolDescriptions[name]
 }
 
+// lenientInputSchema 由 Go 结构体推断入参 schema，但放开两处严格校验：
+//  1. 去掉 additionalProperties=false：允许客户端多传字段（旧版客户端缓存了旧
+//     schema 时会带已下线的字段），多出来的字段在解码时被忽略，不再直接拒绝；
+//  2. 去掉 required：缺字段时不让 SDK 抛出协议级 -32602/-32603，交给工具自己返回
+//     可读的中文错误。
+//
+// schema 本身仍然描述类型与字段说明，对 AI 客户端依旧有指导作用。
+func lenientInputSchema[In any]() *jsonschema.Schema {
+	rt := reflect.TypeFor[In]()
+	if rt.Kind() == reflect.Pointer {
+		rt = rt.Elem()
+	}
+	schema, err := jsonschema.ForType(rt, &jsonschema.ForOptions{})
+	if err != nil {
+		panic(fmt.Errorf("推断 %s 入参 schema 失败: %w", rt, err))
+	}
+	relaxSchema(schema)
+	return schema
+}
+
+// relaxSchema 递归去掉「多余字段即报错」与「必填」两类限制。
+func relaxSchema(s *jsonschema.Schema) {
+	if s == nil {
+		return
+	}
+	s.Required = nil
+	// additionalProperties=false 在 jsonschema-go 里表现为 {not:{}}，置空即「允许任意多余字段」
+	s.AdditionalProperties = nil
+	for _, p := range s.Properties {
+		relaxSchema(p)
+	}
+	relaxSchema(s.Items)
+	for _, sub := range s.ItemsArray {
+		relaxSchema(sub)
+	}
+	for _, sub := range s.PrefixItems {
+		relaxSchema(sub)
+	}
+	for _, sub := range s.AnyOf {
+		relaxSchema(sub)
+	}
+	for _, sub := range s.AllOf {
+		relaxSchema(sub)
+	}
+	for _, sub := range s.OneOf {
+		relaxSchema(sub)
+	}
+	relaxSchema(s.Not)
+}
+
+// decodeArgs 解析入参；失败时返回中文可读错误，避免客户端只看到协议层内部错误。
+func decodeArgs[In any](raw json.RawMessage, in *In) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(raw, in); err != nil {
+		return fmt.Errorf("入参格式不正确（请对照工具参数的 JSON 类型提交）：%v", err)
+	}
+	return nil
+}
+
 func addTool[In any](s *Service, name, desc string, serverOf func(In) string, previewOf func(In) string, h func(context.Context, In) (any, error)) {
 	toolDescriptions[name] = desc
-	mcpsdk.AddTool(s.mcp, &mcpsdk.Tool{Name: name, Description: desc},
-		func(ctx context.Context, _ *mcpsdk.CallToolRequest, in In) (*mcpsdk.CallToolResult, any, error) {
-			ctx, _ = withSensCollect(ctx)
-			start := time.Now()
-			server := ""
-			preview := name
-			if serverOf != nil {
-				server = serverOf(in)
+	// 用底层 AddTool 而不是泛型 AddTool：泛型版本会在进 handler 前用 schema 严格校验入参，
+	// 不通过就直接返回 JSON-RPC 协议错误（客户端只看到 -32602/-32603 内部错误，无法修正）。
+	s.mcp.AddTool(&mcpsdk.Tool{Name: name, Description: desc, InputSchema: lenientInputSchema[In](), Annotations: toolAnnotations(name)},
+		func(ctx context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+			in, res := decodeToolArgs[In](req)
+			if res != nil {
+				return res, nil
 			}
-			if previewOf != nil {
-				preview = previewOf(in)
-			}
-			viaApproval, reason, err := s.gate(ctx, name, server, preview, in)
-			if err != nil {
-				s.record(ctx, name, server, in, err.Error(), classifyDecision(err.Error()), reason, start, err)
-				return toolErr(err)
-			}
-			out, err := h(ctx, in)
-			if err != nil {
-				s.record(ctx, name, server, in, err.Error(), classifyDecision(err.Error()), reason, start, err)
-				return toolErr(err)
-			}
-			text := ""
-			if str, ok := out.(string); ok {
-				text = str
-			} else {
-				text = mustJSON(out)
-			}
-			decision := "auto"
-			if viaApproval {
-				decision = "approved"
-			}
-			s.record(ctx, name, server, in, text, decision, reason, start, nil)
-			if str, ok := out.(string); ok {
-				return textOK(str)
-			}
-			return jsonOK(out)
+			// 客户端带了 progressToken 才建上报器，否则各上报点全是空操作
+			ctx = withProgress(ctx, newProgressReporter(req))
+			return runTool(s, ctx, name, in, serverOf, previewOf, h)
 		})
+}
+
+// decodeToolArgs 解析请求参数；参数不可解析时返回可直接回给客户端的错误结果。
+func decodeToolArgs[In any](req *mcpsdk.CallToolRequest) (In, *mcpsdk.CallToolResult) {
+	var in In
+	var raw json.RawMessage
+	if req != nil && req.Params != nil {
+		raw = req.Params.Arguments
+	}
+	if err := decodeArgs[In](raw, &in); err != nil {
+		res, _ := toolErrRes(err)
+		return in, res
+	}
+	return in, nil
+}
+
+// runTool 执行 gate → 业务 handler → 审计；内部 panic 也转成可读错误，不再冒出协议级内部错误。
+func runTool[In any](s *Service, ctx context.Context, name string, in In, serverOf func(In) string, previewOf func(In) string, h func(context.Context, In) (any, error)) (res *mcpsdk.CallToolResult, err error) {
+	ctx, _ = withSensCollect(ctx)
+	// 长任务兜底心跳：超过 2 秒还没返回就周期性推进度，客户端不至于空转
+	defer startProgressHeartbeat(ctx)()
+	start := time.Now()
+	server := ""
+	preview := name
+	if serverOf != nil {
+		server = serverOf(in)
+	}
+	if previewOf != nil {
+		preview = previewOf(in)
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			e := fmt.Errorf("工具 %s 内部错误：%v", name, r)
+			s.record(ctx, name, server, in, e.Error(), "error", "", start, e)
+			res, err = toolErrRes(e)
+		}
+	}()
+	// 调用计数：用于识别僵尸 Token 与用量观察（被拒绝的调用也计入）
+	if tok, ok := s.activeToken(ctx); ok && tok.ID != "" {
+		s.tokens.TouchUsed(tok.ID)
+	}
+	viaApproval, reason, err := s.gate(ctx, name, server, preview, in)
+	if err != nil {
+		s.record(ctx, name, server, in, err.Error(), classifyDecision(err.Error()), reason, start, err)
+		return toolErrRes(err)
+	}
+	out, err := h(ctx, in)
+	if err != nil {
+		s.record(ctx, name, server, in, err.Error(), classifyDecision(err.Error()), reason, start, err)
+		return toolErrRes(err)
+	}
+	text := ""
+	if str, ok := out.(string); ok {
+		text = str
+	} else {
+		text = mustJSON(out)
+	}
+	decision := "auto"
+	if viaApproval {
+		decision = "approved"
+	}
+	s.record(ctx, name, server, in, text, decision, reason, start, nil)
+	if str, ok := out.(string); ok {
+		return textOKRes(str)
+	}
+	return jsonOKRes(out)
 }
 
 func (s *Service) registerTools() {
@@ -69,9 +174,9 @@ func (s *Service) registerTools() {
 		})
 
 	addTool(s, "list_servers",
-		"列出 T-Nexus 中已配置的服务器（只返回别名/主机/端口/用户名/标签/AI 策略档位，绝不含任何凭据）。所有需要 server 参数的工具，server 用这里返回的 alias。",
-		nil, nil, func(ctx context.Context, _ EmptyArgs) (any, error) {
-			return s.listServers(ctx)
+		"列出 T-Nexus 中已配置的服务器（只返回别名/主机/端口/用户名/标签/AI 策略档位，绝不含任何凭据）。支持 query/tag/policy 过滤与 limit/offset 分页（默认 50 条，上限 200）；total 是命中总数，hasMore 为 true 时用 offset 翻页或收窄条件。所有需要 server 参数的工具，server 用这里返回的 alias。",
+		nil, nil, func(ctx context.Context, a ListServersArgs) (any, error) {
+			return s.listServers(ctx, a)
 		})
 
 	addTool(s, "evaluate_skills",
@@ -265,7 +370,7 @@ func (s *Service) registerTools() {
 		s.handleInstallWithSecret)
 
 	addTool(s, "list_databases",
-		"列出已登记数据库（别名/引擎/主机/只读标记/AI 策略，绝不含密码）。db 参数用这里返回的 alias。",
+		"列出已登记数据库（别名/引擎/主机/只读标记/AI 策略，绝不含密码）。支持 query/tag/engine/policy 过滤与 limit/offset 分页（默认 50 条，上限 200）；total 是命中总数，hasMore 为 true 时用 offset 翻页或收窄条件。db 参数用这里返回的 alias。",
 		nil, nil, s.handleListDatabases)
 
 	addTool(s, "db_ping",
@@ -301,6 +406,21 @@ func (s *Service) registerTools() {
 		func(a DbQueryArgs) string { return a.DB },
 		func(a DbQueryArgs) string { return a.SQL }, s.handleDbExplain)
 
+	addTool(s, "db_slow_queries",
+		"拉取数据库慢查询样本（只读）。MySQL 读 performance_schema；Postgres 读 pg_stat_statements；未开启时返回说明，可改用 db_explain。",
+		func(a DbSlowQueriesArgs) string { return a.DB },
+		func(a DbSlowQueriesArgs) string {
+			if a.MinMs != nil {
+				return fmt.Sprintf("slow>=%dms", *a.MinMs)
+			}
+			return "slow queries"
+		}, s.handleDbSlowQueries)
+
+	addTool(s, "db_index_advice",
+		"针对一张表给出索引相关只读建议（列/现有索引/常见缺索引信号）。不执行 DDL；真正加索引需人工。",
+		func(a DbIndexAdviceArgs) string { return a.DB },
+		func(a DbIndexAdviceArgs) string { return a.Table }, s.handleDbIndexAdvice)
+
 	addTool(s, "db_exec",
 		"执行写语句（INSERT/UPDATE/DELETE 等）。必填 intent；无 WHERE 的 UPDATE/DELETE 强制审批；DROP/TRUNCATE 永久拦截。",
 		func(a DbExecArgs) string { return a.DB },
@@ -318,16 +438,35 @@ func (s *Service) registerTools() {
 				"note":   "演示成功：未执行任何远端命令",
 			}, nil
 		})
+
+	s.registerPipelineTools()
+	s.registerS3Tools()
 }
 
-func (s *Service) listServers(ctx context.Context) (any, error) {
+func (s *Service) listServers(ctx context.Context, a ListServersArgs) (any, error) {
 	tok, hasTok := s.activeToken(ctx)
+	policyWant := ""
+	if a.Policy != nil {
+		policyWant = normalizePolicy(*a.Policy)
+	}
+	query := optString(a.Query)
+	tagWant := optString(a.Tag)
 	var out []map[string]any
 	for _, srv := range s.listServerRecords() {
-		if normalizePolicy(srv.AIPolicy) == PolicyDisabled {
+		policy := normalizePolicy(srv.AIPolicy)
+		if policy == PolicyDisabled {
 			continue
 		}
 		if hasTok && !tok.SeesServer(srv.Alias) {
+			continue
+		}
+		if policyWant != "" && policy != policyWant {
+			continue
+		}
+		if !hasTag(srv.Tags, tagWant) {
+			continue
+		}
+		if !matchKeywords(query, srv.Alias, srv.Name, srv.Host, srv.User, srv.OS, strings.Join(srv.Tags, " ")) {
 			continue
 		}
 		port := srv.Port
@@ -344,13 +483,11 @@ func (s *Service) listServers(ctx context.Context) (any, error) {
 			"port":      port,
 			"user":      srv.User,
 			"os":        srv.OS,
-			"aiPolicy":  normalizePolicy(srv.AIPolicy),
+			"aiPolicy":  policy,
 			"allowSudo": srv.AIAllowSudo,
 			"tags":      tags,
 		})
 	}
-	if out == nil {
-		out = []map[string]any{}
-	}
-	return out, nil
+	limit, offset := pageWindow(a.Limit, a.Offset)
+	return pageList(out, limit, offset), nil
 }

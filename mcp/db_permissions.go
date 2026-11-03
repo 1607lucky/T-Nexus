@@ -212,7 +212,7 @@ func checkDBOpPermission(db Database, tool, preview string) error {
 	switch tool {
 	case "db_ping":
 		return nil
-	case "db_schemas", "db_tables", "db_describe":
+	case "db_schemas", "db_tables", "db_describe", "db_slow_queries", "db_index_advice":
 		need := DBPermSelect
 		denyMsg := "未授予 select 权限，禁止摸库/元数据查询"
 		if eng == "redis" {

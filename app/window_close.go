@@ -65,8 +65,11 @@ func (a *App) GetAppSettings() data.AppSettings {
 }
 
 func (a *App) SaveAppSettings(in data.AppSettings) error {
+	// 外观页只改关闭行为，保留防睡眠等其它字段
+	cur := data.LoadAppSettings()
 	data.NormalizeAppSettings(&in)
-	return data.SaveAppSettings(in)
+	cur.CloseAction = in.CloseAction
+	return data.SaveAppSettings(cur)
 }
 
 func (a *App) ConfirmQuit() {

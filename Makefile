@@ -1,4 +1,4 @@
-.PHONY: dev build dmg clean install-deps frontend-deps test fmt lint
+.PHONY: dev build dmg clean install-deps frontend-deps test fmt lint version
 
 # 开发模式
 dev:
@@ -32,6 +32,10 @@ install-deps: frontend-deps
 frontend-deps:
 	@echo "安装前端依赖..."
 	@cd frontend && npm install
+
+# 查看当前版本号（APP_VERSION > 最近的 git tag > wails.json）
+version:
+	@sh scripts/version.sh
 
 # 运行测试
 test:

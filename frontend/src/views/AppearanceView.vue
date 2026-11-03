@@ -78,7 +78,7 @@
             <p class="setting-desc">
               {{ vault.unlocked ? '已解锁' : '已锁定' }}
               · {{ vault.mode === 'master' ? '主密码模式' : '基础模式' }}
-              · {{ vault.keyringBackend || '—' }}
+              · 密钥存储：{{ keyringBackendLabel }}
             </p>
           </div>
           <div class="setting-item">
@@ -112,6 +112,38 @@
       </section>
 
       <section class="settings-block">
+        <h3 class="section-title">启动</h3>
+        <div class="app-card">
+          <div class="setting-item">
+            <div class="setting-head">
+              <span class="setting-label">开机自启</span>
+              <div class="setting-control">
+                <el-switch
+                  v-model="autoStart.enabled"
+                  size="small"
+                  :loading="autoStartSaving"
+                  :disabled="!autoStart.supported"
+                  active-text="登录后自动打开"
+                  @change="saveAutoStart"
+                />
+              </div>
+            </div>
+            <p class="setting-desc">{{ autoStartDesc }}</p>
+            <el-button
+              v-if="autoStart.needsApproval"
+              link
+              type="primary"
+              size="small"
+              class="setting-action"
+              @click="openAutoStartSettings"
+            >
+              打开系统登录项设置
+            </el-button>
+          </div>
+        </div>
+      </section>
+
+      <section class="settings-block">
         <h3 class="section-title">窗口</h3>
         <div class="app-card">
           <div class="setting-item">
@@ -124,7 +156,7 @@
                 </el-select>
               </div>
             </div>
-            <p class="setting-desc">仅影响窗口关闭按钮（macOS 红绿灯红色按钮）。菜单「退出」、快捷键与程序坞右键退出始终退出应用（会二次确认）。</p>
+            <p class="setting-desc">仅影响窗口标题栏的关闭按钮。菜单「退出」与退出快捷键始终退出应用（会先二次确认）。</p>
           </div>
         </div>
       </section>
@@ -136,12 +168,65 @@
             <div class="setting-head">
               <span class="setting-label">当前版本 {{ appVersion }}</span>
               <div class="setting-control">
-                <el-button type="primary" size="small" :loading="updating" @click="installLocalUpdate">
-                  选择 DMG 升级
+                <el-button size="small" :loading="checking" :disabled="downloading || installing" @click="checkUpdate">
+                  检查更新
                 </el-button>
               </div>
             </div>
-            <p class="setting-desc">用本地 DMG 覆盖安装应用程序；配置与凭据目录 ~/.t-nexus 不会被删除。</p>
+            <p class="setting-desc">检查新版本并下载安装包覆盖更新；配置与凭据目录 ~/.t-nexus 不会被删除。</p>
+            <div class="update-auto-check">
+              <el-switch v-model="updateSettings.autoCheck" size="small" active-text="启动时自动检查新版本" @change="saveAutoCheck" />
+            </div>
+
+            <div v-if="downloading" class="update-panel">
+              <div class="update-line">
+                <span>{{ progressText }}</span>
+                <el-button link size="small" @click="cancelDownload">取消</el-button>
+              </div>
+              <el-progress :percentage="progress.percent || 0" :stroke-width="6" :show-text="false" />
+            </div>
+
+            <div v-else-if="progress.stage === 'ready'" class="update-panel">
+              <div class="update-line">
+                <span>安装包已下载完成，安装时应用会退出并自动重启。</span>
+                <div class="update-actions">
+                  <el-button size="small" type="primary" :loading="installing" @click="installDownloaded">立即安装并重启</el-button>
+                </div>
+              </div>
+            </div>
+
+            <div v-else-if="checkResult && checkResult.hasUpdate && !checkResult.skipped" class="update-panel">
+              <div class="update-line">
+                <span class="update-version">发现新版本 v{{ checkResult.latestVersion }}</span>
+                <el-tag v-if="checkResult.forced" size="small" type="danger" effect="plain">强制更新</el-tag>
+                <span v-if="assetMetaText" class="update-muted">{{ assetMetaText }}</span>
+                <div class="update-actions">
+                  <el-button size="small" type="primary" @click="startDownload">下载并安装</el-button>
+                  <el-button v-if="!checkResult.forced" link size="small" @click="skipVersion(checkResult.latestVersion)">跳过此版本</el-button>
+                </div>
+              </div>
+              <p v-if="checkResult.forced" class="update-forced-hint">
+                {{ checkResult.mandatory ? '当前版本已被标记为必须升级。' : `当前版本低于最低可用版本 v${checkResult.minSupported}。` }}请完成升级后继续使用。
+              </p>
+              <p v-if="checkResult.notes" class="update-notes">{{ checkResult.notes }}</p>
+            </div>
+
+            <div v-else-if="checkResult && checkResult.ok && checkResult.skipped" class="update-panel">
+              <div class="update-line">
+                <span class="update-muted">v{{ checkResult.latestVersion }} 已被跳过</span>
+                <div class="update-actions">
+                  <el-button link size="small" @click="clearSkip">仍然更新</el-button>
+                </div>
+              </div>
+            </div>
+
+            <div v-else-if="checkResult && checkResult.ok" class="update-panel">
+              <span class="update-muted">已是最新版本{{ checkedAtText }}</span>
+            </div>
+
+            <div v-else-if="checkError" class="update-panel">
+              <span class="update-muted">检查失败：{{ checkError }}</span>
+            </div>
           </div>
         </div>
       </section>
@@ -151,11 +236,13 @@
 
 
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { friendlyError } from '../utils/errorMessage'
 import { useTheme } from '../composables/useTheme'
 import { UI_ACCENTS, UI_FONTS } from '../utils/themePresets'
 import * as App from '../../wailsjs/go/app/App'
+import { EventsOn } from '../../wailsjs/runtime/runtime'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 const { isDark, loadTheme, saveTheme, themeMode, uiAccent, uiFontFamily, uiFontSize } = useTheme()
@@ -170,10 +257,212 @@ const form = reactive({
 })
 
 const vault = ref({ unlocked: true, mode: 'basic', keyringBackend: '', idleLockMinutes: 0 })
+// 后端 keyringBackend 存的是原始标识（keyring / file），直接展示会让人误以为是模式
+const keyringBackendLabel = computed(() => {
+  const b = String(vault.value?.keyringBackend || '')
+  if (b === 'keyring') return '系统钥匙串'
+  if (b === 'file') return '本地加密文件'
+  return '—'
+})
 const idleMinutes = ref(0)
 const appVersion = ref('v0.0.0')
-const updating = ref(false)
 const appSettings = reactive({ closeAction: 'minimize' })
+const autoStart = reactive({ supported: true, enabled: false, needsApproval: false, target: '', location: '', hint: '' })
+const autoStartSaving = ref(false)
+const autoStartDesc = computed(() => {
+  if (!autoStart.supported) return autoStart.hint || '当前系统暂不支持开机自启。'
+  if (autoStart.needsApproval) return autoStart.hint || '已提交给系统，需在「系统设置 → 通用 → 登录项与扩展」中允许。'
+  if (autoStart.hint) return autoStart.hint
+  if (autoStart.enabled) return '已登记为系统登录项，下次登录会自动打开 T-Nexus；在「系统设置 → 通用 → 登录项与扩展」里也能看到它。'
+  return '登录系统后自动打开 T-Nexus。定时调度依赖应用进程，开启后不会因为忘了打开应用而错过夜间任务；点关闭按钮最小化不影响后台运行。'
+})
+
+// ---------- 在线升级 ----------
+const checking = ref(false)
+const checkResult = ref(null)
+const checkError = ref('')
+const downloading = ref(false)
+const installing = ref(false)
+const updateSettings = reactive({ autoCheck: true, skippedVersion: '' })
+const progress = reactive({ stage: '', received: 0, total: 0, percent: 0, message: '', filePath: '' })
+let offUpdateProgress = null
+let offUpdateAvailable = null
+
+const progressText = computed(() => {
+  const mb = (n) => (Number(n || 0) / 1024 / 1024).toFixed(1)
+  if (progress.stage === 'verify') return '正在校验安装包…'
+  if (progress.total > 0) return `正在下载 ${mb(progress.received)} / ${mb(progress.total)} MB`
+  return `正在下载 ${mb(progress.received)} MB`
+})
+
+const checkedAtText = computed(() => {
+  const t = checkResult.value?.checkedAt
+  if (!t) return ''
+  const d = new Date(t)
+  if (Number.isNaN(d.getTime())) return ''
+  return `（${d.toLocaleString()} 检查）`
+})
+
+// 安装包大小与发布日期，帮助判断这次升级值不值得立刻做
+const assetMetaText = computed(() => {
+  const parts = []
+  const size = Number(checkResult.value?.asset?.size || 0)
+  if (size > 0) parts.push(`${(size / 1024 / 1024).toFixed(1)} MB`)
+  const pub = checkResult.value?.pubDate
+  if (pub) {
+    const d = new Date(pub)
+    parts.push(Number.isNaN(d.getTime()) ? pub : d.toLocaleDateString())
+  }
+  return parts.join(' · ')
+})
+
+async function refreshUpdateSettings() {
+  try {
+    const s = await App.GetUpdateSettings()
+    updateSettings.autoCheck = s?.autoCheck !== false
+    updateSettings.skippedVersion = s?.skippedVersion || ''
+  } catch {
+    // 读不到就用默认值，不打断页面
+  }
+}
+
+async function saveAutoCheck() {
+  try {
+    await App.SetUpdateAutoCheck(!!updateSettings.autoCheck)
+    ElMessage.success(updateSettings.autoCheck ? '已开启启动时自动检查' : '已关闭启动时自动检查')
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '保存失败'))
+  }
+}
+
+async function checkUpdate() {
+  if (checking.value || downloading.value) return
+  checking.value = true
+  checkError.value = ''
+  try {
+    const res = await App.CheckAppUpdate(true)
+    checkResult.value = res
+    if (!res?.ok) {
+      checkError.value = friendlyError(res?.error, '检查更新失败')
+    }
+  } catch (e) {
+    checkError.value = friendlyError(e, '检查更新失败')
+  } finally {
+    checking.value = false
+  }
+}
+
+async function startDownload() {
+  if (downloading.value) return
+  downloading.value = true
+  progress.stage = 'download'
+  progress.received = 0
+  progress.total = Number(checkResult.value?.asset?.size || 0)
+  progress.percent = 0
+  try {
+    await App.StartUpdateDownload()
+  } catch (e) {
+    downloading.value = false
+    progress.stage = ''
+    ElMessage.error(friendlyError(e, '开始下载失败'))
+  }
+}
+
+async function cancelDownload() {
+  try {
+    await App.CancelUpdateDownload()
+  } catch {
+    // 取消失败不额外提示，等事件回写状态
+  }
+}
+
+async function installDownloaded() {
+  try {
+    await ElMessageBox.confirm(
+      '将用已下载的安装包覆盖当前应用程序。安装过程中应用会退出并自动重启，配置目录 ~/.t-nexus 不受影响。',
+      '安装新版本',
+      { type: 'warning', confirmButtonText: '安装并重启', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  installing.value = true
+  try {
+    const res = await App.InstallDownloadedUpdate()
+    if (res?.success) {
+      ElMessage.success(res.message || '正在安装并重启…')
+    } else {
+      ElMessage.error(friendlyError(res?.message, '安装失败'))
+    }
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '安装失败'))
+  } finally {
+    installing.value = false
+  }
+}
+
+async function skipVersion(version) {
+  try {
+    await App.SkipUpdateVersion(version || '')
+    if (checkResult.value) checkResult.value = { ...checkResult.value, skipped: true }
+    updateSettings.skippedVersion = version || ''
+    ElMessage.success('已跳过该版本')
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '操作失败'))
+  }
+}
+
+async function clearSkip() {
+  try {
+    await App.ClearSkippedUpdateVersion()
+    updateSettings.skippedVersion = ''
+    if (checkResult.value) checkResult.value = { ...checkResult.value, skipped: false }
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '操作失败'))
+  }
+}
+
+// 下载进度 / 后台自动检查结果
+function onUpdateProgress(p) {
+  if (!p) return
+  progress.stage = p.stage || ''
+  progress.received = Number(p.received || 0)
+  progress.total = Number(p.total || 0)
+  progress.percent = Number(p.percent || 0)
+  progress.message = p.message || ''
+  progress.filePath = p.filePath || ''
+  if (p.stage === 'download' || p.stage === 'verify') {
+    downloading.value = true
+    return
+  }
+  downloading.value = false
+  if (p.stage === 'error') {
+    progress.stage = ''
+    ElMessage.error(friendlyError(p.message, '下载失败'))
+  } else if (p.stage === 'cancelled') {
+    progress.stage = ''
+  }
+}
+
+async function restoreDownloadState() {
+  try {
+    const st = await App.GetUpdateDownloadState()
+    if (!st || !st.stage) return
+    progress.stage = st.stage
+    progress.received = Number(st.received || 0)
+    progress.total = Number(st.total || 0)
+    progress.percent = Number(st.percent || 0)
+    progress.filePath = st.filePath || ''
+    downloading.value = st.stage === 'download' || st.stage === 'verify'
+  } catch {
+    // 忽略：恢复失败就当没有进行中的下载
+  }
+}
+
+onUnmounted(() => {
+  if (typeof offUpdateProgress === 'function') offUpdateProgress()
+  if (typeof offUpdateAvailable === 'function') offUpdateAvailable()
+})
 
 function syncFromComposable() {
   form.mode = themeMode.value
@@ -242,7 +531,7 @@ async function changeMaster() {
     await refreshVault()
     ElMessage.success('主密码已修改')
   } catch (e) {
-    if (e !== 'cancel') ElMessage.error(String(e?.message || e))
+    if (e !== 'cancel') ElMessage.error(friendlyError(e))
   }
 }
 
@@ -276,34 +565,52 @@ async function saveAppSettings() {
     })
     ElMessage.success('窗口设置已保存')
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '保存失败'))
+    ElMessage.error(friendlyError(e, '保存失败'))
   }
 }
 
-async function installLocalUpdate() {
+async function refreshAutoStart() {
   try {
-    await ElMessageBox.confirm(
-      '将用所选 DMG 覆盖当前应用程序（通常是 /Applications/T-Nexus.app）。配置与凭据目录 ~/.t-nexus 不会被删除。升级过程中应用会退出并自动重启。',
-      '本地升级',
-      { type: 'warning', confirmButtonText: '选择 DMG', cancelButtonText: '取消' },
-    )
-  } catch {
-    return
-  }
-  updating.value = true
-  try {
-    const res = await App.InstallLocalUpdateAndRestart()
-    if (!res?.success) {
-      if (res?.message && res.message !== '已取消') {
-        ElMessage.error(res.message)
-      }
-      return
-    }
-    ElMessage.success(res.message || '正在安装并重启…')
+    const s = await App.GetAutoStart()
+    autoStart.supported = !!s?.supported
+    autoStart.enabled = !!s?.enabled
+    autoStart.needsApproval = !!s?.needsApproval
+    autoStart.target = s?.target || ''
+    autoStart.location = s?.location || ''
+    autoStart.hint = s?.hint || ''
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '升级失败'))
+    autoStart.supported = false
+    autoStart.hint = friendlyError(e, '读取开机自启状态失败')
+  }
+}
+
+async function openAutoStartSettings() {
+  try {
+    await App.OpenAutoStartSettings()
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '打开系统设置失败'))
+  }
+}
+
+async function saveAutoStart(value) {
+  autoStartSaving.value = true
+  try {
+    await App.SetAutoStart(!!value)
+    await refreshAutoStart()
+    if (autoStart.needsApproval) {
+      ElMessage.warning('已提交给系统，请在「登录项与扩展」中允许后生效')
+    } else if (value && autoStart.enabled) {
+      ElMessage.success('已登记为系统登录项')
+    } else if (!value && !autoStart.enabled) {
+      ElMessage.success('已关闭开机自启')
+    } else {
+      ElMessage.warning('系统还没有把这个应用标记为登录项，请稍后刷新再试')
+    }
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '设置失败'))
+    await refreshAutoStart()
   } finally {
-    updating.value = false
+    autoStartSaving.value = false
   }
 }
 
@@ -314,6 +621,9 @@ watch(() => props.active, async (v) => {
   await refreshVault()
   await refreshVersion()
   await refreshAppSettings()
+  await refreshAutoStart()
+  await refreshUpdateSettings()
+  await restoreDownloadState()
 }, { immediate: true })
 
 onMounted(async () => {
@@ -322,6 +632,14 @@ onMounted(async () => {
   await refreshVault()
   await refreshVersion()
   await refreshAppSettings()
+  await refreshAutoStart()
+  await refreshUpdateSettings()
+  await restoreDownloadState()
+  offUpdateProgress = EventsOn('update:progress', onUpdateProgress)
+  offUpdateAvailable = EventsOn('update:available', (res) => {
+    if (!res?.hasUpdate) return
+    checkResult.value = res
+  })
 })
 </script>
 
@@ -331,16 +649,9 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: var(--app-bg);
+  background: transparent;
   color: var(--app-text);
 }
-.page-head {
-  padding: var(--app-space-panel-head);
-  border-bottom: 1px solid var(--app-border);
-  background: var(--app-panel-bg);
-}
-.hub-main-title { margin: 0; font-size: 15px; font-weight: 600; }
-.page-desc { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); }
 .page-scroll {
   flex: 1;
   overflow: auto;
@@ -362,14 +673,6 @@ onMounted(async () => {
   font-weight: 650;
   letter-spacing: 0.01em;
   color: var(--app-text);
-}
-.app-card {
-  background: var(--app-panel-bg);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius-panel);
-  padding: 4px 18px 8px;
-  box-shadow: var(--app-surface-shadow);
-  width: 100%;
 }
 .setting-item {
   padding: 14px 0;
@@ -394,6 +697,10 @@ onMounted(async () => {
   line-height: 1.5;
   color: var(--app-text-muted);
   max-width: 72%;
+}
+.setting-action {
+  margin-top: 4px;
+  padding: 0;
 }
 .setting-control {
   flex-shrink: 0;
@@ -428,4 +735,41 @@ onMounted(async () => {
 }
 .idle-lock { gap: 8px; }
 .unit { font-size: 12px; color: var(--app-text-muted); }
+.update-panel {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-panel);
+  background: var(--app-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.update-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--app-text);
+}
+.update-version { font-weight: 600; color: var(--app-accent-color); }
+.update-muted { font-size: 12px; color: var(--app-text-muted); }
+.update-forced-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-color-danger);
+}
+.update-notes {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--app-text-muted);
+  white-space: pre-wrap;
+  max-height: 120px;
+  overflow: auto;
+}
+.update-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.update-auto-check { margin-top: 10px; }
 </style>

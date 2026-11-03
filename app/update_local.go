@@ -6,14 +6,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	goruntime "runtime"
 	"strings"
 	"sync"
 	"time"
 
 	"TNexus/data"
-
-	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // UpdateInstallResult 本地升级结果
@@ -34,64 +31,8 @@ var (
 	currentStaged  *stagedUpdate
 )
 
-// InstallLocalUpdateAndRestart 选择本地 DMG 并覆盖当前安装后重启。
-// 仅替换 .app，不改动 ~/.t-nexus 配置与凭据。
-func (a *App) InstallLocalUpdateAndRestart() *UpdateInstallResult {
-	if goruntime.GOOS != "darwin" {
-		return &UpdateInstallResult{Success: false, Message: "当前仅支持 macOS 用 DMG 本地升级"}
-	}
-	if a == nil || a.ctx == nil {
-		return &UpdateInstallResult{Success: false, Message: "应用未就绪"}
-	}
-
-	path, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
-		Title: "选择 T-Nexus 安装包（DMG）",
-		Filters: []wailsRuntime.FileFilter{
-			{DisplayName: "macOS 磁盘映像", Pattern: "*.dmg"},
-		},
-	})
-	if err != nil {
-		return &UpdateInstallResult{Success: false, Message: err.Error()}
-	}
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return &UpdateInstallResult{Success: false, Message: "已取消"}
-	}
-	if !strings.EqualFold(filepath.Ext(path), ".dmg") {
-		return &UpdateInstallResult{Success: false, Message: "请选择 .dmg 安装包"}
-	}
-	if _, err := os.Stat(path); err != nil {
-		return &UpdateInstallResult{Success: false, Message: "安装包不存在"}
-	}
-
-	staged, err := stageLocalDMG(path)
-	if err != nil {
-		return &UpdateInstallResult{Success: false, Message: "暂存安装包失败: " + err.Error()}
-	}
-	setCurrentStaged(staged)
-
-	if err := launchMacUpdate(staged); err != nil {
-		msg := "启动升级失败: " + err.Error()
-		if staged.InstallLogPath != "" {
-			msg = fmt.Sprintf("%s（日志：%s）", msg, staged.InstallLogPath)
-		}
-		return &UpdateInstallResult{Success: false, Message: msg, LogPath: staged.InstallLogPath}
-	}
-
-	go func() {
-		time.Sleep(300 * time.Millisecond)
-		if a.ctx != nil {
-			markAllowQuit()
-			wailsRuntime.Quit(a.ctx)
-		}
-	}()
-
-	msg := "正在安装并重启…配置目录 ~/.t-nexus 不会被改动"
-	if staged.InstallLogPath != "" {
-		msg = fmt.Sprintf("%s（日志：%s）", msg, staged.InstallLogPath)
-	}
-	return &UpdateInstallResult{Success: true, Message: msg, LogPath: staged.InstallLogPath}
-}
+// 说明：手选本地 DMG 的升级入口已下线，在线升级统一走 update_remote.go 的下载 + 安装流程。
+// 这里的 stageLocalDMG / launchMacUpdate 仍被远程升级复用（暂存、替换 .app、重启）。
 
 func setCurrentStaged(staged *stagedUpdate) {
 	stagedUpdateMu.Lock()
@@ -168,8 +109,11 @@ func launchMacUpdate(staged *stagedUpdate) error {
 		staged.InstallLogPath = logPath
 	}
 	scriptPath := filepath.Join(staged.StagedDir, "update.sh")
+	// 先记录回滚点：脚本会保留 .backup，新版本启动 20 秒未确认稳定则自动回退
+	MarkUpdatePending(Version, "", targetApp, targetApp+".backup")
 	content := buildMacScript(staged.FilePath, targetApp, staged.StagedDir, mountDir, logPath, os.Getpid())
 	if err := os.WriteFile(scriptPath, []byte(content), 0o755); err != nil {
+		AbortUpdatePending()
 		return err
 	}
 	cmd := exec.Command("/bin/bash", scriptPath)
@@ -283,8 +227,8 @@ on run argv
     "if [ ! -x " & quoted form of (tmpPath & "/" & binRel) & " ]; then echo 'tmp app binary missing' >> " & quoted form of logPath & "; exit 1; fi; " & ¬
     "xattr -rd com.apple.quarantine " & quoted form of tmpPath & " >> " & quoted form of logPath & " 2>&1 || true; " & ¬
     "if [ -d " & quoted form of dstPath & " ]; then mv " & quoted form of dstPath & " " & quoted form of bakPath & "; fi; " & ¬
-    "mv " & quoted form of tmpPath & " " & quoted form of dstPath & "; " & ¬
-    "rm -rf " & quoted form of bakPath & "; " & ¬
+    "if ! mv " & quoted form of tmpPath & " " & quoted form of dstPath & "; then echo 'move new app failed' >> " & quoted form of logPath & "; " & ¬
+    "if [ -d " & quoted form of bakPath & " ]; then mv " & quoted form of bakPath & " " & quoted form of dstPath & "; fi; exit 1; fi; " & ¬
     "xattr -rd com.apple.quarantine " & quoted form of dstPath & " >> " & quoted form of logPath & " 2>&1 || true"
   do shell script cmd with administrator privileges
 end run
@@ -310,7 +254,7 @@ replace_app_direct() {
     fi
     return 1
   fi
-  rm -rf "$BACKUP_APP" >>"$LOG_FILE" 2>&1 || true
+  # 保留 $BACKUP_APP：新版本启动确认稳定后由应用删除（启动失败可回滚）
   xattr -rd com.apple.quarantine "$TARGET_APP" >>"$LOG_FILE" 2>&1 || true
   return 0
 }
@@ -368,11 +312,21 @@ fi
 
 if ! APP_BIN_REL=$(resolve_app_bin_rel "$TARGET_APP"); then
   log "target app binary missing after replace: $TARGET_APP"
+  if [ -d "$BACKUP_APP" ]; then
+    rm -rf "$TARGET_APP" >>"$LOG_FILE" 2>&1 || true
+    mv "$BACKUP_APP" "$TARGET_APP" >>"$LOG_FILE" 2>&1 || true
+    log "restored backup app after missing binary"
+  fi
   hdiutil detach "$MOUNT_DIR" -quiet >>"$LOG_FILE" 2>&1 || true
   exit 1
 fi
 if [ ! -x "$TARGET_APP/$APP_BIN_REL" ]; then
   log "target app binary missing after replace: $TARGET_APP/$APP_BIN_REL"
+  if [ -d "$BACKUP_APP" ]; then
+    rm -rf "$TARGET_APP" >>"$LOG_FILE" 2>&1 || true
+    mv "$BACKUP_APP" "$TARGET_APP" >>"$LOG_FILE" 2>&1 || true
+    log "restored backup app after non-executable binary"
+  fi
   hdiutil detach "$MOUNT_DIR" -quiet >>"$LOG_FILE" 2>&1 || true
   exit 1
 fi

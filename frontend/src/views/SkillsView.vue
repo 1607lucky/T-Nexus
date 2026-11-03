@@ -13,6 +13,7 @@
               <el-dropdown-menu>
                 <el-dropdown-item command="file">文件（.md / .zip）</el-dropdown-item>
                 <el-dropdown-item command="folder">文件夹（Agent Skills）</el-dropdown-item>
+                <el-dropdown-item command="url" divided>从 URL 安装…</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -32,6 +33,34 @@
     </header>
     <div class="page-scroll">
       <el-tabs v-model="activeTab" class="skills-tabs">
+        <el-tab-pane :label="`市场（${marketItems.length}）`" name="market">
+          <section class="app-card">
+            <p class="hint">策展技能包开箱可装；也可在「用户」页从 https URL 安装并校验 SHA256。</p>
+            <el-table :data="marketItems" size="small" empty-text="暂无市场条目">
+              <el-table-column prop="title" label="标题" width="160" />
+              <el-table-column prop="name" label="名称" width="180" />
+              <el-table-column prop="category" label="分类" width="90" />
+              <el-table-column prop="description" label="说明" min-width="220" show-overflow-tooltip />
+              <el-table-column label="状态" width="90">
+                <template #default="{ row }">
+                  <el-tag v-if="row.installed" size="small" type="success">已安装</el-tag>
+                  <el-tag v-else size="small" type="info">可安装</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="操作" width="100" fixed="right">
+                <template #default="{ row }">
+                  <el-button
+                    link
+                    type="primary"
+                    :loading="installingId === row.id"
+                    @click="installMarket(row)"
+                  >{{ row.installed ? '重装' : '安装' }}</el-button>
+                </template>
+              </el-table-column>
+            </el-table>
+          </section>
+        </el-tab-pane>
+
         <el-tab-pane :label="`用户（${userSkills.length}）`" name="user">
           <section class="app-card">
             <p class="hint">支持导入 Agent Skills / Cursor / Claude（SKILL.md、zip、文件夹）；停用后 MCP 不可见。</p>
@@ -97,6 +126,31 @@
     </div>
 
     <el-dialog
+      v-model="urlDialogOpen"
+      title="从 URL 安装技能"
+      width="520px"
+      append-to-body
+      destroy-on-close
+      @closed="resetUrlForm"
+    >
+      <el-form label-position="top" size="small">
+        <el-form-item label="URL（https，本机可用 http://127.0.0.1）" required>
+          <el-input v-model="urlForm.url" placeholder="https://example.com/my-skill.md" />
+        </el-form-item>
+        <el-form-item label="SHA256（推荐；留空则安装后回传实际哈希）">
+          <el-input v-model="urlForm.sha256" placeholder="64 位十六进制" />
+        </el-form-item>
+        <el-form-item>
+          <el-checkbox v-model="urlForm.overwrite">覆盖同名用户技能</el-checkbox>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="urlDialogOpen = false">取消</el-button>
+        <el-button type="primary" :loading="urlInstalling" @click="installFromURL">安装</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
       v-model="dialogOpen"
       :title="editingBuiltin ? '查看内置技能' : (editing ? '编辑技能' : '新建技能')"
       width="720px"
@@ -129,17 +183,23 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { friendlyError } from '../utils/errorMessage'
 import * as App from '../../wailsjs/go/app/App'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 const skills = ref([])
-const activeTab = ref('user')
+const marketItems = ref([])
+const activeTab = ref('market')
 const selectedUserNames = ref([])
 const dialogOpen = ref(false)
 const editing = ref(false)
 const editingBuiltin = ref(false)
 const saving = ref(false)
+const installingId = ref('')
+const urlDialogOpen = ref(false)
+const urlInstalling = ref(false)
 const form = reactive({ name: '', body: '' })
+const urlForm = reactive({ url: '', sha256: '', overwrite: false })
 
 const userSkills = computed(() => (skills.value || []).filter((s) => s.source === 'user'))
 const builtinSkills = computed(() => (skills.value || []).filter((s) => s.source !== 'user'))
@@ -151,13 +211,68 @@ function resetForm() {
   editingBuiltin.value = false
 }
 
+function resetUrlForm() {
+  urlForm.url = ''
+  urlForm.sha256 = ''
+  urlForm.overwrite = false
+}
+
 function onSelectionChange(rows) {
   selectedUserNames.value = (rows || []).map((r) => r.name)
 }
 
 async function load() {
   skills.value = (await App.ListSkills()) || []
+  try {
+    marketItems.value = (await App.ListSkillMarket()) || []
+  } catch {
+    marketItems.value = []
+  }
   selectedUserNames.value = []
+}
+
+async function installMarket(row) {
+  if (!row?.id) return
+  const overwrite = !!row.installed
+  if (overwrite) {
+    try {
+      await ElMessageBox.confirm(`「${row.name}」已安装，是否覆盖为市场版本？`, '重装技能', { type: 'warning' })
+    } catch {
+      return
+    }
+  }
+  installingId.value = row.id
+  try {
+    const res = await App.InstallSkillMarketItem(row.id, overwrite)
+    ElMessage.success(res?.overwrote ? `已覆盖：${res.name}` : `已安装：${res?.name || row.name}`)
+    activeTab.value = 'user'
+    await load()
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '安装失败'))
+  } finally {
+    installingId.value = ''
+  }
+}
+
+async function installFromURL() {
+  if (!urlForm.url.trim()) {
+    ElMessage.warning('请填写 URL')
+    return
+  }
+  urlInstalling.value = true
+  try {
+    const res = await App.InstallSkillFromURL(urlForm.url.trim(), urlForm.sha256.trim(), urlForm.overwrite)
+    let msg = res?.overwrote ? `已覆盖：${res.name}` : `已安装：${res?.name || ''}`
+    if (res?.sha256) msg += `（SHA256 ${res.sha256.slice(0, 12)}…）`
+    ElMessage.success(msg)
+    urlDialogOpen.value = false
+    activeTab.value = 'user'
+    await load()
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '安装失败'))
+  } finally {
+    urlInstalling.value = false
+  }
 }
 
 function openCreate() {
@@ -174,7 +289,7 @@ async function openEdit(row) {
   try {
     form.body = (await App.GetSkillBody(row.name)) || ''
   } catch (e) {
-    ElMessage.error(String(e?.message || e))
+    ElMessage.error(friendlyError(e))
     return
   }
   dialogOpen.value = true
@@ -192,7 +307,7 @@ async function save() {
     dialogOpen.value = false
     await load()
   } catch (e) {
-    ElMessage.error(String(e?.message || e))
+    ElMessage.error(friendlyError(e))
   } finally {
     saving.value = false
   }
@@ -207,7 +322,7 @@ async function toggleEnabled(row, enabled) {
     ElMessage.success(next ? '已启用' : '已停用（AI 不可见）')
   } catch (e) {
     row.enabled = prev
-    ElMessage.error(String(e?.message || e))
+    ElMessage.error(friendlyError(e))
   }
 }
 
@@ -218,7 +333,7 @@ async function remove(name) {
     ElMessage.success('已删除')
     await load()
   } catch (e) {
-    if (e !== 'cancel') ElMessage.error(String(e?.message || e))
+    if (e !== 'cancel') ElMessage.error(friendlyError(e))
   }
 }
 
@@ -262,6 +377,11 @@ function summarizeImport(res) {
 }
 
 async function onImportCmd(cmd) {
+  if (cmd === 'url') {
+    resetUrlForm()
+    urlDialogOpen.value = true
+    return
+  }
   try {
     const overwrite = await askOverwrite()
     const res = cmd === 'folder'
@@ -274,7 +394,7 @@ async function onImportCmd(cmd) {
     else ElMessage.success(msg)
   } catch (e) {
     if (isCancel(e)) return
-    ElMessage.error(String(e?.message || e || '导入失败'))
+    ElMessage.error(friendlyError(e, '导入失败'))
   }
 }
 
@@ -299,7 +419,7 @@ async function onExportCmd(cmd) {
     if (path) ElMessage.success(`已导出：${path}`)
   } catch (e) {
     if (isCancel(e)) return
-    ElMessage.error(String(e?.message || e || '导出失败'))
+    ElMessage.error(friendlyError(e, '导出失败'))
   }
 }
 
@@ -307,16 +427,9 @@ watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 </script>
 
 <style scoped>
-.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--app-bg); color: var(--app-text); }
-.page-head { padding: var(--app-space-panel-head); border-bottom: 1px solid var(--app-border); background: var(--app-panel-bg); }
-.head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.hub-main-title { margin: 0; font-size: 15px; font-weight: 600; }
-.page-desc { margin: 4px 0 0; font-size: 12px; color: var(--app-text-secondary); }
-.page-scroll { flex: 1; overflow: auto; padding: 14px; }
+.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: transparent; color: var(--app-text); }
+.page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); }
 .skills-tabs { height: 100%; }
 .skills-tabs :deep(.el-tabs__header) { margin-bottom: 12px; }
 .skills-tabs :deep(.el-tabs__content) { padding: 0; }
-.app-card { background: var(--app-card-bg, var(--app-panel-bg)); border: 1px solid var(--app-border); border-radius: 8px; padding: 10px; }
-.hint { margin: 0 0 10px; font-size: 12px; color: var(--app-text-secondary); line-height: 1.5; }
 </style>

@@ -37,5 +37,11 @@ func builtinSkills() []builtinSkill {
 		skillDoc("db-safe-dml", "安全 DML：db_exec + intent + WHERE",
 			t("改数据", "update", "delete", "insert", "db_exec", "DML", "SET", "redis"),
 			"# 安全 DML\n\n1. 先用 db_query 确认影响范围\n2. db_exec 必填 intent；SQL 的 UPDATE/DELETE 必须带 WHERE；Redis 写命令一律走审批\n3. DROP/TRUNCATE/FLUSHALL 会被永久 [blocked]\n4. 只读标记的库禁止写\n"),
+		skillDoc("db-slow-query", "慢查询排查：样本→执行计划→索引建议，不写库",
+			t("慢查询", "慢SQL", "性能", "索引", "全表扫描", "db_slow_queries", "db_index_advice", "db_explain", "卡顿"),
+			"# 慢查询排查（只读）\n\n1. list_databases → db_ping 确认引擎与权限\n2. db_slow_queries：拉最近慢语句样本（MySQL=performance_schema，Postgres=pg_stat_statements；未开启会说明原因）\n3. 对嫌疑 SQL：db_explain（关注 type=ALL / Seq Scan、扫描行数、临时表、文件排序）\n4. 对嫌疑表：db_describe → db_index_advice（只给建议，不执行 DDL）\n5. db_query 抽样验证必须带 LIMIT，禁止 SELECT *\n\n约束：\n- 不要调用 db_exec，不要直接执行 ALTER/CREATE INDEX\n- 报告里写清：慢在哪 + 证据 + 索引/改写建议（DDL 草稿标注「需人工执行」）\n"),
+		skillDoc("pipeline-authoring", "流水线编排：读写定义、运行与轮询日志",
+			t("流水线", "pipeline", "发布", "部署", "CI", "构建", "run_pipeline", "save_pipeline", "编排"),
+			"# 流水线编排\n\n1. list_pipelines / get_pipeline（含 YAML）先看现状\n2. save_pipeline：stages[{name,tasks[...]}] 或直接 yaml；改动型必填 intent，并一律进入人工审批\n3. 审批面板会以可视化流程图预览新建/更新/删除的结构差异（intent 写清改动目的，用户才容易放行）\n4. run_pipeline 必填 intent，立即返回 run_id\n5. get_pipeline_run 轮询状态与各任务 output/exitCode；取消用 cancel_pipeline_run\n6. type：shell=本机，ssh=远端（server 用 list_servers 的 alias）；阶段串行、阶段内任务并行\n7. 脚本用 ${VAR} 引用 variables；致命/危险命令在保存时即 [blocked]\n"),
 	}
 }

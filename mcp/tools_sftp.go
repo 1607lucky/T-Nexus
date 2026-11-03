@@ -111,7 +111,7 @@ func (s *Service) handleSftpWrite(_ context.Context, a SftpWriteArgs) (any, erro
 	return map[string]any{"ok": true, "path": a.Path, "bytes": len(data)}, nil
 }
 
-func (s *Service) handleSftpUpload(_ context.Context, a SftpUploadArgs) (any, error) {
+func (s *Service) handleSftpUpload(ctx context.Context, a SftpUploadArgs) (any, error) {
 	if pathBlocked(a.RemotePath) {
 		return nil, wrapErr("[blocked]", "敏感路径禁止写入: "+a.RemotePath)
 	}
@@ -122,6 +122,7 @@ func (s *Service) handleSftpUpload(_ context.Context, a SftpUploadArgs) (any, er
 	if st.IsDir() {
 		return nil, wrapErr("[denied]", "sftp_upload 仅支持单个文件，目录请先打包")
 	}
+	reportProgress(ctx, fmt.Sprintf("上传中：%s → %s（%.1f MiB）", a.LocalPath, a.RemotePath, float64(st.Size())/(1<<20)))
 	err = s.withSSHRetry(a.Server, func(cli *ssh.Client) error {
 		return sshx.SFTPUpload(cli, a.LocalPath, a.RemotePath)
 	})

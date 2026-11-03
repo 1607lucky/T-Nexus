@@ -263,7 +263,18 @@ func discoverSkillsFromZip(zipPath string) ([]skillCandidate, error) {
 		return nil, err
 	}
 	defer zr.Close()
+	return discoverSkillsFromZipReader(&zr.Reader)
+}
 
+func discoverSkillsFromZipBytes(data []byte) ([]skillCandidate, error) {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	return discoverSkillsFromZipReader(zr)
+}
+
+func discoverSkillsFromZipReader(zr *zip.Reader) ([]skillCandidate, error) {
 	type entry struct {
 		name string
 		body []byte
@@ -337,6 +348,64 @@ func discoverSkillsFromZip(zipPath string) ([]skillCandidate, error) {
 		return nil, fmt.Errorf("zip 中未找到 SKILL.md 或 .md 技能文件")
 	}
 	return out, nil
+}
+
+// ImportSkillsFromBytes 从内存中的 .md / .zip 导入（供 URL 安装）
+func (k *Knowledge) ImportSkillsFromBytes(data []byte, filename string, overwrite bool) (SkillImportResult, error) {
+	res := SkillImportResult{
+		Imported:    []string{},
+		Overwritten: []string{},
+		Skipped:     []string{},
+		Failed:      []string{},
+	}
+	if len(data) == 0 {
+		return res, fmt.Errorf("空内容")
+	}
+	filename = strings.TrimSpace(filename)
+	lower := strings.ToLower(filename)
+	var cands []skillCandidate
+	var err error
+	if strings.HasSuffix(lower, ".zip") {
+		cands, err = discoverSkillsFromZipBytes(data)
+	} else {
+		hint := strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename))
+		if hint == "" || hint == "." {
+			hint = "imported-skill"
+		}
+		cands = []skillCandidate{{Name: hint, Body: string(data), From: filename}}
+	}
+	if err != nil {
+		return res, err
+	}
+	if len(cands) == 0 {
+		return res, fmt.Errorf("未识别到可导入的技能")
+	}
+	for _, c := range cands {
+		name, body, nerr := normalizeImportedSkill(c.Name, c.Body)
+		if nerr != nil {
+			res.Failed = append(res.Failed, fmt.Sprintf("%s: %v", displayFrom(c), nerr))
+			continue
+		}
+		if k.IsBuiltinSkill(name) {
+			res.Skipped = append(res.Skipped, name+"（与内置同名，已跳过）")
+			continue
+		}
+		exists := k.UserSkillExists(name)
+		if exists && !overwrite {
+			res.Skipped = append(res.Skipped, name+"（已存在，未覆盖）")
+			continue
+		}
+		if err := k.SaveUserSkill(name, body); err != nil {
+			res.Failed = append(res.Failed, name+": "+err.Error())
+			continue
+		}
+		if exists {
+			res.Overwritten = append(res.Overwritten, name)
+		} else {
+			res.Imported = append(res.Imported, name)
+		}
+	}
+	return res, nil
 }
 
 func readSkillMD(dir string) (string, bool) {

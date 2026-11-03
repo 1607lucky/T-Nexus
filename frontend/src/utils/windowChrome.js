@@ -1,7 +1,7 @@
 import { ToggleWindowMaximised } from '../../wailsjs/go/app/App'
 
 const INTERACTIVE_SEL =
-  'button, a, input, textarea, select, option, label, .el-button, .el-dropdown, .el-input, .el-select, .el-checkbox, .el-switch, .el-tooltip__trigger, .nav-item, .rail-mode, .rail .ncount'
+  'button, a, input, textarea, select, option, label, .el-button, .el-dropdown, .el-input, .el-select, .el-checkbox, .el-switch, .el-tooltip__trigger, .icon-btn, .tb-status, .sb-item'
 
 const DBLCLICK_MS = 380
 const DBLCLICK_MOVE_PX = 8
@@ -19,8 +19,8 @@ function eventElement(target) {
 function isChromeDragRegion(el) {
   const node = eventElement(el)
   if (!node || isChromeInteractive(node)) return false
-  // 仅允许 app-titlebar 空白处拖窗口 / 双击最大化
-  if (!node.closest('.app-titlebar')) return false
+  // 仅允许顶栏空白处拖窗口 / 双击最大化
+  if (!node.closest('.app-topbar')) return false
   if (typeof window.getComputedStyle !== 'function') return false
   const val = window.getComputedStyle(node).getPropertyValue('--wails-draggable').trim()
   return val === 'drag'

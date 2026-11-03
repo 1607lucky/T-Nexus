@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"TNexus/crypto"
 	sshx "TNexus/connector/ssh"
+	"TNexus/crypto"
 	"TNexus/data"
 	"TNexus/netproxy"
 
@@ -19,20 +19,20 @@ import (
 
 // Server 服务器登记（密码加密落盘，API/MCP 永不回传明文）
 type Server struct {
-	Alias           string   `yaml:"alias" json:"alias"`
-	Name            string   `yaml:"name,omitempty" json:"name,omitempty"`
-	Host            string   `yaml:"host,omitempty" json:"host,omitempty"`
-	Port            int      `yaml:"port,omitempty" json:"port,omitempty"`
-	User            string   `yaml:"user,omitempty" json:"user,omitempty"`
-	OS              string   `yaml:"os,omitempty" json:"os,omitempty"`
-	KeyFile         string   `yaml:"keyFile,omitempty" json:"keyFile,omitempty"`
-	EncryptedPass   string   `yaml:"encryptedPassword,omitempty" json:"-"`
-	EncryptedKeyPass string  `yaml:"encryptedKeyPass,omitempty" json:"-"`
-	AIPolicy        string   `yaml:"aiPolicy" json:"aiPolicy"`
-	AIAllowlist     []string `yaml:"aiAllowlist,omitempty" json:"aiAllowlist,omitempty"`
-	AIAllowSudo     bool     `yaml:"aiAllowSudo,omitempty" json:"aiAllowSudo,omitempty"`
-	Tags            []string `yaml:"tags,omitempty" json:"tags,omitempty"`
-	Proxy           ProxySettings `yaml:"proxy,omitempty" json:"proxy"`
+	Alias            string        `yaml:"alias" json:"alias"`
+	Name             string        `yaml:"name,omitempty" json:"name,omitempty"`
+	Host             string        `yaml:"host,omitempty" json:"host,omitempty"`
+	Port             int           `yaml:"port,omitempty" json:"port,omitempty"`
+	User             string        `yaml:"user,omitempty" json:"user,omitempty"`
+	OS               string        `yaml:"os,omitempty" json:"os,omitempty"`
+	KeyFile          string        `yaml:"keyFile,omitempty" json:"keyFile,omitempty"`
+	EncryptedPass    string        `yaml:"encryptedPassword,omitempty" json:"-"`
+	EncryptedKeyPass string        `yaml:"encryptedKeyPass,omitempty" json:"-"`
+	AIPolicy         string        `yaml:"aiPolicy" json:"aiPolicy"`
+	AIAllowlist      []string      `yaml:"aiAllowlist,omitempty" json:"aiAllowlist,omitempty"`
+	AIAllowSudo      bool          `yaml:"aiAllowSudo,omitempty" json:"aiAllowSudo,omitempty"`
+	Tags             []string      `yaml:"tags,omitempty" json:"tags,omitempty"`
+	Proxy            ProxySettings `yaml:"proxy,omitempty" json:"proxy"`
 	// Password 仅表单入参，不落盘
 	Password      string `yaml:"-" json:"password,omitempty"`
 	KeyPassphrase string `yaml:"-" json:"keyPassphrase,omitempty"`
@@ -197,7 +197,10 @@ func (s *Service) writeServers(list []Server) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(join(root, serversFile), b, 0600)
+	if err := os.WriteFile(join(root, serversFile), b, 0600); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (s *Service) ListServerAliases() []string {

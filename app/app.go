@@ -19,14 +19,14 @@ type App struct {
 	ctx    context.Context
 	mcpSvc *mcp.Service
 
-	winRestoreMu     sync.Mutex
-	chromeMaximised  bool
-	winRestoreSaved  bool
-	winRestoreX      int
-	winRestoreY      int
-	winRestoreW      int
-	winRestoreH      int
-	lastWinToggleAt  time.Time
+	winRestoreMu    sync.Mutex
+	chromeMaximised bool
+	winRestoreSaved bool
+	winRestoreX     int
+	winRestoreY     int
+	winRestoreW     int
+	winRestoreH     int
+	lastWinToggleAt time.Time
 }
 
 func NewApp() *App {
@@ -43,9 +43,31 @@ func (a *App) startup(ctx context.Context) {
 		installMacAppTerminateHook()
 	}()
 	a.applyWindowTheme(a.GetThemeSettings().Mode)
+	migrateLegacyAutoStart()
+	cleanupUpdateLeftovers()
+	// 更新后看门狗：新版本连续两次启动都没能确认稳定，就回滚到上一版本。
+	if backup, _ := RollbackUnstableUpdate(); backup != "" {
+		go func() {
+			time.Sleep(300 * time.Millisecond)
+			if err := relaunchRolledBack(backup); err != nil {
+				data.AppLogf("[update] 回滚版本启动失败: %v", err)
+				return
+			}
+			markAllowQuit()
+			wailsRuntime.Quit(a.ctx)
+		}()
+		return
+	}
 	a.startMCP()
 	a.startVaultIdleWatcher()
 	a.emitVaultStatus()
+	a.syncPreventSleepFromSettings()
+	a.autoCheckUpdate()
+	// 能正常跑到这里说明新版本可用，20 秒后清除 pending 并删除回滚备份。
+	go func() {
+		time.Sleep(20 * time.Second)
+		ConfirmUpdateStable()
+	}()
 }
 
 func (a *App) startVaultIdleWatcher() {
@@ -66,6 +88,7 @@ func (a *App) startVaultIdleWatcher() {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	_ = a.applyPreventSleep(false)
 	a.stopMCP()
 }
 
@@ -304,20 +327,11 @@ func (a *App) ResolveMCPApproval(id string, allow bool, reason string) error {
 	return a.mcpSvc.ResolveApproval(id, allow, reason)
 }
 
-func (a *App) ResolveMCPApprovalBatch(ids []string, allow bool, reason string) error {
+func (a *App) ResolveMCPApprovalBatch(ids []string, allow bool, reason string) (mcp.ApprovalBatchResult, error) {
 	if a.mcpSvc == nil {
-		return fmt.Errorf("MCP 服务未初始化")
+		return mcp.ApprovalBatchResult{}, fmt.Errorf("MCP 服务未初始化")
 	}
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		if err := a.mcpSvc.ResolveApproval(id, allow, reason); err != nil {
-			return err
-		}
-	}
-	return nil
+	return a.mcpSvc.ResolveApprovalBatch(ids, allow, reason), nil
 }
 
 // GetMCPApprovalContext 审批页上下文：该服务器/库最近审计
@@ -583,6 +597,17 @@ func (a *App) emitVaultStatus() {
 	if a.ctx != nil {
 		wailsRuntime.EventsEmit(a.ctx, "vault:status", crypto.GetStatus())
 	}
+}
+
+// RetryVaultInit 重新初始化凭据库：钥匙串短暂不可用（如刚登录系统）时，
+// 用户可在「凭据库」页点「重新初始化」，不用重启应用。
+func (a *App) RetryVaultInit() error {
+	err := crypto.InitVault()
+	if err != nil {
+		data.AppLogf("[vault] 重新初始化失败: %v", err)
+	}
+	a.emitVaultStatus()
+	return err
 }
 
 func (a *App) TrustHostKey(host string, port int, fingerprint string, persistent bool) error {

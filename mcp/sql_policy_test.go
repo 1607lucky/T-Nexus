@@ -7,9 +7,9 @@ import (
 
 func TestSQLReadonlyClassification(t *testing.T) {
 	cases := []struct {
-		sql  string
-		ro   bool
-		mut  bool
+		sql string
+		ro  bool
+		mut bool
 	}{
 		{"SELECT 1", true, false},
 		{"WITH x AS (SELECT 1) SELECT * FROM x", true, false},

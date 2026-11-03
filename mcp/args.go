@@ -86,6 +86,25 @@ type EvaluateSkillsArgs struct {
 	Limit  *int64  `json:"limit,omitempty" jsonschema:"有 prompt 时最多返回几条命中，默认 5，上限 10；无 prompt 列目录时忽略。"`
 }
 
+// ListServersArgs list_servers 的过滤与分页参数（全部可选；参数为空时行为不变）
+type ListServersArgs struct {
+	Query  *string `json:"query,omitempty" jsonschema:"可选。关键字，空格分词后逐个匹配别名/名称/主机/用户/系统/标签（不区分大小写）。"`
+	Tag    *string `json:"tag,omitempty" jsonschema:"可选。只返回带该标签的服务器（整值匹配，不区分大小写）。"`
+	Policy *string `json:"policy,omitempty" jsonschema:"可选。按 AI 策略过滤：readonly / approval / allowlist / trusted。"`
+	Limit  *int    `json:"limit,omitempty" jsonschema:"可选。本页最多返回几条，默认 50，上限 200。"`
+	Offset *int    `json:"offset,omitempty" jsonschema:"可选。跳过前多少条（分页用），默认 0。"`
+}
+
+// ListDatabasesArgs list_databases 的过滤与分页参数（全部可选；参数为空时行为不变）
+type ListDatabasesArgs struct {
+	Query  *string `json:"query,omitempty" jsonschema:"可选。关键字，空格分词后逐个匹配别名/名称/引擎/主机/用户/库名/标签（不区分大小写）。"`
+	Tag    *string `json:"tag,omitempty" jsonschema:"可选。只返回带该标签的数据库（整值匹配，不区分大小写）。"`
+	Engine *string `json:"engine,omitempty" jsonschema:"可选。按引擎过滤：mysql / postgres / redis / sqlite。"`
+	Policy *string `json:"policy,omitempty" jsonschema:"可选。按 AI 策略过滤：readonly / approval / allowlist / trusted。"`
+	Limit  *int    `json:"limit,omitempty" jsonschema:"可选。本页最多返回几条，默认 50，上限 200。"`
+	Offset *int    `json:"offset,omitempty" jsonschema:"可选。跳过前多少条（分页用），默认 0。"`
+}
+
 type NameOnly struct {
 	Name string `json:"name" jsonschema:"名字（不带 .md 后缀；仅字母数字 . _ -）"`
 }
@@ -179,11 +198,11 @@ type DbDescribeArgs struct {
 }
 
 type DbQueryArgs struct {
-	DB          string  `json:"db" jsonschema:"数据库别名。"`
-	SQL         string  `json:"sql" jsonschema:"只读 SQL（SELECT/WITH/SHOW/DESCRIBE/EXPLAIN）。"`
-	MaxRows     *int64  `json:"max_rows,omitempty" jsonschema:"最大返回行数，默认 200，上限 2000。"`
-	TimeoutSecs *int64  `json:"timeout_secs,omitempty" jsonschema:"语句超时秒数，默认 30。"`
-	Params      []any   `json:"params,omitempty" jsonschema:"可选绑定参数（? / $n）。"`
+	DB          string `json:"db" jsonschema:"数据库别名。"`
+	SQL         string `json:"sql" jsonschema:"只读 SQL（SELECT/WITH/SHOW/DESCRIBE/EXPLAIN）。"`
+	MaxRows     *int64 `json:"max_rows,omitempty" jsonschema:"最大返回行数，默认 200，上限 2000。"`
+	TimeoutSecs *int64 `json:"timeout_secs,omitempty" jsonschema:"语句超时秒数，默认 30。"`
+	Params      []any  `json:"params,omitempty" jsonschema:"可选绑定参数（? / $n）。"`
 }
 
 type DbExecArgs struct {

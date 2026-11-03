@@ -21,8 +21,8 @@ type ThemeSettings struct {
 
 func DefaultThemeSettings() ThemeSettings {
 	return ThemeSettings{
-		Mode:            "light",
-		UiAccent:        "blue",
+		Mode:            "dark",
+		UiAccent:        "teal",
 		TerminalPreset:  "classic",
 		UiFontFamily:    "system",
 		UiFontSize:      14,
@@ -73,10 +73,10 @@ func SaveThemeSettings(s ThemeSettings) error {
 // NormalizeThemeSettings 补全默认值
 func NormalizeThemeSettings(settings *ThemeSettings) {
 	if settings.Mode == "" {
-		settings.Mode = "light"
+		settings.Mode = "dark"
 	}
 	if settings.UiAccent == "" {
-		settings.UiAccent = "blue"
+		settings.UiAccent = "teal"
 	}
 	if settings.TerminalPreset == "" {
 		settings.TerminalPreset = "classic"

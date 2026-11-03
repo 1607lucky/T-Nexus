@@ -10,6 +10,16 @@ var auditSecretKeys = map[string]struct{}{
 	"fields": {}, "value": {}, "password": {}, "token": {},
 	"secrets": {}, "secret": {}, "installscript": {},
 	"template": {}, "script": {}, "keypassphrase": {},
+	"passwd": {}, "passphrase": {}, "apikey": {}, "api_key": {},
+	"accesskey": {}, "access_key": {}, "privatekey": {}, "private_key": {},
+	"credential": {}, "credentials": {}, "auth": {},
+}
+
+// auditSecretContains 键名包含这些片段即视为敏感，用于 variables / env 这类自由命名
+var auditSecretContains = []string{
+	"password", "passwd", "passphrase", "secret", "token",
+	"apikey", "api_key", "accesskey", "access_key",
+	"privatekey", "private_key", "credential",
 }
 
 func sanitizeAuditParams(params any) string {
@@ -37,7 +47,7 @@ func redactJSONValue(v *any, key string) {
 		return
 	}
 	lk := strings.ToLower(key)
-	if _, secret := auditSecretKeys[lk]; secret || strings.Contains(lk, "password") || strings.Contains(lk, "secret") || strings.Contains(lk, "token") {
+	if _, secret := auditSecretKeys[lk]; secret || looksSecretKey(lk) {
 		switch (*v).(type) {
 		case string:
 			*v = "[REDACTED]"
@@ -61,4 +71,14 @@ func redactJSONValue(v *any, key string) {
 			t[i] = c
 		}
 	}
+}
+
+// looksSecretKey 键名含密钥特征（用于 variables / env 这类自由命名的键）
+func looksSecretKey(lk string) bool {
+	for _, s := range auditSecretContains {
+		if strings.Contains(lk, s) {
+			return true
+		}
+	}
+	return false
 }

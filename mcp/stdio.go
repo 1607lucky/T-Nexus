@@ -10,6 +10,8 @@ import (
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"TNexus/crypto"
 )
 
 // RunStdio 以 stdio 运行 MCP（Claude Code / Codex / OpenCode；Cursor 走 HTTP）
@@ -18,6 +20,10 @@ func RunStdio() error {
 		_, _ = fmt.Fprintln(os.Stderr, "检测到桌面 T-Nexus MCP HTTP 已在运行。stdio 是独立进程，审批弹窗在桌面应用里；Cursor 请走 HTTP 接入。其它客户端若需审批 UI，请保持桌面应用开启。")
 	}
 	s := newService()
+	// 侧车没有界面：审批转交桌面应用，由人在 UI 里决定
+	s.approvals.SetForwarder(newDesktopApprovalForwarder())
+	// 侧车拿不到 DEK：加解密转交桌面，解锁状态也以桌面为准
+	crypto.SetRemoteCipher(&desktopCipher{})
 	return s.mcp.Run(context.Background(), &mcpsdk.StdioTransport{})
 }
 

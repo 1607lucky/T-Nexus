@@ -34,9 +34,19 @@ if [ -f build/icons/tnexus-icon-tn-01-fullbleed.png ]; then
   go run ./scripts/round-appicon.go || echo "警告: 圆角图标生成失败，继续使用现有 appicon.png"
 fi
 
+# 版本号：APP_VERSION > 最近的 git tag > wails.json；
+# 顺便同步 wails.json 的 productVersion，包信息与内置版本就不会各写各的
+echo "解析版本号..."
+VERSION=$(sh ./scripts/version.sh --apply)
+if [ -z "$VERSION" ]; then
+    echo "错误: 版本号解析失败"
+    exit 1
+fi
+echo "版本号: ${VERSION}"
+
 # 构建应用
 echo "构建应用..."
-wails build
+wails build -ldflags "-X TNexus/version.Value=${VERSION}"
 
 if [ $? -eq 0 ]; then
     echo "构建成功!"

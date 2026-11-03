@@ -19,11 +19,13 @@ const (
 type AppSettings struct {
 	// CloseAction: minimize | quit，默认 minimize
 	CloseAction string `yaml:"closeAction" json:"closeAction"`
+	// PreventSleep 防止系统空闲睡眠（流水线长时间运行/定时触发时用）
+	PreventSleep bool `yaml:"preventSleep" json:"preventSleep"`
 }
 
 // DefaultAppSettings 默认设置
 func DefaultAppSettings() AppSettings {
-	return AppSettings{CloseAction: CloseActionMinimize}
+	return AppSettings{CloseAction: CloseActionMinimize, PreventSleep: false}
 }
 
 func appSettingsPath() (string, error) {

@@ -27,6 +27,8 @@ type ApprovalItem struct {
 	ExpiresAt     string `json:"expiresAt"`
 	RemainingSecs int    `json:"remainingSecs"`
 	IsDanger      bool   `json:"isDanger"`
+	// Pipeline 为流水线类工具的可视化预览（新建/更新/删除/运行），其他工具为空
+	Pipeline *PipelineApprovalPreview `json:"pipeline,omitempty"`
 }
 
 type approvalDecision struct {
@@ -46,6 +48,8 @@ type ApprovalHub struct {
 	emit      func(event string, data any)
 	onTimeout func(ApprovalItem)
 	timeout   time.Duration
+	// forward 非空时把审批转交桌面应用（stdio 侧车用）
+	forward ApprovalForwarder
 }
 
 func newApprovalHub() *ApprovalHub {
@@ -90,6 +94,16 @@ func (h *ApprovalHub) List() []ApprovalItem {
 	return out
 }
 
+// emitResolved 广播审批结束。超时/取消也要发：否则界面只能靠轮询才知道条目已失效。
+func (h *ApprovalHub) emitResolved(id, decision string) {
+	h.mu.Lock()
+	emit := h.emit
+	h.mu.Unlock()
+	if emit != nil {
+		emit("approval:resolved", map[string]any{"id": id, "decision": decision})
+	}
+}
+
 func (h *ApprovalHub) Resolve(id string, allow bool, reason string) error {
 	h.mu.Lock()
 	p, ok := h.pending[id]
@@ -98,48 +112,69 @@ func (h *ApprovalHub) Resolve(id string, allow bool, reason string) error {
 		return fmt.Errorf("审批项不存在或已结束")
 	}
 	delete(h.pending, id)
-	emit := h.emit
 	h.mu.Unlock()
 	select {
 	case p.ch <- approvalDecision{allow: allow, rejectReason: reason}:
 	default:
 	}
-	if emit != nil {
-		dec := "denied"
-		if allow {
-			dec = "approved"
-		}
-		emit("approval:resolved", map[string]any{"id": id, "decision": dec})
+	dec := "denied"
+	if allow {
+		dec = "approved"
 	}
+	h.emitResolved(id, dec)
 	return nil
 }
 
-func (h *ApprovalHub) Request(ctx context.Context, tool, server, preview, paramsJSON, source, reason string, isDanger bool) (bool, string, error) {
+// ApprovalRequest 一次待审批操作的完整描述。
+// stdio 侧车会把它原样转交给桌面应用，让审批弹窗出现在有 UI 的一端。
+type ApprovalRequest struct {
+	Tool       string                   `json:"tool"`
+	Server     string                   `json:"server"`
+	Preview    string                   `json:"preview"`
+	ParamsJSON string                   `json:"paramsJson"`
+	Source     string                   `json:"source"`
+	Reason     string                   `json:"reason"`
+	IsDanger   bool                     `json:"isDanger"`
+	Pipeline   *PipelineApprovalPreview `json:"pipeline,omitempty"`
+}
+
+// ApprovalForwarder 把审批转交给 T-Nexus 桌面应用处理。
+// stdio 侧车没有界面，自己排队只会在超时后被自动拒绝，必须由桌面端出审批。
+type ApprovalForwarder func(ctx context.Context, req ApprovalRequest) (allow bool, reason string, err error)
+
+// SetForwarder 设置远程审批转发器（仅 stdio 侧车使用；桌面端保持为空，走本地审批队列）
+func (h *ApprovalHub) SetForwarder(fn ApprovalForwarder) {
+	h.mu.Lock()
+	h.forward = fn
+	h.mu.Unlock()
+}
+
+// Enqueue 入队并立即返回审批 id 与决策通道，由调用方自行等待结果（远程审批用）
+func (h *ApprovalHub) Enqueue(req ApprovalRequest) (string, <-chan approvalDecision) {
 	h.mu.Lock()
 	timeout := h.timeout
 	id := "ap_" + uuid.NewString()[:8]
 	now := time.Now()
 	expires := now.Add(timeout)
-	intent := intentFromJSON(paramsJSON)
 	item := ApprovalItem{
 		ID:         id,
-		Tool:       tool,
-		ToolDesc:   toolDescription(tool),
-		Server:     server,
-		Preview:    preview,
-		Summary:    clip(preview, 200),
-		Intent:     intent,
-		ParamsJSON: clip(paramsJSON, 4000),
-		Source:     source,
-		Reason:     reason,
+		Tool:       req.Tool,
+		ToolDesc:   toolDescription(req.Tool),
+		Server:     req.Server,
+		Preview:    req.Preview,
+		Summary:    clip(req.Preview, 200),
+		Intent:     intentFromJSON(req.ParamsJSON),
+		ParamsJSON: clip(req.ParamsJSON, 4000),
+		Source:     req.Source,
+		Reason:     req.Reason,
 		CreatedAt:  now.Format(time.RFC3339),
 		ExpiresAt:  expires.Format(time.RFC3339),
-		IsDanger:   isDanger,
+		IsDanger:   req.IsDanger,
+		Pipeline:   req.Pipeline,
 	}
 	p := &pendingApproval{item: item, expiresAt: expires, ch: make(chan approvalDecision, 1)}
 	h.pending[id] = p
 	emit := h.emit
-	onTimeout := h.onTimeout
 	h.mu.Unlock()
 
 	if emit != nil {
@@ -149,24 +184,81 @@ func (h *ApprovalHub) Request(ctx context.Context, tool, server, preview, params
 		emit("approval:queued", m)
 		emit("mcp:approval", m)
 	}
+	return id, p.ch
+}
+
+// PendingItem 取一条待审批项（远程审批查询状态用）
+func (h *ApprovalHub) PendingItem(id string) (ApprovalItem, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	p, ok := h.pending[id]
+	if !ok {
+		return ApprovalItem{}, false
+	}
+	return p.item, true
+}
+
+func (h *ApprovalHub) Request(ctx context.Context, tool, server, preview, paramsJSON, source, reason string, isDanger bool, pipePreview *PipelineApprovalPreview) (bool, string, error) {
+	req := ApprovalRequest{
+		Tool: tool, Server: server, Preview: preview, ParamsJSON: paramsJSON,
+		Source: source, Reason: reason, IsDanger: isDanger, Pipeline: pipePreview,
+	}
+	h.mu.Lock()
+	fwd := h.forward
+	h.mu.Unlock()
+	// 侧车：交给桌面端审批；桌面端不可达时直接报错，避免空转到超时
+	if fwd != nil {
+		allow, remoteReason, err := fwd(ctx, req)
+		if err != nil {
+			return false, "", err
+		}
+		if !allow {
+			why := "用户拒绝了该操作"
+			if remoteReason != "" {
+				why = why + ": " + remoteReason
+			}
+			return false, why, wrapErr("[denied]", why)
+		}
+		return true, reason + " → 人工已批准", nil
+	}
+
+	id, ch := h.Enqueue(req)
+	h.mu.Lock()
+	timeout := h.timeout
+	onTimeout := h.onTimeout
+	item := ApprovalItem{}
+	if p, ok := h.pending[id]; ok {
+		item = p.item
+	}
+	h.mu.Unlock()
 
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	select {
 	case <-ctx.Done():
 		h.mu.Lock()
+		_, existed := h.pending[id]
 		delete(h.pending, id)
 		h.mu.Unlock()
+		if existed {
+			h.emitResolved(id, "cancelled")
+		}
 		return false, "", wrapErr("[cancelled]", "审批已取消")
 	case <-timer.C:
 		h.mu.Lock()
+		_, existed := h.pending[id]
 		delete(h.pending, id)
 		h.mu.Unlock()
+		if !existed {
+			// 已被人工处理：Resolve 已经发过 resolved 事件，这里不重复报
+			return false, "", wrapErr("[denied]", "审批已结束")
+		}
 		if onTimeout != nil {
 			onTimeout(item)
 		}
+		h.emitResolved(id, "expired")
 		return false, "", wrapErr("[denied]", "审批超时，已自动拒绝")
-	case d := <-p.ch:
+	case d := <-ch:
 		if !d.allow {
 			why := "用户拒绝了该操作"
 			if d.rejectReason != "" {
@@ -199,4 +291,34 @@ func intentFromJSON(paramsJSON string) string {
 		return strings.TrimSpace(v)
 	}
 	return ""
+}
+
+// ApprovalBatchResult 批量审批结果：单项失败（例如已超时、已被其他窗口处理）
+// 不影响其余项，调用方据此提示部分成功。
+type ApprovalBatchResult struct {
+	Resolved int      `json:"resolved"`
+	Failed   int      `json:"failed"`
+	Errors   []string `json:"errors,omitempty"`
+}
+
+// ResolveApprovalBatch 逐条处理审批，不在第一个错误处中断
+func (s *Service) ResolveApprovalBatch(ids []string, allow bool, reason string) ApprovalBatchResult {
+	var out ApprovalBatchResult
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if err := s.approvals.Resolve(id, allow, reason); err != nil {
+			out.Failed++
+			if len(out.Errors) < 5 {
+				out.Errors = append(out.Errors, err.Error())
+			}
+			continue
+		}
+		out.Resolved++
+	}
+	return out
 }

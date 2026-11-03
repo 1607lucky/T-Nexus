@@ -30,6 +30,8 @@ flowchart TB
     MCP["mcp：工具注册与调用入口"]
     Policy["policy：档位 / 黑名单 / 可见域"]
     Approval["approval：队列与人审"]
+    Governor["governance：限流 / 配额 / 审批记忆"]
+    Notify["notify：通知中心"]
     Audit["audit：结构化日志"]
     Vault["vault：加密凭据"]
     Skills["skills：SKILL.md 库"]
@@ -41,8 +43,10 @@ flowchart TB
   CLI -->|"--mcp-stdio + TOKEN env"| MCP
   UI --> AppLayer
   MCP --> Policy
+  Policy --> Governor
   Policy -->|需审批| Approval
   Approval --> UI
+  Governor --> Notify
   MCP --> Vault
   MCP --> Skills
   MCP --> ConnSSH
@@ -55,9 +59,10 @@ flowchart TB
 ### 调用链（一次改动型 MCP）
 
 1. Agent 经 HTTP Bearer 或 stdio Token 调用工具（如 `ssh_exec` / `db_exec`），改动型填 `intent`。  
-2. Token 作用域 → 全局 `aiMode` → 目标 `aiPolicy` / 黑名单。  
-3. 需审批则弹窗（默认 300s 超时拒绝）；通过后执行。  
-4. 结果经 Redactor；审计落盘（无明文秘密）。
+2. Token 作用域 → 速率/日配额（`ratelimit.go`）→ 全局 `aiMode` → 目标 `aiPolicy` / 黑名单。  
+3. 需审批则弹窗（默认 300s 超时拒绝）；非高危同类操作可命中限时审批记忆（`approval_memory.go`）直接放行。  
+4. 通过后执行；长任务按客户端 `progressToken` 推 `notifications/progress`。  
+5. 结果经 Redactor；审计落盘（无明文秘密）并实时推送到界面；拦截/审批积压/流水线失败写入通知中心。
 
 ## 3. 建议目录结构
 
@@ -67,13 +72,22 @@ flowchart TB
 T-Nexus/
 ├── main.go                 # 优先处理 --mcp-stdio；再启 Wails
 ├── app/
-│   └── mcp.go              # Wails：Status/Settings/Token/Approve
+│   ├── mcp.go              # Wails：Status/Settings/Token/Approve
+│   └── mcp_ops.go          # Wails：工具目录/审计统计/通知/用量/调度
 ├── mcp/                    # ★ HTTP+stdio、gate、vault、skills、audit…
 │   ├── server.go           # Streamable HTTP、Instructions、Snippets
 │   ├── stdio.go            # RunStdio / HasStdioFlag
 │   ├── tokens.go           # scoped Token（SHA256）
 │   ├── policy.go / security.go
-│   ├── tools_*.go          # ssh / sftp / vault / db（新增）
+│   ├── toolmeta.go         # 工具中文名 / annotations / 人侧目录
+│   ├── resources.go        # MCP Resources：技能目录与正文
+│   ├── progress.go         # 长任务 notifications/progress 上报
+│   ├── gate.go             # 档位判定 + 限流 + 审批记忆
+│   ├── approval_memory.go  # 限时审批记忆
+│   ├── ratelimit.go        # 每分钟速率 + 日配额
+│   ├── notify.go           # 应用内通知（铃铛 + 抽屉）
+│   ├── tools_*.go          # ssh / sftp / vault / db / pipeline
+│   ├── pipeline_schedule.go# cron 定时调度（仅人可设）
 │   ├── clients.go / cursor.go
 │   └── dir.go              # ~/.t-nexus/mcp/
 ├── crypto/
@@ -98,7 +112,12 @@ T-Nexus/
     ├── vault.yaml            # 服务凭据（无 MCP 明文出口）
     ├── sensitive_vault.yaml  # 出口脱敏被动捕获（可选）
     ├── audit.jsonl
+    ├── notifications.yaml    # 通知中心（保留最近 200 条，含已读标记）
+    ├── usage.yaml            # 每 Token 每日调用计数（日配额判定）
     ├── runtime.json          # 端口/PID；不落 Token 明文
+    ├── pipelines.yaml        # 流水线定义（含人工设置的 schedule）
+    ├── pipeline_guards.yaml  # 流水线完整性基线（平台写入；检测平台外改动、记录 AI 运行授权）
+    ├── pipeline_runs.yaml    # 运行历史（保留最近 30 条）
     ├── skills-user/
     └── experience/
 ```
@@ -119,17 +138,22 @@ T-Nexus/
 
 ## 6. 前端页面（人用，精简）
 
-1. **MCP 接入** — 开关、端口、局域网、一键装客户端、Token 签发/作用域、片段复制（对齐 `McpAccessView`）  
+1. **MCP 接入** — 开关、端口、局域网、一键装客户端、Token 签发/作用域、片段复制；护栏与配额；AI 可用工具目录（对齐 `McpAccessView`）  
 2. **服务器 / 数据库** — 凭证 CRUD、测连、单机/单库 `aiPolicy`  
 3. **Vault** — 服务凭据元数据；敏感库转正（可选）  
 4. **审批** — 队列弹窗（`McpApprovalDialog`）  
-5. **审计** — 筛选、导出、保留策略  
+5. **审计** — 筛选、导出、保留策略；统计聚合与实时追加  
 6. **Skills** — 内置/用户目录  
+7. **流水线** — 列表选择后进入画布式编辑（阶段串行、阶段内任务并行），运行历史、实时状态、定时调度与并发上限
+8. **通知中心** — 右上铃铛 + 抽屉，汇总审批积压/超时、危险拦截、流水线失败、限流（`NotificationCenter`）  
 
-**不做**：xterm、分屏、广播、任务流水线主 UI。
+**不做**：xterm、分屏、广播。
 
 ## 7. 事件约定（Wails）
 
 - `mcp:status-changed`  
 - 审批相关：`approval:requested` / `approval:resolved`  
+- 审计：`audit:appended`（新记录，界面按时间增量插入）  
+- 通知：`notify:new`（铃铛角标与抽屉）  
+- 流水线：`pipeline:changed` / `pipeline:run`  
 - `config:changed`

@@ -165,6 +165,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { friendlyError } from '../utils/errorMessage'
 import * as App from '../../wailsjs/go/app/App'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
@@ -444,7 +445,7 @@ async function save() {
     await load()
     ElMessage.success('已保存')
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '保存失败'))
+    ElMessage.error(friendlyError(e, '保存失败'))
   } finally {
     saving.value = false
   }
@@ -475,7 +476,7 @@ async function savePerms() {
     await load()
     ElMessage.success('AI 权限已保存')
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '保存失败'))
+    ElMessage.error(friendlyError(e, '保存失败'))
   } finally {
     permSaving.value = false
   }
@@ -497,10 +498,10 @@ async function testRow(alias) {
     if (res?.ok) {
       ElMessage.success(`连通成功 · ${res.engine || ''} ${res.version || ''}`)
     } else {
-      ElMessage.error(res?.error || '测连失败')
+      ElMessage.error(friendlyError(res?.error, '测连失败'))
     }
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '测连失败'))
+    ElMessage.error(friendlyError(e, '测连失败'))
   } finally {
     testing.value = false
   }
@@ -520,13 +521,8 @@ watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 </script>
 
 <style scoped>
-.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--app-bg); color: var(--app-text); }
-.page-head { padding: var(--app-space-panel-head); border-bottom: 1px solid var(--app-border); background: var(--app-panel-bg); }
-.head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.hub-main-title { margin: 0; font-size: 15px; font-weight: 600; }
-.page-desc { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); }
+.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: transparent; color: var(--app-text); }
 .page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); }
-.app-card { background: var(--app-panel-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius-panel); padding: 14px 16px; box-shadow: var(--app-surface-shadow); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .full-row { margin-top: 4px; }
 .form-hint { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); line-height: 1.45; }

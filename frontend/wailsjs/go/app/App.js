@@ -10,8 +10,32 @@ export function ApplicationMenu() {
   return window['go']['app']['App']['ApplicationMenu']();
 }
 
+export function CancelPipelineRun(arg1) {
+  return window['go']['app']['App']['CancelPipelineRun'](arg1);
+}
+
+export function CancelUpdateDownload() {
+  return window['go']['app']['App']['CancelUpdateDownload']();
+}
+
 export function ChangeVaultMasterPassword(arg1, arg2, arg3) {
   return window['go']['app']['App']['ChangeVaultMasterPassword'](arg1, arg2, arg3);
+}
+
+export function CheckAppUpdate(arg1) {
+  return window['go']['app']['App']['CheckAppUpdate'](arg1);
+}
+
+export function ClearMCPNotifications() {
+  return window['go']['app']['App']['ClearMCPNotifications']();
+}
+
+export function ClearSkippedUpdateVersion() {
+  return window['go']['app']['App']['ClearSkippedUpdateVersion']();
+}
+
+export function ConfirmPipelineModification(arg1) {
+  return window['go']['app']['App']['ConfirmPipelineModification'](arg1);
 }
 
 export function ConfirmQuit() {
@@ -20,6 +44,14 @@ export function ConfirmQuit() {
 
 export function DeleteDatabase(arg1) {
   return window['go']['app']['App']['DeleteDatabase'](arg1);
+}
+
+export function DeletePipeline(arg1) {
+  return window['go']['app']['App']['DeletePipeline'](arg1);
+}
+
+export function DeleteS3Storage(arg1) {
+  return window['go']['app']['App']['DeleteS3Storage'](arg1);
 }
 
 export function DeleteServer(arg1) {
@@ -46,6 +78,10 @@ export function ExportConfigBackup(arg1) {
   return window['go']['app']['App']['ExportConfigBackup'](arg1);
 }
 
+export function ExportDiagnostics() {
+  return window['go']['app']['App']['ExportDiagnostics']();
+}
+
 export function ExportMCPAudit(arg1, arg2) {
   return window['go']['app']['App']['ExportMCPAudit'](arg1, arg2);
 }
@@ -62,12 +98,24 @@ export function GetAppSettings() {
   return window['go']['app']['App']['GetAppSettings']();
 }
 
+export function GetPreventSleep() {
+  return window['go']['app']['App']['GetPreventSleep']();
+}
+
 export function GetAppVersion() {
   return window['go']['app']['App']['GetAppVersion']();
 }
 
+export function GetAutoStart() {
+  return window['go']['app']['App']['GetAutoStart']();
+}
+
 export function GetMCPApprovalContext(arg1) {
   return window['go']['app']['App']['GetMCPApprovalContext'](arg1);
+}
+
+export function GetMCPAuditStats(arg1) {
+  return window['go']['app']['App']['GetMCPAuditStats'](arg1);
 }
 
 export function GetMCPAuditStorage() {
@@ -76,6 +124,10 @@ export function GetMCPAuditStorage() {
 
 export function GetMCPGuidancePreview(arg1) {
   return window['go']['app']['App']['GetMCPGuidancePreview'](arg1);
+}
+
+export function GetMCPPromptCatalog() {
+  return window['go']['app']['App']['GetMCPPromptCatalog']();
 }
 
 export function GetMCPSettings() {
@@ -90,12 +142,40 @@ export function GetMCPStatus() {
   return window['go']['app']['App']['GetMCPStatus']();
 }
 
+export function GetMCPToolCatalog() {
+  return window['go']['app']['App']['GetMCPToolCatalog']();
+}
+
+export function GetMCPUsageToday() {
+  return window['go']['app']['App']['GetMCPUsageToday']();
+}
+
+export function GetPipeline(arg1) {
+  return window['go']['app']['App']['GetPipeline'](arg1);
+}
+
+export function GetPipelineRun(arg1) {
+  return window['go']['app']['App']['GetPipelineRun'](arg1);
+}
+
+export function GetPipelineYAML(arg1) {
+  return window['go']['app']['App']['GetPipelineYAML'](arg1);
+}
+
 export function GetSkillBody(arg1) {
   return window['go']['app']['App']['GetSkillBody'](arg1);
 }
 
 export function GetThemeSettings() {
   return window['go']['app']['App']['GetThemeSettings']();
+}
+
+export function GetUpdateDownloadState() {
+  return window['go']['app']['App']['GetUpdateDownloadState']();
+}
+
+export function GetUpdateSettings() {
+  return window['go']['app']['App']['GetUpdateSettings']();
 }
 
 export function GetVaultStatus() {
@@ -118,12 +198,20 @@ export function InstallCursorMCP(arg1) {
   return window['go']['app']['App']['InstallCursorMCP'](arg1);
 }
 
-export function InstallLocalUpdateAndRestart() {
-  return window['go']['app']['App']['InstallLocalUpdateAndRestart']();
+export function InstallDownloadedUpdate() {
+  return window['go']['app']['App']['InstallDownloadedUpdate']();
 }
 
 export function InstallMCPClient(arg1, arg2) {
   return window['go']['app']['App']['InstallMCPClient'](arg1, arg2);
+}
+
+export function InstallSkillFromURL(arg1, arg2, arg3) {
+  return window['go']['app']['App']['InstallSkillFromURL'](arg1, arg2, arg3);
+}
+
+export function InstallSkillMarketItem(arg1, arg2) {
+  return window['go']['app']['App']['InstallSkillMarketItem'](arg1, arg2);
 }
 
 export function IssueMCPToken(arg1) {
@@ -150,8 +238,28 @@ export function ListMCPCustomDangerPatterns() {
   return window['go']['app']['App']['ListMCPCustomDangerPatterns']();
 }
 
+export function ListMCPNotifications(arg1) {
+  return window['go']['app']['App']['ListMCPNotifications'](arg1);
+}
+
 export function ListMCPTokens() {
   return window['go']['app']['App']['ListMCPTokens']();
+}
+
+export function ListPipelineGates() {
+  return window['go']['app']['App']['ListPipelineGates']();
+}
+
+export function ListPipelineRuns(arg1, arg2) {
+  return window['go']['app']['App']['ListPipelineRuns'](arg1, arg2);
+}
+
+export function ListPipelines() {
+  return window['go']['app']['App']['ListPipelines']();
+}
+
+export function ListS3Storages() {
+  return window['go']['app']['App']['ListS3Storages']();
 }
 
 export function ListSensitiveItems() {
@@ -160,6 +268,10 @@ export function ListSensitiveItems() {
 
 export function ListServers() {
   return window['go']['app']['App']['ListServers']();
+}
+
+export function ListSkillMarket() {
+  return window['go']['app']['App']['ListSkillMarket']();
 }
 
 export function ListSkills() {
@@ -180,6 +292,38 @@ export function ListVaultItems(arg1) {
 
 export function LockVault() {
   return window['go']['app']['App']['LockVault']();
+}
+
+export function MarkMCPNotificationsRead(arg1) {
+  return window['go']['app']['App']['MarkMCPNotificationsRead'](arg1);
+}
+
+export function OpenAutoStartSettings() {
+  return window['go']['app']['App']['OpenAutoStartSettings']();
+}
+
+export function PipelineScheduleState(arg1) {
+  return window['go']['app']['App']['PipelineScheduleState'](arg1);
+}
+
+export function PreflightPipeline(arg1, arg2) {
+  return window['go']['app']['App']['PreflightPipeline'](arg1, arg2);
+}
+
+export function PresignS3URL(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['PresignS3URL'](arg1, arg2, arg3, arg4);
+}
+
+export function PreviewAuditEntry(arg1, arg2, arg3) {
+  return window['go']['app']['App']['PreviewAuditEntry'](arg1, arg2, arg3);
+}
+
+export function PreviewPipelineAudit(arg1, arg2) {
+  return window['go']['app']['App']['PreviewPipelineAudit'](arg1, arg2);
+}
+
+export function PreviewPipelineSchedule(arg1, arg2) {
+  return window['go']['app']['App']['PreviewPipelineSchedule'](arg1, arg2);
 }
 
 export function PromoteSensitiveItem(arg1) {
@@ -218,6 +362,14 @@ export function ResolveMCPApprovalBatch(arg1, arg2, arg3) {
   return window['go']['app']['App']['ResolveMCPApprovalBatch'](arg1, arg2, arg3);
 }
 
+export function ResolvePipelineGate(arg1, arg2, arg3) {
+  return window['go']['app']['App']['ResolvePipelineGate'](arg1, arg2, arg3);
+}
+
+export function RetryVaultInit() {
+  return window['go']['app']['App']['RetryVaultInit']();
+}
+
 export function RevealSensitiveItem(arg1) {
   return window['go']['app']['App']['RevealSensitiveItem'](arg1);
 }
@@ -226,8 +378,20 @@ export function RevokeMCPToken(arg1) {
   return window['go']['app']['App']['RevokeMCPToken'](arg1);
 }
 
+export function RunPipeline(arg1) {
+  return window['go']['app']['App']['RunPipeline'](arg1);
+}
+
+export function RunPipelineWithVars(arg1, arg2) {
+  return window['go']['app']['App']['RunPipelineWithVars'](arg1, arg2);
+}
+
 export function SaveAppSettings(arg1) {
   return window['go']['app']['App']['SaveAppSettings'](arg1);
+}
+
+export function SetPreventSleep(arg1) {
+  return window['go']['app']['App']['SetPreventSleep'](arg1);
 }
 
 export function SaveDatabase(arg1) {
@@ -240,6 +404,18 @@ export function SaveMCPCustomDangerPatterns(arg1) {
 
 export function SaveMCPSettings(arg1) {
   return window['go']['app']['App']['SaveMCPSettings'](arg1);
+}
+
+export function SavePipeline(arg1) {
+  return window['go']['app']['App']['SavePipeline'](arg1);
+}
+
+export function SavePipelineYAML(arg1, arg2) {
+  return window['go']['app']['App']['SavePipelineYAML'](arg1, arg2);
+}
+
+export function SaveS3Storage(arg1) {
+  return window['go']['app']['App']['SaveS3Storage'](arg1);
 }
 
 export function SaveServer(arg1) {
@@ -262,6 +438,18 @@ export function SelectKeyFile() {
   return window['go']['app']['App']['SelectKeyFile']();
 }
 
+export function SetAutoStart(arg1) {
+  return window['go']['app']['App']['SetAutoStart'](arg1);
+}
+
+export function SetPipelineSchedule(arg1, arg2, arg3, arg4, arg5, arg6) {
+  return window['go']['app']['App']['SetPipelineSchedule'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function SetUpdateAutoCheck(arg1) {
+  return window['go']['app']['App']['SetUpdateAutoCheck'](arg1);
+}
+
 export function SetUserSkillEnabled(arg1, arg2) {
   return window['go']['app']['App']['SetUserSkillEnabled'](arg1, arg2);
 }
@@ -274,12 +462,24 @@ export function SetVaultMasterPassword(arg1, arg2) {
   return window['go']['app']['App']['SetVaultMasterPassword'](arg1, arg2);
 }
 
+export function SkipUpdateVersion(arg1) {
+  return window['go']['app']['App']['SkipUpdateVersion'](arg1);
+}
+
+export function StartUpdateDownload() {
+  return window['go']['app']['App']['StartUpdateDownload']();
+}
+
 export function TestDatabaseConnection(arg1) {
   return window['go']['app']['App']['TestDatabaseConnection'](arg1);
 }
 
 export function TestMCPProxy(arg1, arg2) {
   return window['go']['app']['App']['TestMCPProxy'](arg1, arg2);
+}
+
+export function TestS3Storage(arg1) {
+  return window['go']['app']['App']['TestS3Storage'](arg1);
 }
 
 export function TestServerConnection(arg1) {
@@ -300,6 +500,10 @@ export function UninstallMCPClient(arg1) {
 
 export function UnlockVault(arg1) {
   return window['go']['app']['App']['UnlockVault'](arg1);
+}
+
+export function UnreadMCPNotificationCount() {
+  return window['go']['app']['App']['UnreadMCPNotificationCount']();
 }
 
 export function UpdateMCPToken(arg1) {

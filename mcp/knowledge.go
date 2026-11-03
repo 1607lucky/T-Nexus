@@ -26,7 +26,7 @@ type builtinSkill struct {
 type Knowledge struct{}
 
 func newKnowledge() *Knowledge {
-	_ = mustSubdir(userSkillsDir)
+	mustSubdir(userSkillsDir)
 	return &Knowledge{}
 }
 

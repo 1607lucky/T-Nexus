@@ -4,6 +4,8 @@ import (
 	"os"
 	"time"
 
+	"TNexus/data"
+
 	"gopkg.in/yaml.v3"
 )
 
@@ -21,7 +23,9 @@ func loadSettings() Settings {
 	}
 	b, err := os.ReadFile(join(root, settingsFile))
 	if err != nil {
-		_ = saveSettings(s)
+		if err := saveSettings(s); err != nil {
+			data.AppLogf("[settings] 初始化默认设置失败: %v", err)
+		}
 		return s
 	}
 	_ = yaml.Unmarshal(b, &s)
@@ -40,7 +44,21 @@ func loadSettings() Settings {
 	if s.RedactionTTLDays <= 0 {
 		s.RedactionTTLDays = 30
 	}
+	s.RateLimitPerMin = clampInt(s.RateLimitPerMin, 0, 6000)
+	s.DailyCallQuota = clampInt(s.DailyCallQuota, 0, 1000000)
+	s.ApprovalRememberMins = clampInt(s.ApprovalRememberMins, 0, 240)
+	s.PipelineMaxConcurrent = clampInt(s.PipelineMaxConcurrent, 1, 20)
 	return s
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }
 
 func saveSettings(s Settings) error {
@@ -66,6 +84,9 @@ func defaultSettings() Settings {
 		ApprovalTimeoutSecs:       300,
 		OutboundAllowlistDisabled: false,
 		RedactionTTLDays:          30,
+		PipelineMaxConcurrent:     3,
+		NotifyBlocked:             true,
+		NotifyPipelineFail:        true,
 	}
 }
 
@@ -81,10 +102,22 @@ type Settings struct {
 	AuditRetentionDays  int    `yaml:"auditRetentionDays" json:"auditRetentionDays"`
 	ApprovalTimeoutSecs int    `yaml:"approvalTimeoutSecs,omitempty" json:"approvalTimeoutSecs,omitempty"`
 
-	OutboundAllowlistDisabled bool     `yaml:"outboundAllowlistDisabled" json:"outboundAllowlistDisabled"`
-	OutboundHosts             []string `yaml:"outboundHosts,omitempty" json:"outboundHosts"`
-	RedactionTTLDays          int      `yaml:"redactionTTLDays" json:"redactionTTLDays"`
-	CustomDangerPatterns      []string `yaml:"customDangerPatterns,omitempty" json:"customDangerPatterns"`
+	// RateLimitPerMin 单个 Token 每分钟工具调用上限；0 表示不限
+	RateLimitPerMin int `yaml:"rateLimitPerMin,omitempty" json:"rateLimitPerMin"`
+	// DailyCallQuota 单个 Token 每日工具调用配额；0 表示不限
+	DailyCallQuota int `yaml:"dailyCallQuota,omitempty" json:"dailyCallQuota"`
+	// ApprovalRememberMins 审批通过后同类操作免问的分钟数；0 表示逐次审批
+	ApprovalRememberMins int `yaml:"approvalRememberMins,omitempty" json:"approvalRememberMins"`
+	// PipelineMaxConcurrent 同时运行的流水线上限
+	PipelineMaxConcurrent int `yaml:"pipelineMaxConcurrent,omitempty" json:"pipelineMaxConcurrent"`
+	// 通知开关：危险命令命中 / 流水线失败
+	NotifyBlocked      bool `yaml:"notifyBlocked" json:"notifyBlocked"`
+	NotifyPipelineFail bool `yaml:"notifyPipelineFail" json:"notifyPipelineFail"`
+
+	OutboundAllowlistDisabled bool          `yaml:"outboundAllowlistDisabled" json:"outboundAllowlistDisabled"`
+	OutboundHosts             []string      `yaml:"outboundHosts,omitempty" json:"outboundHosts"`
+	RedactionTTLDays          int           `yaml:"redactionTTLDays" json:"redactionTTLDays"`
+	CustomDangerPatterns      []string      `yaml:"customDangerPatterns,omitempty" json:"customDangerPatterns"`
 	Proxy                     ProxySettings `yaml:"proxy,omitempty" json:"proxy"`
 }
 

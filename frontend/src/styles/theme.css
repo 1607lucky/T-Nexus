@@ -1,151 +1,98 @@
-:root {
-  /* 浅色：灰画布 → 白面板 → 白卡片，用 inset 拉开列表区层次 */
-  --app-bg: #eef1f6;
-  --app-panel-bg: #ffffff;
-  --app-inset-bg: #e8ecf3;
-  --app-text: #1f2937;
-  --app-text-secondary: #4b5563;
-  --app-text-muted: #6b7280;
-  --app-border: #dde3ec;
-  --app-card-bg: #ffffff;
-  --app-card-border: #e2e8f0;
-  --app-card-active-bg: color-mix(in srgb, var(--app-accent-color, #409eff) 8%, #ffffff);
-  --app-card-hover-shadow: color-mix(in srgb, var(--app-accent-color, #409eff) 14%, transparent);
-  --app-accent-color: #409eff;
-  --app-accent-bg: color-mix(in srgb, var(--app-accent-color) 12%, #ffffff);
-  --app-surface-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
-  --el-color-primary: var(--app-accent-color);
-  --el-color-primary-rgb: 64, 158, 255;
-  --el-color-primary-light-3: color-mix(in srgb, var(--app-accent-color) 70%, #ffffff);
-  --el-color-primary-light-5: color-mix(in srgb, var(--app-accent-color) 50%, #ffffff);
-  --el-color-primary-light-7: color-mix(in srgb, var(--app-accent-color) 30%, #ffffff);
-  --el-color-primary-light-8: color-mix(in srgb, var(--app-accent-color) 20%, #ffffff);
-  --el-color-primary-light-9: color-mix(in srgb, var(--app-accent-color) 10%, #ffffff);
-  --el-color-primary-dark-2: color-mix(in srgb, var(--app-accent-color) 80%, #000000);
-  --terminal-bg: #1e1e1e;
-  --terminal-fg: #d4d4d4;
-  --terminal-success: #67c23a;
-  --terminal-error: #f56c6c;
-  --terminal-progress: #409eff;
-  --terminal-search-highlight: #c9b27a;
-  --terminal-search-active: #1f6feb;
-  --step-bg: #f1f4f9;
-  --step-border: #e2e8f0;
+/* ==========================================================================
+   T-Nexus — 终端配色预设与平台外壳适配
+   主题令牌统一在 design-system.css；本文件只保留终端预设、平台标题栏规则。
+   ========================================================================== */
 
-  --app-radius-sm: 6px;
-  --app-radius-md: 8px;
-  --app-radius-lg: 10px;
-  --app-radius-xl: 12px;
-  --app-radius-panel: 14px;
-  --app-space-page: 28px 32px 24px;
-  --app-space-panel-head: 16px 18px 12px;
-  --app-space-panel-body: 14px 16px 18px;
-  --app-space-toolbar-gap: 8px;
-  --app-content-narrow: 520px;
-  --app-content-dialog: 560px;
-
-  /* Shell 底部 chrome：介于终端与纯白面板之间，减轻硬切 */
-  --shell-chrome-bg: #f3f5f9;
-  --shell-chrome-bg-2: #eceff4;
-  --shell-chrome-fg: var(--app-text);
-  --shell-chrome-muted: var(--app-text-muted);
-  --shell-chrome-border: color-mix(in srgb, var(--app-border) 72%, transparent);
-  --shell-chrome-divider: color-mix(in srgb, var(--app-border) 55%, transparent);
-  --shell-chrome-highlight: #ffffff;
-  --shell-chrome-hover: color-mix(in srgb, var(--app-text) 6%, var(--shell-chrome-bg));
-  --shell-chrome-tab-active-bg: #ffffff;
-  --shell-chrome-tab-active-fg: var(--app-text);
-}
-
-html.dark {
-  color-scheme: dark;
-  --app-bg: #141414;
-  --app-panel-bg: #1d1e1f;
-  --app-inset-bg: #18191a;
-  --app-text: #e5eaf3;
-  --app-text-secondary: #cfd3dc;
-  --app-text-muted: #a3a6ad;
-  --app-border: #414243;
-  --app-card-bg: #262727;
-  --app-card-border: #414243;
-  --app-card-active-bg: #2a3441;
-  --app-card-hover-shadow: color-mix(in srgb, var(--app-accent-color) 25%, transparent);
-  --app-accent-color: #79bbff;
-  --app-accent-bg: color-mix(in srgb, var(--app-accent-color) 22%, transparent);
-  --app-surface-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  /* 暗色：primary light 向深色底混，避免树选中/按钮悬浮变成近白块 */
-  --el-color-primary: var(--app-accent-color);
-  --el-color-primary-light-3: color-mix(in srgb, var(--app-accent-color) 70%, #141414);
-  --el-color-primary-light-5: color-mix(in srgb, var(--app-accent-color) 50%, #141414);
-  --el-color-primary-light-7: color-mix(in srgb, var(--app-accent-color) 30%, #141414);
-  --el-color-primary-light-8: color-mix(in srgb, var(--app-accent-color) 20%, #141414);
-  --el-color-primary-light-9: color-mix(in srgb, var(--app-accent-color) 10%, #141414);
-  --el-color-primary-dark-2: color-mix(in srgb, var(--app-accent-color) 80%, #ffffff);
-  --terminal-bg: #0d1117;
-  --terminal-fg: #c9d1d9;
-  --terminal-success: #3fb950;
-  --terminal-error: #f85149;
-  --terminal-progress: #58a6ff;
-  --terminal-search-highlight: #c9b27a;
-  --terminal-search-active: #1f6feb;
-  --step-bg: #2b2b2c;
-  --step-border: #414243;
-
-  --shell-chrome-bg: #1a1b1c;
-  --shell-chrome-bg-2: #151617;
-  --shell-chrome-fg: var(--app-text-secondary);
-  --shell-chrome-muted: var(--app-text-muted);
-  --shell-chrome-border: color-mix(in srgb, var(--app-border) 48%, transparent);
-  --shell-chrome-divider: color-mix(in srgb, var(--app-border) 36%, transparent);
-  --shell-chrome-highlight: color-mix(in srgb, #ffffff 4%, transparent);
-  --shell-chrome-hover: color-mix(in srgb, #ffffff 6%, transparent);
-  --shell-chrome-tab-active-bg: var(--terminal-bg);
-  --shell-chrome-tab-active-fg: var(--terminal-fg);
-}
-
-html.dark .terminal-preset-monokai {
-  --terminal-bg: #272822;
-  --terminal-fg: #f8f8f2;
-}
-
-html.dark .terminal-preset-solarized {
-  --terminal-bg: #002b36;
-  --terminal-fg: #839496;
-}
-
-html.dark .terminal-preset-dracula {
-  --terminal-bg: #282a36;
-  --terminal-fg: #f8f8f2;
-}
-
-html.dark .terminal-preset-nord {
-  --terminal-bg: #2e3440;
-  --terminal-fg: #d8dee9;
-}
-
-html.dark .terminal-preset-one-dark {
-  --terminal-bg: #282c34;
-  --terminal-fg: #abb2bf;
-}
-
-html.dark .terminal-preset-tokyo-night {
-  --terminal-bg: #1a1b26;
-  --terminal-fg: #a9b1d6;
-}
-
-.terminal-preset-github-light {
-  --terminal-bg: #ffffff;
-  --terminal-fg: #24292f;
-}
+/* 终端配色预设（useTheme 会在 <html> 上切换类名） */
+.terminal-preset-classic { --terminal-bg: var(--term-bg); --terminal-fg: var(--term-fg); }
+.terminal-preset-github-light { --terminal-bg: #ffffff; --terminal-fg: #24292f; }
+.terminal-preset-monokai { --terminal-bg: #272822; --terminal-fg: #f8f8f2; }
+.terminal-preset-solarized { --terminal-bg: #002b36; --terminal-fg: #839496; }
+.terminal-preset-dracula { --terminal-bg: #282a36; --terminal-fg: #f8f8f2; }
+.terminal-preset-nord { --terminal-bg: #2e3440; --terminal-fg: #d8dee9; }
+.terminal-preset-one-dark { --terminal-bg: #282c34; --terminal-fg: #abb2bf; }
+.terminal-preset-tokyo-night { --terminal-bg: #1a1b26; --terminal-fg: #a9b1d6; }
 
 html,
 body,
 #app {
-  background: var(--app-bg);
-  color: var(--app-text);
-  font-family: var(--app-font-family, system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--app-font-family, var(--font-ui));
   font-size: var(--app-font-size, 14px);
 }
+
+/* macOS 隐藏系统标题栏：红绿灯内边距 + 拖拽区白名单 */
+html.is-mac-hidden-titlebar {
+  --mac-traffic-inset: 84px;
+  --mac-titlebar-height: var(--topbar-h);
+}
+
+html.is-mac-hidden-titlebar .app-body,
+html.is-mac-hidden-titlebar .view,
+html.is-mac-hidden-titlebar main,
+html.is-mac-hidden-titlebar .page-head,
+html.is-mac-hidden-titlebar .page-scroll {
+  --wails-draggable: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+/* 内容区内的交互元素不参与拖拽 */
+html.is-mac-hidden-titlebar .page-head button,
+html.is-mac-hidden-titlebar .page-head a,
+html.is-mac-hidden-titlebar .page-head input,
+html.is-mac-hidden-titlebar .page-head .el-dropdown,
+html.is-mac-hidden-titlebar .toolbar button,
+html.is-mac-hidden-titlebar .toolbar input,
+html.is-mac-hidden-titlebar .toolbar .el-select,
+html.is-mac-hidden-titlebar .el-dialog button,
+html.is-mac-hidden-titlebar .el-dialog input {
+  --wails-draggable: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+/* 点击后短暂隐藏残留 tooltip（由 popperAutoClose 挂/卸 class） */
+html.fd-hide-hover-tooltips .el-popper.el-tooltip,
+html.fd-hide-hover-tooltips .el-popper[role="tooltip"],
+html.fd-hide-hover-tooltips .el-popper.is-pure.is-dark,
+html.fd-hide-hover-tooltips .el-popper.is-pure.is-light {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* 成组图标操作按钮：tooltip 包裹后保持垂直水平对齐 */
+.icon-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1;
+  vertical-align: middle;
+}
+.icon-actions .el-tooltip__trigger,
+.icon-actions .el-dropdown,
+.icon-actions > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.icon-actions .el-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 !important;
+  vertical-align: middle;
+}
+.icon-actions .el-button + .el-button { margin-left: 0 !important; }
+.icon-actions .el-button.is-circle { width: 28px; height: 28px; padding: 0; }
+.icon-actions .el-button.is-text,
+.icon-actions .el-button.is-link { height: 28px; min-height: 28px; padding: 0 4px; }
+.icon-actions .el-button .el-icon { margin: 0; display: inline-flex; align-items: center; justify-content: center; }
+.icon-actions.icon-actions--sm .el-button.is-circle { width: 24px; height: 24px; }
+.icon-actions.icon-actions--sm .el-button.is-text,
+.icon-actions.icon-actions--sm .el-button.is-link { height: 24px; min-height: 24px; }
 
 /* 圆形按钮 loading 居中，避免与 slot 图标叠位 */
 .el-button.is-circle {
@@ -154,17 +101,7 @@ body,
   justify-content: center;
   position: relative;
 }
-
-.el-button.is-loading .el-icon:not(.is-loading) {
-  display: none !important;
-}
-
-.el-button.is-circle.is-loading {
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-}
-
+.el-button.is-loading .el-icon:not(.is-loading) { display: none !important; }
 .el-button.is-circle.is-loading .el-icon.is-loading,
 .el-button.is-circle .el-icon.is-loading {
   margin: 0 !important;
@@ -177,489 +114,11 @@ body,
   top: auto !important;
   transform: none !important;
 }
-
+.el-button.is-circle > span,
 .el-button.is-circle.is-loading > span {
   display: inline-flex !important;
   align-items: center;
   justify-content: center;
   margin: 0 !important;
   padding: 0 !important;
-}
-
-.el-button.is-circle > span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* 默认/文本按钮悬浮统一走主题强调色（与 --el-color-primary 同步） */
-.el-button:not(.is-disabled):not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):not(.el-button--info):hover,
-.el-button:not(.is-disabled):not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):not(.el-button--info):focus {
-  --el-button-hover-text-color: var(--el-color-primary);
-  --el-button-hover-border-color: var(--el-color-primary-light-7);
-  --el-button-hover-bg-color: var(--el-color-primary-light-9);
-}
-
-.el-button--primary:not(.is-disabled):hover,
-.el-button--primary:not(.is-disabled):focus {
-  --el-button-hover-bg-color: var(--el-color-primary-light-3);
-  --el-button-hover-border-color: var(--el-color-primary-light-3);
-}
-
-.app-container {
-  background: var(--app-panel-bg);
-  color: var(--app-text);
-}
-
-.app-container.theme-dark,
-html.dark .app-container {
-  background: var(--app-panel-bg);
-  color: var(--app-text);
-}
-
-.app-container .left-panel {
-  background: var(--app-inset-bg);
-  border-color: var(--app-border);
-  color: var(--app-text);
-}
-
-.app-container .terminal-header,
-.app-container .status-bar,
-.app-container .projectlist-fullscreen,
-.app-container .progress-section {
-  background: var(--app-panel-bg);
-  border-color: var(--app-border);
-  color: var(--app-text);
-}
-
-.app-container .terminal-header h3,
-.app-container .project-name,
-.app-container .subproject-name,
-.app-container .subproject-desc,
-.app-container .command-name,
-.app-container .progress-section .project-name {
-  color: var(--app-text);
-}
-
-.app-container .project-desc,
-.app-container .step-meta,
-.app-container .progress-section .current-command {
-  color: var(--app-text-secondary);
-}
-
-.app-container .progress-section .progress-stats {
-  color: var(--app-text-muted);
-}
-
-.app-container .terminal-output {
-  background: var(--terminal-bg);
-  color: var(--terminal-fg);
-}
-
-.app-container .error-line {
-  color: var(--terminal-error);
-}
-
-.app-container .success-line {
-  color: var(--terminal-success);
-}
-
-.app-container .progress-line {
-  color: var(--terminal-progress);
-}
-
-.search-highlight {
-  background: var(--terminal-search-highlight);
-  color: #1a1a1a;
-  border-radius: 2px;
-  padding: 0 1px;
-}
-
-.search-active-line .search-highlight {
-  background: var(--terminal-search-active);
-  color: #ffffff;
-}
-
-.app-menu-bar .menu-inner {
-  --el-menu-bg-color: var(--app-panel-bg);
-  --el-menu-text-color: var(--app-text);
-  --el-menu-hover-text-color: var(--app-accent-color);
-  --el-menu-hover-bg-color: var(--app-accent-bg);
-  --el-menu-active-color: var(--app-accent-color);
-  --el-bg-color-overlay: var(--app-panel-bg);
-  --el-border-color-light: var(--app-border);
-  --el-text-color-primary: var(--app-text);
-  --el-fill-color-blank: var(--app-panel-bg);
-}
-
-html.dark .app-menu-bar,
-html.dark .app-menu-bar .menu-inner {
-  background: var(--app-panel-bg);
-  color: var(--app-text);
-  border-bottom-color: var(--app-border);
-}
-
-/* 成组图标操作按钮：tooltip 包裹后垂直水平对齐 */
-.icon-actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  line-height: 1;
-  vertical-align: middle;
-}
-
-.icon-actions .el-tooltip__trigger,
-.icon-actions .el-dropdown,
-.icon-actions > span {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  line-height: 1;
-}
-
-.icon-actions .el-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0 !important;
-  vertical-align: middle;
-}
-
-.icon-actions .el-button + .el-button {
-  margin-left: 0 !important;
-}
-
-.icon-actions .el-button.is-circle {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-}
-
-/* 默认圆形操作钮：透明底，避免浅色下白块突兀 */
-.icon-actions .el-button.is-circle:not(.el-button--primary):not(.el-button--success):not(.el-button--danger):not(.el-button--warning):not(.el-button--info) {
-  --el-button-bg-color: transparent;
-  --el-button-border-color: transparent;
-  --el-button-text-color: var(--app-text-secondary);
-  --el-button-hover-bg-color: color-mix(in srgb, var(--app-accent-color) 12%, transparent);
-  --el-button-hover-border-color: transparent;
-  --el-button-hover-text-color: var(--app-accent-color);
-  --el-button-active-bg-color: color-mix(in srgb, var(--app-accent-color) 18%, transparent);
-  --el-button-active-border-color: transparent;
-  --el-button-active-text-color: var(--app-accent-color);
-}
-
-.icon-actions .el-button.is-text,
-.icon-actions .el-button.is-link {
-  height: 28px;
-  min-height: 28px;
-  padding: 0 4px;
-}
-
-.icon-actions .el-button .el-icon {
-  margin: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.icon-actions.icon-actions--sm .el-button.is-circle {
-  width: 24px;
-  height: 24px;
-}
-
-.icon-actions.icon-actions--sm .el-button.is-text,
-.icon-actions.icon-actions--sm .el-button.is-link {
-  height: 24px;
-  min-height: 24px;
-}
-
-.icon-actions .el-button.is-circle.is-loading,
-.dialog-footer .el-button.is-circle.is-loading {
-  width: 28px;
-  height: 28px;
-  min-width: 28px;
-  padding: 0;
-  display: inline-flex !important;
-  align-items: center;
-  justify-content: center;
-}
-
-.icon-actions .el-button.is-circle.is-loading .el-icon.is-loading,
-.dialog-footer .el-button.is-circle.is-loading .el-icon.is-loading {
-  margin: 0 !important;
-  position: static !important;
-}
-
-/* ========== 全局下拉：圆角 + 悬停高亮 ========== */
-.el-dropdown__popper.el-popper,
-.el-select__popper.el-popper,
-.el-autocomplete__popper.el-popper,
-.el-cascader__dropdown.el-popper,
-.el-popper.is-pure.is-light.el-dropdown__popper,
-.el-popper.is-light.el-select__popper {
-  border-radius: var(--app-radius-xl, 12px) !important;
-  overflow: hidden;
-  border: 1px solid var(--app-border) !important;
-  background: var(--app-card-bg, var(--app-panel-bg)) !important;
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--app-text) 12%, transparent) !important;
-}
-
-.el-dropdown__popper .el-popper__arrow,
-.el-select__popper .el-popper__arrow,
-.el-autocomplete__popper .el-popper__arrow {
-  display: none;
-}
-
-.el-dropdown-menu {
-  padding: 6px !important;
-  border: none !important;
-  border-radius: var(--app-radius-xl, 12px) !important;
-  background: transparent !important;
-}
-
-.el-dropdown-menu__item {
-  border-radius: var(--app-radius-md, 8px) !important;
-  margin: 0 !important;
-  padding: 8px 12px !important;
-  line-height: 1.4 !important;
-}
-
-.el-dropdown-menu__item:not(.is-disabled):hover,
-.el-dropdown-menu__item:not(.is-disabled):focus {
-  background: var(--app-accent-bg) !important;
-  color: var(--app-accent-color) !important;
-}
-
-.el-dropdown-menu__item--divided {
-  margin-top: 6px !important;
-  border-top: 1px solid var(--app-border) !important;
-}
-
-.el-dropdown-menu__item--divided::before {
-  display: none !important;
-}
-
-.el-select-dropdown {
-  border: none !important;
-  border-radius: var(--app-radius-xl, 12px) !important;
-  background: transparent !important;
-  padding: 6px !important;
-}
-
-.el-select-dropdown__list {
-  padding: 0 !important;
-  margin: 0 !important;
-}
-
-.el-select-dropdown__item {
-  border-radius: var(--app-radius-md, 8px) !important;
-  margin: 0 !important;
-  padding: 0 12px !important;
-  height: 34px !important;
-  line-height: 34px !important;
-}
-
-.el-select-dropdown__item.is-hovering,
-.el-select-dropdown__item:hover {
-  background: var(--app-accent-bg) !important;
-  color: var(--app-accent-color) !important;
-}
-
-.el-select-dropdown__item.is-selected {
-  color: var(--app-accent-color) !important;
-  font-weight: 600;
-  background: color-mix(in srgb, var(--app-accent-color) 10%, transparent);
-}
-
-.el-select-dropdown__item.is-selected.is-hovering,
-.el-select-dropdown__item.is-selected:hover {
-  background: var(--app-accent-bg) !important;
-}
-
-.el-select__wrapper {
-  border-radius: var(--app-radius-md, 8px) !important;
-}
-
-.el-autocomplete-suggestion li {
-  border-radius: var(--app-radius-md, 8px) !important;
-}
-
-.el-autocomplete-suggestion li:hover {
-  background: var(--app-accent-bg) !important;
-  color: var(--app-accent-color) !important;
-}
-
-/* 点击按钮后短暂隐藏残留 hover tooltip（由 popperAutoClose 挂/卸 class） */
-html.fd-hide-hover-tooltips .el-popper.el-tooltip,
-html.fd-hide-hover-tooltips .el-popper[role="tooltip"],
-html.fd-hide-hover-tooltips .el-popper.is-pure.is-dark,
-html.fd-hide-hover-tooltips .el-popper.is-pure.is-light {
-  opacity: 0 !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-
-/* macOS TitleBarHidden：独立顶栏（红绿灯区）与内容区分开 */
-html.is-mac-hidden-titlebar {
-  /* 红绿灯 x=12 + 三颗按钮宽度 */
-  --mac-traffic-inset: 76px;
-  --mac-titlebar-height: 38px;
-}
-
-html.is-mac-hidden-titlebar .app-titlebar {
-  display: block;
-  --wails-draggable: drag;
-}
-
-/* 仅顶部标题栏空白可拖窗口；侧栏 / 页面头 / 内容区一律不可拖 */
-html.is-mac-hidden-titlebar .app-body,
-html.is-mac-hidden-titlebar .rail,
-html.is-mac-hidden-titlebar .page-head,
-html.is-mac-hidden-titlebar .page-scroll,
-html.is-mac-hidden-titlebar .view,
-html.is-mac-hidden-titlebar main {
-  --wails-draggable: no-drag;
-}
-
-html.is-windows-frameless .app-titlebar {
-  display: block;
-  height: 32px;
-  --wails-draggable: drag;
-}
-html.is-windows-frameless .app-body,
-html.is-windows-frameless .rail,
-html.is-windows-frameless .page-head,
-html.is-windows-frameless .page-scroll,
-html.is-windows-frameless .view,
-html.is-windows-frameless main {
-  --wails-draggable: no-drag;
-}
-
-/* Shell 模式：全宽顶栏标签行与红绿灯同排（在 app-body 之上） */
-html.is-mac-hidden-titlebar .shell-top-chrome-host .tabs-bar.shell-top-chrome {
-  padding-left: max(8px, var(--mac-traffic-inset));
-  --wails-draggable: drag;
-}
-
-html.is-mac-hidden-titlebar .terminal-header {
-  padding-left: 12px;
-  --wails-draggable: drag;
-}
-
-html.is-mac-hidden-titlebar .shell-workspace.has-left-chrome .shell-left-traffic-spacer {
-  display: block;
-  --wails-draggable: drag;
-}
-
-html.is-windows-frameless .shell-left-traffic-spacer,
-html.is-mac-hidden-titlebar .shell-monitor .monitor-header,
-html.is-windows-frameless .shell-monitor .monitor-header,
-html.is-mac-hidden-titlebar .local-file-tree .panel-header,
-html.is-windows-frameless .local-file-tree .panel-header {
-  --wails-draggable: drag;
-}
-
-/* Windows 无边框：顶栏可拖拽，右侧留给窗口按钮 */
-html.is-windows-frameless .topbar,
-html.is-windows-frameless .app-menu-bar {
-  --wails-draggable: drag;
-  padding-right: 0;
-}
-
-html.is-windows-frameless .shell-top-chrome-host .tabs-bar.shell-top-chrome,
-html.is-windows-frameless .terminal-header {
-  --wails-draggable: drag;
-  padding-right: 0;
-}
-
-html.is-windows-frameless .home-header,
-html.is-mac-hidden-titlebar .home-header,
-html.is-windows-frameless .home-rail .rail-brand,
-html.is-mac-hidden-titlebar .home-rail .rail-brand,
-html.is-windows-frameless .subproject-section .section-header,
-html.is-mac-hidden-titlebar .subproject-section .section-header {
-  --wails-draggable: drag;
-}
-
-html.is-mac-hidden-titlebar .topbar button,
-html.is-mac-hidden-titlebar .topbar a,
-html.is-mac-hidden-titlebar .topbar input,
-html.is-mac-hidden-titlebar .topbar .el-dropdown,
-html.is-mac-hidden-titlebar .app-menu-bar button,
-html.is-mac-hidden-titlebar .app-menu-bar a,
-html.is-mac-hidden-titlebar .app-menu-bar input,
-html.is-mac-hidden-titlebar .app-menu-bar .el-dropdown,
-html.is-mac-hidden-titlebar .app-menu-bar .mode-switcher-host,
-html.is-mac-hidden-titlebar .app-menu-bar .app-chrome-icons,
-html.is-mac-hidden-titlebar .shell-top-chrome-host .tabs-bar button,
-html.is-mac-hidden-titlebar .shell-top-chrome-host .tabs-bar a,
-html.is-mac-hidden-titlebar .shell-top-chrome-host .tabs-bar input,
-html.is-mac-hidden-titlebar .shell-top-chrome-host .tabs-bar .el-dropdown,
-html.is-mac-hidden-titlebar .shell-top-chrome-host .tabs-bar .session-tab,
-html.is-mac-hidden-titlebar .shell-terminal-tabs .tabs-bar button,
-html.is-mac-hidden-titlebar .shell-terminal-tabs .tabs-bar a,
-html.is-mac-hidden-titlebar .shell-terminal-tabs .tabs-bar input,
-html.is-mac-hidden-titlebar .shell-terminal-tabs .tabs-bar .el-dropdown,
-html.is-mac-hidden-titlebar .shell-terminal-tabs .tabs-bar .session-tab,
-html.is-mac-hidden-titlebar .shell-terminal-tabs .tabs-bar .mode-switcher-host,
-html.is-mac-hidden-titlebar .shell-terminal-tabs .tabs-bar .app-chrome-icons,
-html.is-mac-hidden-titlebar .terminal-header button,
-html.is-mac-hidden-titlebar .terminal-header a,
-html.is-mac-hidden-titlebar .terminal-header input,
-html.is-mac-hidden-titlebar .terminal-header .el-dropdown,
-html.is-mac-hidden-titlebar .terminal-header .mode-switcher-host,
-html.is-mac-hidden-titlebar .terminal-header .app-chrome-icons,
-html.is-mac-hidden-titlebar .terminal-header .icon-actions,
-html.is-windows-frameless .topbar button,
-html.is-windows-frameless .topbar a,
-html.is-windows-frameless .topbar input,
-html.is-windows-frameless .topbar .el-dropdown,
-html.is-windows-frameless .app-menu-bar button,
-html.is-windows-frameless .app-menu-bar a,
-html.is-windows-frameless .app-menu-bar input,
-html.is-windows-frameless .app-menu-bar .el-dropdown,
-html.is-windows-frameless .app-menu-bar .mode-switcher-host,
-html.is-windows-frameless .app-menu-bar .app-chrome-icons,
-html.is-windows-frameless .shell-top-chrome-host .tabs-bar button,
-html.is-windows-frameless .shell-top-chrome-host .tabs-bar a,
-html.is-windows-frameless .shell-top-chrome-host .tabs-bar input,
-html.is-windows-frameless .shell-top-chrome-host .tabs-bar .el-dropdown,
-html.is-windows-frameless .shell-top-chrome-host .tabs-bar .session-tab,
-html.is-windows-frameless .shell-terminal-tabs .tabs-bar button,
-html.is-windows-frameless .shell-terminal-tabs .tabs-bar a,
-html.is-windows-frameless .shell-terminal-tabs .tabs-bar input,
-html.is-windows-frameless .shell-terminal-tabs .tabs-bar .el-dropdown,
-html.is-windows-frameless .shell-terminal-tabs .tabs-bar .session-tab,
-html.is-windows-frameless .shell-terminal-tabs .tabs-bar .mode-switcher-host,
-html.is-windows-frameless .shell-terminal-tabs .tabs-bar .app-chrome-icons,
-html.is-windows-frameless .terminal-header button,
-html.is-windows-frameless .terminal-header a,
-html.is-windows-frameless .terminal-header input,
-html.is-windows-frameless .terminal-header .el-dropdown,
-html.is-windows-frameless .terminal-header .mode-switcher-host,
-html.is-windows-frameless .terminal-header .app-chrome-icons,
-html.is-windows-frameless .terminal-header .icon-actions,
-html.is-mac-hidden-titlebar .home-header button,
-html.is-mac-hidden-titlebar .home-header a,
-html.is-mac-hidden-titlebar .home-header input,
-html.is-mac-hidden-titlebar .home-header .el-input,
-html.is-mac-hidden-titlebar .home-header .el-dropdown,
-html.is-mac-hidden-titlebar .home-header .home-search,
-html.is-mac-hidden-titlebar .home-header .home-header-actions,
-html.is-mac-hidden-titlebar .subproject-section .section-header button,
-html.is-windows-frameless .home-header button,
-html.is-windows-frameless .home-header a,
-html.is-windows-frameless .home-header input,
-html.is-windows-frameless .home-header .el-input,
-html.is-windows-frameless .home-header .el-dropdown,
-html.is-windows-frameless .home-header .home-search,
-html.is-windows-frameless .home-header .home-header-actions,
-html.is-windows-frameless .subproject-section .section-header button,
-html.is-windows-frameless .window-controls,
-html.is-mac-hidden-titlebar .shell-monitor .monitor-header button,
-html.is-windows-frameless .shell-monitor .monitor-header button,
-html.is-mac-hidden-titlebar .local-file-tree .panel-header button,
-html.is-windows-frameless .local-file-tree .panel-header button {
-  --wails-draggable: no-drag;
 }

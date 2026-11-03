@@ -2,12 +2,22 @@ package mcp
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"time"
 
 	"TNexus/crypto"
 )
+
+// blockedErr 永久拦截统一出口：顺带发一条通知，避免人翻审计才发现。
+func (s *Service) blockedErr(tool, server, why string) error {
+	if s.GetSettings().NotifyBlocked {
+		s.notify(NotifyLevelWarn, NotifyKindBlocked, "危险操作已拦截", why, "",
+			time.Minute, "blocked:"+tool+"|"+server+"|"+why)
+	}
+	return wrapErr("[blocked]", why)
+}
 
 func (s *Service) evaluateGlobalAI() (ok bool, decision, reason string) {
 	st := s.GetSettings()
@@ -51,6 +61,9 @@ func (s *Service) approvalTimeout() time.Duration {
 
 // gate 策略闸门（ mcp/server.go#gate）
 func (s *Service) gate(ctx context.Context, tool, server, preview string, params any) (viaApproval bool, reason string, err error) {
+	if err := s.checkQuota(ctx); err != nil {
+		return false, err.Error(), err
+	}
 	kind := toolKinds[tool]
 	if kind == "" {
 		kind = kindMutating
@@ -71,10 +84,10 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 	// 多机并发：顶层只拦致命/危险黑名单，各机在 handler 内独立过策略
 	if tool == "ssh_exec_multi" {
 		if hit, why := lethalBlocked(preview); hit {
-			return false, why, wrapErr("[blocked]", why)
+			return false, why, s.blockedErr(tool, "", why)
 		}
 		if hit, why := commandBlocked(preview); hit {
-			return false, why, wrapErr("[blocked]", why)
+			return false, why, s.blockedErr(tool, "", why)
 		}
 		return false, "分机独立过策略", nil
 	}
@@ -135,11 +148,11 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 		eng := normalizeEngine(rec.Engine)
 		if eng == "redis" {
 			if hit, why := lethalRedisBlocked(preview); hit {
-				return false, why, wrapErr("[blocked]", why)
+				return false, why, s.blockedErr(tool, server, why)
 			}
 		} else {
 			if hit, why := lethalSQLBlocked(preview); hit {
-				return false, why, wrapErr("[blocked]", why)
+				return false, why, s.blockedErr(tool, server, why)
 			}
 			if err := rejectMultiStatement(preview); err != nil && (tool == "db_query" || tool == "db_explain" || tool == "db_exec") {
 				return false, err.Error(), err
@@ -179,15 +192,17 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 			}
 		}
 	} else {
-		if hit, why := lethalBlocked(preview); hit {
-			return false, why, wrapErr("[blocked]", why)
-		}
-		if hit, why := commandBlocked(preview); hit {
-			return false, why, wrapErr("[blocked]", why)
-		}
-		if pathBlocked(preview) {
-			why := "命中敏感路径黑名单: " + strings.TrimSpace(preview)
-			return false, why, wrapErr("[blocked]", why)
+		if !isPipelineTool(tool) {
+			if hit, why := lethalBlocked(preview); hit {
+				return false, why, s.blockedErr(tool, server, why)
+			}
+			if hit, why := commandBlocked(preview); hit {
+				return false, why, s.blockedErr(tool, server, why)
+			}
+			if pathBlocked(preview) {
+				why := "命中敏感路径黑名单: " + strings.TrimSpace(preview)
+				return false, why, s.blockedErr(tool, server, why)
+			}
 		}
 	}
 
@@ -224,25 +239,27 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 			approveWhy = joinWhy(approveWhy, "UPDATE/DELETE 无 WHERE，强制人工审批")
 		}
 	} else {
-		if hit, why := severeNeedsApproval(preview); hit {
-			needApprove = true
-			approveWhy = joinWhy(approveWhy, why)
-		}
-		if kind == kindMutating && containsSudo(preview) {
-			if !allowSudo {
-				why := "该服务器未开启 AI sudo（含 sudo 强制审批）"
-				return false, why, wrapErr("[denied]", why)
+		if !isPipelineTool(tool) {
+			if hit, why := severeNeedsApproval(preview); hit {
+				needApprove = true
+				approveWhy = joinWhy(approveWhy, why)
 			}
-			needApprove = true
-			approveWhy = joinWhy(approveWhy, "含 sudo，强制人工审批")
-		}
-		if ok, why, _ := s.checkOutbound(preview); !ok {
-			needApprove = true
-			approveWhy = joinWhy(approveWhy, why)
-		}
-		if hit, why := s.prov.CheckCommand(preview); hit {
-			needApprove = true
-			approveWhy = joinWhy(approveWhy, why)
+			if kind == kindMutating && containsSudo(preview) {
+				if !allowSudo {
+					why := "该服务器未开启 AI sudo（含 sudo 强制审批）"
+					return false, why, wrapErr("[denied]", why)
+				}
+				needApprove = true
+				approveWhy = joinWhy(approveWhy, "含 sudo，强制人工审批")
+			}
+			if ok, why, _ := s.checkOutbound(preview); !ok {
+				needApprove = true
+				approveWhy = joinWhy(approveWhy, why)
+			}
+			if hit, why := s.prov.CheckCommand(preview); hit {
+				needApprove = true
+				approveWhy = joinWhy(approveWhy, why)
+			}
 		}
 	}
 
@@ -262,6 +279,18 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 		return false, "全局限时放行", nil
 	}
 
+	// 审批前先算好流水线预览：变量展开后命中永久黑名单的，直接拒，不给审批绕过机会
+	pipePreview := s.pipelineApprovalPreview(tool, params)
+	if pipePreview != nil {
+		if pipePreview.Blocked != "" {
+			return false, pipePreview.Blocked, wrapErr("[blocked]", pipePreview.Blocked)
+		}
+		if pipePreview.Error != "" {
+			msg := pipePreview.Error
+			return false, msg, wrapErr("[denied]", msg)
+		}
+	}
+
 	isDanger := false
 	if dbTool {
 		rec, _ := s.databaseByAlias(server)
@@ -275,9 +304,32 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 		if hit, _ := severeNeedsApproval(preview); hit {
 			isDanger = true
 		}
+		if isPipelineTool(tool) {
+			// 流水线不再一律按普通风险展示：展开后有 sudo/删库/改服务等动作就标高危
+			isDanger = pipePreview.Risky()
+		}
 	}
 	s.approvals.SetTimeout(s.approvalTimeout())
-	ok, rejectReason, aerr := s.approvals.Request(ctx, tool, server, preview, sanitizeAuditParams(params), sourceFromCtx(ctx), approveWhy, isDanger)
+	// 限时审批记忆：非高危且非流水线的相同操作在有效期内免问。
+	// 命中也照常写审计（decision=auto，reason 标注记忆命中），既减少弹窗又不丢痕迹。
+	rememberMins := s.GetSettings().ApprovalRememberMins
+	rememberable := rememberMins > 0 && !isDanger && !isPipelineTool(tool)
+	memKey := memoryKey(tool, server, preview)
+	if needApprove && rememberable {
+		if s.remember.hit(memKey) {
+			return false, "限时审批记忆命中（" + approveWhy + "）", nil
+		}
+		approveWhy = joinWhy(approveWhy, fmt.Sprintf("批准后 %d 分钟内同类操作免问", rememberMins))
+	}
+	// 审批积压提醒：人不在界面时也要知道 AI 正卡在审批上。同一队列 2 分钟只提醒一次。
+	if pending := len(s.approvals.List()); pending > 0 {
+		title := "AI 正在等待审批"
+		if pending >= 3 {
+			title = fmt.Sprintf("审批积压 %d 条", pending)
+		}
+		s.notify(NotifyLevelWarn, NotifyKindApproval, title, tool+" · "+server, "", 2*time.Minute, "approval-queue")
+	}
+	ok, rejectReason, aerr := s.approvals.Request(ctx, tool, server, preview, sanitizeAuditParams(params), sourceFromCtx(ctx), approveWhy, isDanger, pipePreview)
 	if aerr != nil {
 		msg := aerr.Error()
 		if strings.Contains(msg, "超时") {
@@ -295,12 +347,30 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 		}
 		return false, why, wrapErr("[denied]", why)
 	}
+	if rememberable {
+		s.remember.remember(memKey, time.Duration(rememberMins)*time.Minute)
+	}
+	// 运行审批通过后记下当时的定义指纹，执行前再比对，防止审批期间被改写
+	if tool == "run_pipeline" && pipePreview != nil {
+		s.rememberApprovedRun(pipePreview.Pipeline.ID, pipePreview.Fingerprint)
+	}
 	return true, approveWhy + " → 人工已批准", nil
+}
+
+// isPipelineTool 流水线管理/运行工具：预览不做主机命令黑名单匹配
+func isPipelineTool(tool string) bool {
+	switch tool {
+	case "list_pipelines", "get_pipeline", "save_pipeline", "delete_pipeline",
+		"run_pipeline", "get_pipeline_run", "list_pipeline_runs", "cancel_pipeline_run", "preflight_pipeline":
+		return true
+	default:
+		return false
+	}
 }
 
 func isDBTool(tool string) bool {
 	switch tool {
-	case "db_ping", "db_schemas", "db_tables", "db_describe", "db_query", "db_explain", "db_exec":
+	case "db_ping", "db_schemas", "db_tables", "db_describe", "db_query", "db_explain", "db_slow_queries", "db_index_advice", "db_exec":
 		return true
 	default:
 		return false

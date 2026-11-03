@@ -11,6 +11,13 @@
       </div>
     </header>
     <div class="page-scroll">
+      <div v-if="vaultInitError" class="vault-init-alert">
+        <span class="vault-init-icon">!</span>
+        <span class="vault-init-text">
+          凭据库初始化失败：{{ vaultInitError }}。保存/读取凭据会失败，重试前请确认系统钥匙串已解锁。
+        </span>
+        <el-button size="small" type="warning" plain :loading="retrying" @click="retryInit">重新初始化</el-button>
+      </div>
       <el-tabs v-model="activeTab" class="vault-tabs">
         <el-tab-pane label="服务凭据" name="service">
           <section class="app-card">
@@ -169,8 +176,9 @@
 </template>
 
 <script setup>
-import { reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { friendlyError } from '../utils/errorMessage'
 import * as App from '../../wailsjs/go/app/App'
 import { formatTime } from '../utils/formatTime'
 
@@ -185,6 +193,10 @@ const dialogOpen = ref(false)
 const promoteOpen = ref(false)
 const saving = ref(false)
 const promoting = ref(false)
+const retrying = ref(false)
+// 凭据库初始化失败时把真实原因摆到页面上：否则保存凭据只会得到「已锁定」这类无用提示
+const vaultStatus = ref(null)
+const vaultInitError = computed(() => String(vaultStatus.value?.initError || ''))
 
 function blankForm() {
   return { server: '', label: '', kind: 'credential', field: 'password', value: '', notes: '' }
@@ -197,6 +209,27 @@ async function load() {
   sensitiveItems.value = await App.ListSensitiveItems() || []
   const servers = await App.ListServers() || []
   serverAliases.value = servers.map((s) => s.alias).filter(Boolean)
+  try {
+    vaultStatus.value = await App.GetVaultStatus()
+  } catch {
+    vaultStatus.value = null
+  }
+}
+
+// 钥匙串临时不可用（刚登录系统/授权弹窗）时，用户可在这里重试，不用重启应用
+async function retryInit() {
+  retrying.value = true
+  try {
+    await App.RetryVaultInit()
+    await load()
+    if (vaultInitError.value) ElMessage.warning('仍未恢复，请检查系统钥匙串权限后重试')
+    else ElMessage.success('凭据库已恢复')
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '重新初始化失败'))
+    await load()
+  } finally {
+    retrying.value = false
+  }
 }
 
 function resetForm() {
@@ -227,7 +260,7 @@ async function save() {
     dialogOpen.value = false
     await load()
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '登记失败'))
+    ElMessage.error(friendlyError(e, '登记失败'))
   } finally {
     saving.value = false
   }
@@ -250,7 +283,7 @@ async function revealSensitive(id) {
       confirmButtonText: '关闭',
     })
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '查看失败'))
+    ElMessage.error(friendlyError(e, '查看失败'))
   }
 }
 
@@ -290,7 +323,7 @@ async function doPromote() {
     activeTab.value = 'service'
     await load()
   } catch (e) {
-    ElMessage.error(String(e?.message || e || '转换失败'))
+    ElMessage.error(friendlyError(e, '转换失败'))
   } finally {
     promoting.value = false
   }
@@ -316,17 +349,36 @@ watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 </script>
 
 <style scoped>
-.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--app-bg); color: var(--app-text); }
-.page-head { padding: var(--app-space-panel-head); border-bottom: 1px solid var(--app-border); background: var(--app-panel-bg); }
-.head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.hub-main-title { margin: 0; font-size: 15px; font-weight: 600; }
-.page-desc { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); }
+.view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: transparent; color: var(--app-text); }
 .page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); display: flex; flex-direction: column; min-height: 0; }
+.vault-init-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklch, var(--warning) 55%, transparent);
+  border-radius: var(--r-md);
+  background: color-mix(in oklch, var(--warning) 12%, transparent);
+  font-size: var(--fs-sm);
+}
+.vault-init-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--warning);
+  color: oklch(22% 0.02 82);
+  font-size: 11px;
+  font-weight: 700;
+}
+.vault-init-text { flex: 1; line-height: 1.5; }
 .vault-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .vault-tabs :deep(.el-tabs__header) { margin: 0 0 12px; }
 .vault-tabs :deep(.el-tabs__content) { flex: 1; overflow: auto; }
 .vault-tabs :deep(.el-tab-pane) { height: 100%; }
-.app-card { background: var(--app-panel-bg); border: 1px solid var(--app-border); border-radius: var(--app-radius-panel); padding: 14px 16px; box-shadow: var(--app-surface-shadow); }
-.hint { margin: 0 0 10px; font-size: 12px; color: var(--app-text-muted); }
-.field-hint { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); line-height: 1.4; }
 </style>

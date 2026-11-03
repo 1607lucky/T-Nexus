@@ -16,9 +16,9 @@ import (
 )
 
 type sqlCacheEntry struct {
-	db   *sql.DB
-	fp   string
-	rec  Database
+	db  *sql.DB
+	fp  string
+	rec Database
 }
 
 type redisCacheEntry struct {

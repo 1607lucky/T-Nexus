@@ -20,5 +20,10 @@ if [ ! -d "frontend/node_modules" ]; then
 fi
 
 # 启动开发模式
-echo "启动开发服务器..."
-wails dev
+VERSION=$(sh ./scripts/version.sh --apply)
+if [ -z "$VERSION" ]; then
+    echo "错误: 版本号解析失败"
+    exit 1
+fi
+echo "版本号: ${VERSION}"
+wails dev -ldflags "-X TNexus/version.Value=${VERSION}"

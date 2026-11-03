@@ -1,0 +1,52 @@
+# T-Nexus Agent 约定
+
+本文档是**跨 AI 编辑器**的项目约定权威来源（Cursor / Codex / Claude Code / Copilot / Windsurf / 其它会读 `AGENTS.md` 的工具均应遵循）。改代码前先读本文件。
+
+## 规则维护（强制）
+
+- **以后新增或修改的项目规则，必须写入本文件（`AGENTS.md`）**，不能只写在某一编辑器私有目录（如仅 `.cursor/rules/`、仅 `.github/copilot-instructions.md`、仅 `CLAUDE.md`）。
+- 若某编辑器需要本地镜像（例如 Cursor 的 `.cursor/rules/*.mdc`），只允许放**简短摘要 + 指向本文件**，完整条文以 `AGENTS.md` 为准，避免多处全文拷贝后漂移。
+- 用户口头约定「写进规则 / 所有 AI 都要遵守」时：默认更新 `AGENTS.md`；需要 Cursor 常驻提醒时可同步加一条指向本文件的 alwaysApply 规则。
+
+## 跨平台（macOS + Windows）
+
+T-Nexus 是 Go + Wails 桌面应用，**正式产品面同时覆盖 macOS 与 Windows**。
+
+### 实现
+
+- 涉及「防睡眠、开机自启、托盘/菜单、路径、文件对话框、快捷键、主题、更新安装」等 **OS 能力**时：
+  - **两边都要实现**（可用 `//go:build darwin` / `windows` 分文件，不得只交付一边）。
+  - 非目标平台用 stub 返回可读中文错误，禁止 silent no-op 假装成功。
+- 持久化开关语义跨平台一致（例：`preventSleep` 开启即阻止空闲睡眠，退出应用解除，设置可落盘恢复）。
+- 改同类能力时同步改 darwin + windows + stub + UI，不要只修当前开发机系统。
+
+防睡眠实现参考（**仅代码内部**，勿写入用户文案）：
+
+| 平台 | 文件 |
+|---|---|
+| macOS | `app/prevent_sleep_darwin.go`（caffeinate） |
+| Windows | `app/prevent_sleep_windows.go`（SetThreadExecutionState） |
+| 其它 | `app/prevent_sleep_stub.go` |
+| API | `GetPreventSleep` / `SetPreventSleep` |
+
+### 用户可见文案（强制）
+
+界面、Tooltip、Toast、对话框、空态、错误提示、帮助说明必须按**跨平台产品**书写：
+
+- **禁止**出现：`Mac` / `macOS` / `Windows` / `Win` / `Darwin`，以及 `caffeinate`、`SetThreadExecutionState` 等实现细节。
+- **使用中性说法**：如「系统」「本机」「空闲睡眠」「退出应用后自动解除」。
+- 错误提示同样中性：写「当前系统暂不支持防止睡眠」，不要点名某一边平台。
+- 代码注释、本文件、提交说明可以谈平台；**产品 UI 不可以**。
+
+```
+❌ 开启后阻止 Mac 空闲睡眠（caffeinate）
+❌ macOS: … / Windows: …
+✅ 开启后阻止系统空闲睡眠，避免定时或长时间流水线被打断；退出应用后自动解除
+```
+
+### 禁止与自检
+
+- 禁止「先做一边、另一边以后再说」却合入可发布代码。
+- 禁止共用文件里直接调单平台 API 却不加 build tag。
+- 禁止用户文案点名平台或底层 API。
+- 自检：另一边 OS 上会不会失效/谎报成功？文案去掉平台名后用户是否仍能看懂？

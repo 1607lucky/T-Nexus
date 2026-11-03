@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 )
 
 var (
@@ -26,6 +27,36 @@ var (
 // 遗留硬编码密钥：仅用于迁移读旧密文
 var legacyKey = []byte("TNexusDevKey!!ChangeMeInProd!32b") // 32 bytes，与早期固定 DEK 一致
 
+// RemoteCipher 本地拿不到 DEK 时，把加解密转交给已经解锁的 T-Nexus 桌面进程。
+// stdio 侧车（Claude Code / Qoder / Codex）是独立进程，主密码模式下永远解不开本地凭据库；
+// 只有通过这个接口让「桌面解锁 = 侧车可用」，桌面一锁则立刻失效。
+type RemoteCipher interface {
+	// Seal 由桌面加密明文
+	Seal(plain string) (string, error)
+	// Reveal 由桌面解密密文
+	Reveal(cipherText string) (string, error)
+	// Unlocked 桌面凭据库当前是否已解锁
+	Unlocked() bool
+}
+
+var (
+	remoteMu     sync.RWMutex
+	remoteCipher RemoteCipher
+)
+
+// SetRemoteCipher 注入远程加解密实现（仅 stdio 侧车调用；桌面进程保持为空）
+func SetRemoteCipher(rc RemoteCipher) {
+	remoteMu.Lock()
+	remoteCipher = rc
+	remoteMu.Unlock()
+}
+
+func currentRemoteCipher() RemoteCipher {
+	remoteMu.RLock()
+	defer remoteMu.RUnlock()
+	return remoteCipher
+}
+
 // EncryptText 加密文本 → base64(nonce||ciphertext)
 func EncryptText(plain string) (string, error) {
 	if plain == "" {
@@ -33,6 +64,10 @@ func EncryptText(plain string) (string, error) {
 	}
 	key, err := requireDEK()
 	if err != nil {
+		// 侧车拿不到 DEK：交给已解锁的桌面端加密
+		if rc := currentRemoteCipher(); rc != nil {
+			return rc.Seal(plain)
+		}
 		return "", err
 	}
 	return encryptWithKey(plain, key)
@@ -45,6 +80,10 @@ func DecryptText(encryptedStr string) (string, error) {
 	}
 	key, err := requireDEK()
 	if err != nil {
+		// 侧车拿不到 DEK：交给已解锁的桌面端解密
+		if rc := currentRemoteCipher(); rc != nil {
+			return rc.Reveal(encryptedStr)
+		}
 		return "", err
 	}
 	plain, err := decryptWithKey(encryptedStr, key)
@@ -136,6 +175,50 @@ func zero(b []byte) {
 
 // IsLocked 凭据库是否锁定
 func IsLocked() bool {
+	if _, err := requireDEK(); err == nil {
+		return false
+	}
+	// 侧车：本地无 DEK 时以桌面端的解锁状态为准
+	if rc := currentRemoteCipher(); rc != nil {
+		return !rc.Unlocked()
+	}
+	return true
+}
+
+// LocalIsLocked 只看本地 DEK，忽略远程代理。
+// 凭据代理端点必须用它，否则「桌面进程内再问一次是否解锁」会回调自己。
+func LocalIsLocked() bool {
 	_, err := requireDEK()
 	return err != nil
+}
+
+// SealLocal 只用本地 DEK 加密（凭据代理端点在桌面进程内使用）
+func SealLocal(plain string) (string, error) {
+	if plain == "" {
+		return "", nil
+	}
+	key, err := requireDEK()
+	if err != nil {
+		return "", err
+	}
+	return encryptWithKey(plain, key)
+}
+
+// RevealLocal 只用本地 DEK 解密（凭据代理端点在桌面进程内使用）
+func RevealLocal(encryptedStr string) (string, error) {
+	if encryptedStr == "" {
+		return "", nil
+	}
+	key, err := requireDEK()
+	if err != nil {
+		return "", err
+	}
+	plain, err := decryptWithKey(encryptedStr, key)
+	if err == nil {
+		return plain, nil
+	}
+	if p, e2 := decryptWithKey(encryptedStr, legacyKey); e2 == nil {
+		return p, nil
+	}
+	return "", err
 }

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"TNexus/data"
 )
 
 // 备份只打包已加密落盘的配置文件，绝不解密、不导出明文密码。
@@ -16,6 +18,8 @@ var backupIncludeFiles = []string{
 	tokensFile,
 	serversFile,
 	databasesFile,
+	s3File,
+	pipelinesFile,
 	vaultFile,
 	sensitiveVaultFile,
 	falsePositivesFile,
@@ -23,17 +27,19 @@ var backupIncludeFiles = []string{
 }
 
 var backupAllowedNames = map[string]bool{
-	settingsFile:         true,
-	tokensFile:           true,
-	serversFile:          true,
-	databasesFile:        true,
-	vaultFile:            true,
-	sensitiveVaultFile:   true,
-	falsePositivesFile:   true,
-	"redaction.yaml":     true,
-	auditFile:            true,
-	"known_hosts.json":   true,
-	"MANIFEST.txt":       true,
+	settingsFile:       true,
+	tokensFile:         true,
+	serversFile:        true,
+	databasesFile:      true,
+	s3File:             true,
+	pipelinesFile:      true,
+	vaultFile:          true,
+	sensitiveVaultFile: true,
+	falsePositivesFile: true,
+	"redaction.yaml":   true,
+	auditFile:          true,
+	"known_hosts.json": true,
+	"MANIFEST.txt":     true,
 }
 
 // ExportConfigBackup 将 mcp 配置目录中的加密 YAML 打成 zip（不含明文、不含 audit 大文件可选）。
@@ -78,10 +84,14 @@ func (s *Service) ExportConfigBackup(destPath string, includeAudit bool) (string
 	}
 	cfgRoot := filepath.Dir(root)
 	if hk := filepath.Join(cfgRoot, "known_hosts.json"); fileExists(hk) {
-		_ = zipAddFile(zw, hk, "known_hosts.json")
+		if err := zipAddFile(zw, hk, "known_hosts.json"); err != nil {
+			data.AppLogf("[backup] 打包 known_hosts 失败: %v", err)
+		}
 	}
 	if includeAudit {
-		_ = zipAddFile(zw, join(root, auditFile), auditFile)
+		if err := zipAddFile(zw, join(root, auditFile), auditFile); err != nil && !os.IsNotExist(err) {
+			data.AppLogf("[backup] 打包审计日志失败: %v", err)
+		}
 	}
 	// 用户 skills
 	skillsDir := join(root, userSkillsDir)
