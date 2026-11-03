@@ -54,8 +54,6 @@ export function ExportSkillsZip(arg1:Array<string>):Promise<string>;
 
 export function GetAppSettings():Promise<data.AppSettings>;
 
-export function GetPreventSleep():Promise<boolean>;
-
 export function GetAppVersion():Promise<string>;
 
 export function GetAutoStart():Promise<app.AutoStartStatus>;
@@ -85,6 +83,8 @@ export function GetPipeline(arg1:string):Promise<mcp.Pipeline>;
 export function GetPipelineRun(arg1:string):Promise<mcp.PipelineRun>;
 
 export function GetPipelineYAML(arg1:string):Promise<string>;
+
+export function GetPreventSleep():Promise<boolean>;
 
 export function GetSkillBody(arg1:string):Promise<string>;
 
@@ -200,8 +200,6 @@ export function RunPipelineWithVars(arg1:string,arg2:Record<string, string>):Pro
 
 export function SaveAppSettings(arg1:data.AppSettings):Promise<void>;
 
-export function SetPreventSleep(arg1:boolean):Promise<void>;
-
 export function SaveDatabase(arg1:mcp.Database):Promise<void>;
 
 export function SaveMCPCustomDangerPatterns(arg1:Array<string>):Promise<void>;
@@ -227,6 +225,8 @@ export function SelectKeyFile():Promise<string>;
 export function SetAutoStart(arg1:boolean):Promise<void>;
 
 export function SetPipelineSchedule(arg1:string,arg2:boolean,arg3:string,arg4:string,arg5:string,arg6:number):Promise<mcp.Pipeline>;
+
+export function SetPreventSleep(arg1:boolean):Promise<void>;
 
 export function SetUpdateAutoCheck(arg1:boolean):Promise<void>;
 

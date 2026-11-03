@@ -163,7 +163,7 @@
             </section>
           </el-tab-pane>
 
-          <el-tab-pane :label="`运行历史（${runs.length}）`" name="history">
+          <el-tab-pane :label="`运行历史（${historyRuns.length}）`" name="history">
             <section class="app-card">
               <div class="hist-filter">
                 <el-select v-model="histStatus" size="small" style="width:118px">
@@ -196,7 +196,7 @@
                   style="width:200px"
                 />
                 <el-checkbox v-model="histCurrentOnly" size="small" :disabled="!model.id">仅当前流水线</el-checkbox>
-                <span class="pl-hint">{{ filteredRuns.length }} / {{ runs.length }} 条</span>
+                <span class="pl-hint">{{ filteredRuns.length }} / {{ historyRuns.length }} 条</span>
                 <el-button size="small" text @click="resetHistFilter">重置</el-button>
               </div>
               <el-table :data="filteredRuns" size="small" empty-text="没有符合条件的运行记录" @row-click="openRunRow">
@@ -1033,7 +1033,8 @@ const currentRun = ref(null)
 const gateInfo = ref(null)
 const gateDialogOpen = ref(false)
 const gateResolving = ref(false)
-const runs = ref([])
+// 运行历史 Tab 专用（与编辑页无关，避免被单流水线 loadRuns 覆盖导致条数错乱）
+const historyRuns = ref([])
 const saving = ref(false)
 const starting = ref(false)
 const yamlOpen = ref(false)
@@ -1109,7 +1110,7 @@ const filteredRuns = computed(() => {
     minTime = now - 30 * 86400000
   }
   const kw = histText.value.trim().toLowerCase()
-  return (runs.value || []).filter((r) => {
+  return (historyRuns.value || []).filter((r) => {
     if (histStatus.value && histStatus.value !== 'all' && r.status !== histStatus.value) return false
     if (histTrigger.value && histTrigger.value !== 'all' && r.trigger !== histTrigger.value) return false
     if (histCurrentOnly.value && model.id && r.pipelineId !== model.id) return false
@@ -1260,6 +1261,15 @@ async function load() {
   await loadPreventSleep()
   await loadScheduleInfo()
   await refreshRunSummaries()
+  // 预取历史，保证「运行历史（N）」在切 Tab 前就是正确条数
+  if (listTab.value === 'history') await reloadHistory()
+  else if (!historyRuns.value.length) {
+    try {
+      historyRuns.value = (await App.ListPipelineRuns('', 100)) || []
+    } catch {
+      /* 条数预取失败不影响主列表 */
+    }
+  }
 }
 
 async function loadPreventSleep() {
@@ -1326,7 +1336,6 @@ async function selectPipeline(id, keepRun = false) {
       currentRun.value = null
       selected.value = { kind: 'pipeline' }
     }
-    await loadRuns(id)
   } catch (e) {
     ElMessage.error(friendlyError(e, '读取失败'))
   }
@@ -1357,7 +1366,6 @@ function createPipeline() {
   baseline.value = ''
   currentRun.value = null
   consoleOpen.value = false
-  runs.value = []
   selected.value = { kind: 'pipeline' }
   inspectorOpen.value = true
   mode.value = 'edit'
@@ -1672,7 +1680,7 @@ async function onRunSettled(run) {
   }
   // 终态以服务端为准，顺带校正事件期间可能落后的摘要
   await refreshRunSummaries()
-  if (mode.value === 'edit' && model.id && final.pipelineId === model.id) await loadRuns(model.id)
+  if (listTab.value === 'history' || mode.value === 'list') await reloadHistory()
   if (final.status === 'success') ElMessage.success('流水线运行成功')
   else if (final.status === 'failed') ElMessage.error(friendlyError(final.error, '流水线运行失败'))
   else if (final.status === 'cancelled') ElMessage.info(final.error || '运行已取消')
@@ -1707,8 +1715,8 @@ function onPipelineRun(run) {
   if (summaryNeedsUpdate(recentRuns.value, run)) {
     recentRuns.value = upsertRunSummary([...recentRuns.value], run).slice(0, 100)
   }
-  if (listTab.value === 'history' && summaryNeedsUpdate(runs.value, run)) {
-    runs.value = upsertRunSummary([...runs.value], run).slice(0, 50)
+  if (listTab.value === 'history' && summaryNeedsUpdate(historyRuns.value, run)) {
+    historyRuns.value = upsertRunSummary([...historyRuns.value], run).slice(0, 100)
   }
   const cur = currentRun.value
   if (cur?.id !== run.id) return
@@ -1764,27 +1772,24 @@ function onVisibilityChange() {
   if (document.visibilityState === 'visible') refreshRunSummaries()
 }
 
-async function loadRuns(pipelineId) {
-  try {
-    runs.value = (await App.ListPipelineRuns(pipelineId, 20)) || []
-  } catch {
-    runs.value = []
-  }
-}
-
 async function reloadHistory() {
   histLoading.value = true
   try {
-    runs.value = (await App.ListPipelineRuns('', 50)) || []
+    // 与列表「最近运行」同口径拉全量摘要，避免 Tab 条数与表格不一致
+    historyRuns.value = (await App.ListPipelineRuns('', 100)) || []
   } catch {
-    runs.value = []
+    historyRuns.value = []
   } finally {
     histLoading.value = false
   }
 }
 
 function onListTabChange(name) {
-  if (name === 'history') reloadHistory()
+  if (name === 'history') {
+    // 从 Tab 点进来：不沿用编辑页留下的「仅当前流水线」
+    histCurrentOnly.value = false
+    reloadHistory()
+  }
 }
 
 async function openHistory() {

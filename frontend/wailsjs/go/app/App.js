@@ -98,10 +98,6 @@ export function GetAppSettings() {
   return window['go']['app']['App']['GetAppSettings']();
 }
 
-export function GetPreventSleep() {
-  return window['go']['app']['App']['GetPreventSleep']();
-}
-
 export function GetAppVersion() {
   return window['go']['app']['App']['GetAppVersion']();
 }
@@ -160,6 +156,10 @@ export function GetPipelineRun(arg1) {
 
 export function GetPipelineYAML(arg1) {
   return window['go']['app']['App']['GetPipelineYAML'](arg1);
+}
+
+export function GetPreventSleep() {
+  return window['go']['app']['App']['GetPreventSleep']();
 }
 
 export function GetSkillBody(arg1) {
@@ -390,10 +390,6 @@ export function SaveAppSettings(arg1) {
   return window['go']['app']['App']['SaveAppSettings'](arg1);
 }
 
-export function SetPreventSleep(arg1) {
-  return window['go']['app']['App']['SetPreventSleep'](arg1);
-}
-
 export function SaveDatabase(arg1) {
   return window['go']['app']['App']['SaveDatabase'](arg1);
 }
@@ -444,6 +440,10 @@ export function SetAutoStart(arg1) {
 
 export function SetPipelineSchedule(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['app']['App']['SetPipelineSchedule'](arg1, arg2, arg3, arg4, arg5, arg6);
+}
+
+export function SetPreventSleep(arg1) {
+  return window['go']['app']['App']['SetPreventSleep'](arg1);
 }
 
 export function SetUpdateAutoCheck(arg1) {
