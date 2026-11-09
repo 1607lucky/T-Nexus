@@ -67,7 +67,7 @@ func SaveThemeSettings(s ThemeSettings) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0600)
+	return WriteFileAtomic(path, b, 0600)
 }
 
 // NormalizeThemeSettings 补全默认值

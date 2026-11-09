@@ -10,7 +10,7 @@ import (
 )
 
 func TestAuditRotateAndPrune(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	root, err := homeDir()
 	if err != nil {
 		t.Fatalf("homeDir: %v", err)
@@ -53,7 +53,7 @@ func TestAuditRotateAndPrune(t *testing.T) {
 }
 
 func TestAuditMaintainKeepsRecentEntries(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	root, err := homeDir()
 	if err != nil {
 		t.Fatalf("homeDir: %v", err)

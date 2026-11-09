@@ -10,6 +10,14 @@ export function AddMCPOutboundHost(arg1:string):Promise<void>;
 
 export function ApplicationMenu():Promise<menu.Menu>;
 
+export function ApplyDatabasePolicyTemplate(arg1:Array<string>,arg2:string):Promise<number>;
+
+export function ApplyServerPolicyTemplate(arg1:Array<string>,arg2:string):Promise<number>;
+
+export function CancelApprovalAIReview(arg1:string):Promise<void>;
+
+export function CancelBuiltinAIChat(arg1:string):Promise<void>;
+
 export function CancelPipelineRun(arg1:string):Promise<void>;
 
 export function CancelUpdateDownload():Promise<void>;
@@ -18,13 +26,23 @@ export function ChangeVaultMasterPassword(arg1:string,arg2:string,arg3:string):P
 
 export function CheckAppUpdate(arg1:boolean):Promise<app.UpdateCheckResult>;
 
+export function CheckMigrationHealth():Promise<mcp.MigrationHealth>;
+
 export function ClearMCPNotifications():Promise<void>;
 
 export function ClearSkippedUpdateVersion():Promise<void>;
 
+export function ClearTimedOutApprovals():Promise<void>;
+
+export function CommandPaletteItems():Promise<Array<mcp.CommandPaletteItem>>;
+
 export function ConfirmPipelineModification(arg1:string):Promise<void>;
 
 export function ConfirmQuit():Promise<void>;
+
+export function DeleteBuiltinAISession(arg1:string):Promise<void>;
+
+export function DeleteBuiltinAISessions(arg1:Array<string>):Promise<void>;
 
 export function DeleteDatabase(arg1:string):Promise<void>;
 
@@ -42,6 +60,8 @@ export function DisableVaultMasterPassword(arg1:string):Promise<void>;
 
 export function DiscardSensitiveItem(arg1:string):Promise<void>;
 
+export function EditAndResendBuiltinAIChat(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function ExportConfigBackup(arg1:boolean):Promise<string>;
 
 export function ExportDiagnostics():Promise<Record<string, any>>;
@@ -57,6 +77,12 @@ export function GetAppSettings():Promise<data.AppSettings>;
 export function GetAppVersion():Promise<string>;
 
 export function GetAutoStart():Promise<app.AutoStartStatus>;
+
+export function GetBackupStatus():Promise<mcp.BackupStatus>;
+
+export function GetBuiltinAISession(arg1:string):Promise<mcp.BuiltinAISession>;
+
+export function GetBuiltinAISettings():Promise<mcp.BuiltinAISettings>;
 
 export function GetMCPApprovalContext(arg1:string):Promise<Array<mcp.AuditEntry>>;
 
@@ -90,6 +116,8 @@ export function GetSkillBody(arg1:string):Promise<string>;
 
 export function GetThemeSettings():Promise<data.ThemeSettings>;
 
+export function GetTodayDigest():Promise<mcp.TodayDigest>;
+
 export function GetUpdateDownloadState():Promise<app.UpdateProgress>;
 
 export function GetUpdateSettings():Promise<app.UpdateSettings>;
@@ -114,6 +142,10 @@ export function InstallSkillMarketItem(arg1:string,arg2:boolean):Promise<mcp.Ski
 
 export function IssueMCPToken(arg1:mcp.IssueOpts):Promise<mcp.IssuedToken>;
 
+export function ListBuiltinAISessions():Promise<Array<mcp.BuiltinAISession>>;
+
+export function ListConfigChanges(arg1:number):Promise<Array<mcp.ConfigChangeEntry>>;
+
 export function ListDatabases():Promise<Array<mcp.Database>>;
 
 export function ListMCPApprovals():Promise<Array<mcp.ApprovalItem>>;
@@ -134,6 +166,8 @@ export function ListPipelineRuns(arg1:string,arg2:number):Promise<Array<mcp.Pipe
 
 export function ListPipelines():Promise<Array<mcp.Pipeline>>;
 
+export function ListPolicyTemplates():Promise<Array<mcp.PolicyTemplate>>;
+
 export function ListS3Storages():Promise<Array<mcp.S3Storage>>;
 
 export function ListSensitiveItems():Promise<Array<Record<string, any>>>;
@@ -144,6 +178,8 @@ export function ListSkillMarket():Promise<Array<mcp.SkillMarketItem>>;
 
 export function ListSkills():Promise<Array<Record<string, any>>>;
 
+export function ListTimedOutApprovals():Promise<Array<mcp.TimedOutApproval>>;
+
 export function ListTrustedHosts():Promise<Array<data.KnownHostRecord>>;
 
 export function ListVaultGuardedMethods():Promise<Array<string>>;
@@ -153,6 +189,8 @@ export function ListVaultItems(arg1:string):Promise<Array<Record<string, any>>>;
 export function LockVault():Promise<void>;
 
 export function MarkMCPNotificationsRead(arg1:Array<string>):Promise<void>;
+
+export function NewBuiltinAISession():Promise<mcp.BuiltinAISession>;
 
 export function OpenAutoStartSettings():Promise<void>;
 
@@ -178,7 +216,11 @@ export function QueryMCPAudit(arg1:number):Promise<Array<mcp.AuditEntry>>;
 
 export function QueryMCPAuditFiltered(arg1:mcp.AuditFilter):Promise<Array<mcp.AuditEntry>>;
 
+export function RegenerateBuiltinAIChat(arg1:string,arg2:string):Promise<void>;
+
 export function RemoveTrustedHost(arg1:string,arg2:number):Promise<void>;
+
+export function RenameBuiltinAISession(arg1:string,arg2:string):Promise<mcp.BuiltinAISession>;
 
 export function ResetVaultForgotMasterPassword():Promise<void>;
 
@@ -186,7 +228,9 @@ export function ResolveMCPApproval(arg1:string,arg2:boolean,arg3:string):Promise
 
 export function ResolveMCPApprovalBatch(arg1:Array<string>,arg2:boolean,arg3:string):Promise<mcp.ApprovalBatchResult>;
 
-export function ResolvePipelineGate(arg1:string,arg2:boolean,arg3:string):Promise<void>;
+export function ResolvePipelineGate(arg1:string,arg2:boolean,arg3:string,arg4:Record<string, string>):Promise<void>;
+
+export function RetryBuiltinAIChat(arg1:string):Promise<void>;
 
 export function RetryVaultInit():Promise<void>;
 
@@ -199,6 +243,12 @@ export function RunPipeline(arg1:string):Promise<mcp.PipelineRun>;
 export function RunPipelineWithVars(arg1:string,arg2:Record<string, string>):Promise<mcp.PipelineRun>;
 
 export function SaveAppSettings(arg1:data.AppSettings):Promise<void>;
+
+export function SaveBuiltinAIChatAsPipelineDraft(arg1:string,arg2:string):Promise<mcp.Pipeline>;
+
+export function SaveBuiltinAIChatAsSkill(arg1:string,arg2:string):Promise<string>;
+
+export function SaveBuiltinAISettings(arg1:mcp.BuiltinAISettings):Promise<mcp.BuiltinAISettings>;
 
 export function SaveDatabase(arg1:mcp.Database):Promise<void>;
 
@@ -224,6 +274,8 @@ export function SelectKeyFile():Promise<string>;
 
 export function SetAutoStart(arg1:boolean):Promise<void>;
 
+export function SetBuiltinAISessionPinned(arg1:string,arg2:boolean):Promise<mcp.BuiltinAISession>;
+
 export function SetPipelineSchedule(arg1:string,arg2:boolean,arg3:string,arg4:string,arg5:string,arg6:number):Promise<mcp.Pipeline>;
 
 export function SetPreventSleep(arg1:boolean):Promise<void>;
@@ -236,9 +288,19 @@ export function SetVaultIdleLockMinutes(arg1:number):Promise<void>;
 
 export function SetVaultMasterPassword(arg1:string,arg2:string):Promise<void>;
 
+export function SimilarMCPApprovalIDs(arg1:string):Promise<Array<string>>;
+
 export function SkipUpdateVersion(arg1:string):Promise<void>;
 
+export function StartApprovalAIReview(arg1:string):Promise<void>;
+
+export function StartBuiltinAIChat(arg1:string,arg2:string):Promise<void>;
+
+export function StartBuiltinAIChatNow(arg1:string,arg2:string):Promise<void>;
+
 export function StartUpdateDownload():Promise<void>;
+
+export function TestBuiltinAI():Promise<mcp.BuiltinAITestResult>;
 
 export function TestDatabaseConnection(arg1:string):Promise<Record<string, any>>;
 

@@ -7,6 +7,7 @@
           <p class="page-desc">登记别名、凭证、出站代理与 AI 策略；密码加密落盘，MCP 永不回传明文</p>
         </div>
         <div class="head-actions">
+          <el-button size="small" :disabled="!selectedAliases.length" @click="tplOpen = true">策略模板 ({{ selectedAliases.length }})</el-button>
           <el-button size="small" @click="openOutbound">出站白名单</el-button>
           <el-button size="small" @click="openDanger">危险黑名单</el-button>
           <el-button type="primary" size="small" @click="openCreate">+ 新增服务器</el-button>
@@ -15,7 +16,15 @@
     </header>
     <div class="page-scroll">
       <section class="app-card">
-        <el-table :data="servers" size="small" empty-text="暂无服务器" @row-click="openEdit">
+        <el-table
+          :data="servers"
+          size="small"
+          empty-text="暂无服务器"
+          row-key="alias"
+          @row-click="openEdit"
+          @selection-change="onSelServers"
+        >
+          <el-table-column type="selection" width="40" />
           <el-table-column prop="alias" label="别名" min-width="140" show-overflow-tooltip class-name="col-nowrap" />
           <el-table-column prop="host" label="主机" min-width="140" show-overflow-tooltip class-name="col-nowrap" />
           <el-table-column prop="port" label="端口" width="70" />
@@ -134,6 +143,26 @@
       </template>
     </el-dialog>
 
+    <el-dialog v-model="tplOpen" title="套用策略模板" width="520px" append-to-body destroy-on-close>
+      <p class="field-hint">将选中的 {{ selectedAliases.length }} 台服务器统一设为下列预设之一。</p>
+      <div class="tpl-list">
+        <button
+          v-for="t in policyTemplates"
+          :key="t.id"
+          type="button"
+          class="tpl-card"
+          :disabled="tplApplying"
+          @click="applyTemplate(t.id)"
+        >
+          <strong>{{ t.label }}</strong>
+          <span>{{ t.hint }}</span>
+        </button>
+      </div>
+      <template #footer>
+        <el-button @click="tplOpen = false">取消</el-button>
+      </template>
+    </el-dialog>
+
     <el-dialog v-model="policyOpen" title="AI 策略" width="480px" append-to-body destroy-on-close>
       <el-form label-position="top" size="small">
         <el-form-item label="服务器">
@@ -235,7 +264,10 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
-import * as App from '../../wailsjs/go/app/App'
+import { useSelection } from '../composables/useSelection'
+import { usePolicyTemplate } from '../composables/usePolicyTemplate'
+import { useCrudDialog } from '../composables/useCrudDialog'
+import * as App from '@/api/app'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 const policies = [
@@ -246,6 +278,17 @@ const policies = [
   { value: 'trusted', label: 'trusted · 只读 auto，改动一律审批' },
 ]
 const servers = ref([])
+const { selected: selectedAliases, onSelectionChange } = useSelection()
+const { tplOpen, tplApplying, policyTemplates, loadPolicyTemplates, applyTemplate } = usePolicyTemplate({
+  selected: selectedAliases,
+  listTemplates: App.ListPolicyTemplates,
+  apply: App.ApplyServerPolicyTemplate,
+  unit: '台服务器',
+  reload: load,
+})
+function onSelServers(rows) {
+  onSelectionChange(rows)
+}
 function policyShort(v) {
   const map = { disabled: '禁止', readonly: '只读', approval: '审批', allowlist: '白名单', trusted: '信任' }
   return map[v] || v || '禁止'
@@ -253,9 +296,6 @@ function policyShort(v) {
 const testing = ref(false)
 const saving = ref(false)
 const proxyTesting = ref(false)
-const dialogOpen = ref(false)
-const editing = ref(false)
-const originalAlias = ref('')
 const policyOpen = ref(false)
 const policySaving = ref(false)
 const policyForm = reactive({
@@ -323,7 +363,32 @@ function blankForm() {
   }
 }
 
-const form = reactive(blankForm())
+const { dialogOpen, editing, originalAlias, form, resetForm, openCreate, openEdit } = useCrudDialog({
+  blankForm,
+  fromRow: (row) => {
+    const p = row.proxy || {}
+    return {
+      alias: row.alias || '',
+      host: row.host || '',
+      port: row.port || 22,
+      user: row.user || '',
+      keyFile: row.keyFile || '',
+      aiPolicy: row.aiPolicy || 'disabled',
+      aiAllowSudo: !!row.aiAllowSudo,
+      aiAllowlistText: allowlistToText(row.aiAllowlist),
+      hasPassword: !!row.hasPassword,
+      password: '',
+      keyPassphrase: '',
+      proxyMode: p.mode === 'manual' ? 'manual' : 'none',
+      proxyType: p.type === 'socks' ? 'socks' : 'http',
+      proxyHost: p.host || '',
+      proxyPort: p.port || 7890,
+      proxyUser: p.user || '',
+      proxyPassword: '',
+      proxyHasPassword: !!p.hasPassword,
+    }
+  },
+})
 
 function proxyPayload() {
   return {
@@ -357,44 +422,6 @@ function serverPayload(extra = {}) {
 
 async function load() {
   servers.value = await App.ListServers() || []
-}
-
-function resetForm() {
-  Object.assign(form, blankForm())
-  editing.value = false
-  originalAlias.value = ''
-}
-
-function openCreate() {
-  resetForm()
-  dialogOpen.value = true
-}
-
-function openEdit(row) {
-  const p = row.proxy || {}
-  Object.assign(form, blankForm(), {
-    alias: row.alias || '',
-    host: row.host || '',
-    port: row.port || 22,
-    user: row.user || '',
-    keyFile: row.keyFile || '',
-    aiPolicy: row.aiPolicy || 'disabled',
-    aiAllowSudo: !!row.aiAllowSudo,
-    aiAllowlistText: allowlistToText(row.aiAllowlist),
-    hasPassword: !!row.hasPassword,
-    password: '',
-    keyPassphrase: '',
-    proxyMode: p.mode === 'manual' ? 'manual' : 'none',
-    proxyType: p.type === 'socks' ? 'socks' : 'http',
-    proxyHost: p.host || '',
-    proxyPort: p.port || 7890,
-    proxyUser: p.user || '',
-    proxyPassword: '',
-    proxyHasPassword: !!p.hasPassword,
-  })
-  editing.value = true
-  originalAlias.value = row.alias || ''
-  dialogOpen.value = true
 }
 
 async function pickKeyFile() {
@@ -732,12 +759,33 @@ async function saveDanger() {
   }
 }
 
-watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
+watch(() => props.active, (v) => {
+  if (v) {
+    load()
+    loadPolicyTemplates()
+  }
+}, { immediate: true })
 </script>
 
 <style scoped>
 .view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: transparent; color: var(--app-text); }
 .page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); }
+.tpl-list { display: flex; flex-direction: column; gap: 8px; }
+.tpl-card {
+  text-align: left;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--app-text);
+}
+.tpl-card:hover { border-color: color-mix(in oklch, var(--accent) 40%, var(--app-border)); }
+.tpl-card strong { font-size: 13px; }
+.tpl-card span { font-size: 12px; color: var(--app-text-muted); }
 :deep(.col-nowrap .cell) {
   white-space: nowrap;
   overflow: hidden;

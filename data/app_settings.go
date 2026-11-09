@@ -63,7 +63,7 @@ func SaveAppSettings(s AppSettings) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0600)
+	return WriteFileAtomic(path, b, 0600)
 }
 
 // NormalizeAppSettings 规范化关闭行为

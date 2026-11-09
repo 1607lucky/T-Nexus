@@ -10,7 +10,7 @@ import (
 )
 
 func TestExportDiagnosticsBundle(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := New()
 	res, err := s.ExportDiagnostics()
 	if err != nil {

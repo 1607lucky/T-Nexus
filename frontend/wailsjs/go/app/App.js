@@ -10,6 +10,22 @@ export function ApplicationMenu() {
   return window['go']['app']['App']['ApplicationMenu']();
 }
 
+export function ApplyDatabasePolicyTemplate(arg1, arg2) {
+  return window['go']['app']['App']['ApplyDatabasePolicyTemplate'](arg1, arg2);
+}
+
+export function ApplyServerPolicyTemplate(arg1, arg2) {
+  return window['go']['app']['App']['ApplyServerPolicyTemplate'](arg1, arg2);
+}
+
+export function CancelApprovalAIReview(arg1) {
+  return window['go']['app']['App']['CancelApprovalAIReview'](arg1);
+}
+
+export function CancelBuiltinAIChat(arg1) {
+  return window['go']['app']['App']['CancelBuiltinAIChat'](arg1);
+}
+
 export function CancelPipelineRun(arg1) {
   return window['go']['app']['App']['CancelPipelineRun'](arg1);
 }
@@ -26,6 +42,10 @@ export function CheckAppUpdate(arg1) {
   return window['go']['app']['App']['CheckAppUpdate'](arg1);
 }
 
+export function CheckMigrationHealth() {
+  return window['go']['app']['App']['CheckMigrationHealth']();
+}
+
 export function ClearMCPNotifications() {
   return window['go']['app']['App']['ClearMCPNotifications']();
 }
@@ -34,12 +54,28 @@ export function ClearSkippedUpdateVersion() {
   return window['go']['app']['App']['ClearSkippedUpdateVersion']();
 }
 
+export function ClearTimedOutApprovals() {
+  return window['go']['app']['App']['ClearTimedOutApprovals']();
+}
+
+export function CommandPaletteItems() {
+  return window['go']['app']['App']['CommandPaletteItems']();
+}
+
 export function ConfirmPipelineModification(arg1) {
   return window['go']['app']['App']['ConfirmPipelineModification'](arg1);
 }
 
 export function ConfirmQuit() {
   return window['go']['app']['App']['ConfirmQuit']();
+}
+
+export function DeleteBuiltinAISession(arg1) {
+  return window['go']['app']['App']['DeleteBuiltinAISession'](arg1);
+}
+
+export function DeleteBuiltinAISessions(arg1) {
+  return window['go']['app']['App']['DeleteBuiltinAISessions'](arg1);
 }
 
 export function DeleteDatabase(arg1) {
@@ -74,6 +110,10 @@ export function DiscardSensitiveItem(arg1) {
   return window['go']['app']['App']['DiscardSensitiveItem'](arg1);
 }
 
+export function EditAndResendBuiltinAIChat(arg1, arg2, arg3) {
+  return window['go']['app']['App']['EditAndResendBuiltinAIChat'](arg1, arg2, arg3);
+}
+
 export function ExportConfigBackup(arg1) {
   return window['go']['app']['App']['ExportConfigBackup'](arg1);
 }
@@ -104,6 +144,18 @@ export function GetAppVersion() {
 
 export function GetAutoStart() {
   return window['go']['app']['App']['GetAutoStart']();
+}
+
+export function GetBackupStatus() {
+  return window['go']['app']['App']['GetBackupStatus']();
+}
+
+export function GetBuiltinAISession(arg1) {
+  return window['go']['app']['App']['GetBuiltinAISession'](arg1);
+}
+
+export function GetBuiltinAISettings() {
+  return window['go']['app']['App']['GetBuiltinAISettings']();
 }
 
 export function GetMCPApprovalContext(arg1) {
@@ -170,6 +222,10 @@ export function GetThemeSettings() {
   return window['go']['app']['App']['GetThemeSettings']();
 }
 
+export function GetTodayDigest() {
+  return window['go']['app']['App']['GetTodayDigest']();
+}
+
 export function GetUpdateDownloadState() {
   return window['go']['app']['App']['GetUpdateDownloadState']();
 }
@@ -218,6 +274,14 @@ export function IssueMCPToken(arg1) {
   return window['go']['app']['App']['IssueMCPToken'](arg1);
 }
 
+export function ListBuiltinAISessions() {
+  return window['go']['app']['App']['ListBuiltinAISessions']();
+}
+
+export function ListConfigChanges(arg1) {
+  return window['go']['app']['App']['ListConfigChanges'](arg1);
+}
+
 export function ListDatabases() {
   return window['go']['app']['App']['ListDatabases']();
 }
@@ -258,6 +322,10 @@ export function ListPipelines() {
   return window['go']['app']['App']['ListPipelines']();
 }
 
+export function ListPolicyTemplates() {
+  return window['go']['app']['App']['ListPolicyTemplates']();
+}
+
 export function ListS3Storages() {
   return window['go']['app']['App']['ListS3Storages']();
 }
@@ -278,6 +346,10 @@ export function ListSkills() {
   return window['go']['app']['App']['ListSkills']();
 }
 
+export function ListTimedOutApprovals() {
+  return window['go']['app']['App']['ListTimedOutApprovals']();
+}
+
 export function ListTrustedHosts() {
   return window['go']['app']['App']['ListTrustedHosts']();
 }
@@ -296,6 +368,10 @@ export function LockVault() {
 
 export function MarkMCPNotificationsRead(arg1) {
   return window['go']['app']['App']['MarkMCPNotificationsRead'](arg1);
+}
+
+export function NewBuiltinAISession() {
+  return window['go']['app']['App']['NewBuiltinAISession']();
 }
 
 export function OpenAutoStartSettings() {
@@ -346,8 +422,16 @@ export function QueryMCPAuditFiltered(arg1) {
   return window['go']['app']['App']['QueryMCPAuditFiltered'](arg1);
 }
 
+export function RegenerateBuiltinAIChat(arg1, arg2) {
+  return window['go']['app']['App']['RegenerateBuiltinAIChat'](arg1, arg2);
+}
+
 export function RemoveTrustedHost(arg1, arg2) {
   return window['go']['app']['App']['RemoveTrustedHost'](arg1, arg2);
+}
+
+export function RenameBuiltinAISession(arg1, arg2) {
+  return window['go']['app']['App']['RenameBuiltinAISession'](arg1, arg2);
 }
 
 export function ResetVaultForgotMasterPassword() {
@@ -362,8 +446,12 @@ export function ResolveMCPApprovalBatch(arg1, arg2, arg3) {
   return window['go']['app']['App']['ResolveMCPApprovalBatch'](arg1, arg2, arg3);
 }
 
-export function ResolvePipelineGate(arg1, arg2, arg3) {
-  return window['go']['app']['App']['ResolvePipelineGate'](arg1, arg2, arg3);
+export function ResolvePipelineGate(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['ResolvePipelineGate'](arg1, arg2, arg3, arg4);
+}
+
+export function RetryBuiltinAIChat(arg1) {
+  return window['go']['app']['App']['RetryBuiltinAIChat'](arg1);
 }
 
 export function RetryVaultInit() {
@@ -388,6 +476,18 @@ export function RunPipelineWithVars(arg1, arg2) {
 
 export function SaveAppSettings(arg1) {
   return window['go']['app']['App']['SaveAppSettings'](arg1);
+}
+
+export function SaveBuiltinAIChatAsPipelineDraft(arg1, arg2) {
+  return window['go']['app']['App']['SaveBuiltinAIChatAsPipelineDraft'](arg1, arg2);
+}
+
+export function SaveBuiltinAIChatAsSkill(arg1, arg2) {
+  return window['go']['app']['App']['SaveBuiltinAIChatAsSkill'](arg1, arg2);
+}
+
+export function SaveBuiltinAISettings(arg1) {
+  return window['go']['app']['App']['SaveBuiltinAISettings'](arg1);
 }
 
 export function SaveDatabase(arg1) {
@@ -438,6 +538,10 @@ export function SetAutoStart(arg1) {
   return window['go']['app']['App']['SetAutoStart'](arg1);
 }
 
+export function SetBuiltinAISessionPinned(arg1, arg2) {
+  return window['go']['app']['App']['SetBuiltinAISessionPinned'](arg1, arg2);
+}
+
 export function SetPipelineSchedule(arg1, arg2, arg3, arg4, arg5, arg6) {
   return window['go']['app']['App']['SetPipelineSchedule'](arg1, arg2, arg3, arg4, arg5, arg6);
 }
@@ -462,12 +566,32 @@ export function SetVaultMasterPassword(arg1, arg2) {
   return window['go']['app']['App']['SetVaultMasterPassword'](arg1, arg2);
 }
 
+export function SimilarMCPApprovalIDs(arg1) {
+  return window['go']['app']['App']['SimilarMCPApprovalIDs'](arg1);
+}
+
 export function SkipUpdateVersion(arg1) {
   return window['go']['app']['App']['SkipUpdateVersion'](arg1);
 }
 
+export function StartApprovalAIReview(arg1) {
+  return window['go']['app']['App']['StartApprovalAIReview'](arg1);
+}
+
+export function StartBuiltinAIChat(arg1, arg2) {
+  return window['go']['app']['App']['StartBuiltinAIChat'](arg1, arg2);
+}
+
+export function StartBuiltinAIChatNow(arg1, arg2) {
+  return window['go']['app']['App']['StartBuiltinAIChatNow'](arg1, arg2);
+}
+
 export function StartUpdateDownload() {
   return window['go']['app']['App']['StartUpdateDownload']();
+}
+
+export function TestBuiltinAI() {
+  return window['go']['app']['App']['TestBuiltinAI']();
 }
 
 export function TestDatabaseConnection(arg1) {

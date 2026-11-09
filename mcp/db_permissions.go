@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"strings"
+
+	"TNexus/mcp/policy"
 )
 
 // SQL DML
@@ -185,10 +187,10 @@ func redisOpPermission(raw string) string {
 	if cmd == "" {
 		return ""
 	}
-	if _, lethal := redisLethalCmds[cmd]; lethal {
+	if policy.IsLethalCommand(raw) {
 		return DBPermRedisAdmin
 	}
-	if _, ok := redisReadonlyCmds[cmd]; ok {
+	if policy.IsReadonlyCommand(raw) {
 		return DBPermRedisRead
 	}
 	if _, ok := redisDeleteCmds[cmd]; ok {

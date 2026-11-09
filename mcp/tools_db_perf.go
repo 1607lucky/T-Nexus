@@ -260,7 +260,7 @@ ORDER BY INDEX_NAME, SEQ_IN_INDEX`
 	}
 	advice := mysqlBuildIndexAdvice(columns, indexes, schema, table)
 	return map[string]any{
-		"db":       rec.Alias,
+		"db":      rec.Alias,
 		"engine":  "mysql",
 		"schema":  schema,
 		"table":   table,
@@ -381,7 +381,7 @@ WHERE schemaname = $1 AND relname = $2`, schema, table).Scan(&seqScan, &idxScan)
 		advice = append([]string{fmt.Sprintf("pg_stat_user_tables 显示顺序扫描远多于索引扫描（seq=%d idx=%d），请用 db_explain 核对热点 SQL", seqScan.Int64, idxScan.Int64)}, advice...)
 	}
 	return map[string]any{
-		"db":       rec.Alias,
+		"db":      rec.Alias,
 		"engine":  "postgres",
 		"schema":  schema,
 		"table":   table,
@@ -471,7 +471,7 @@ func (s *Service) sqliteIndexAdvice(ctx context.Context, alias string, rec Datab
 		advice = append([]string{"表没有主键（pk=0）：建议为行标识列建 PRIMARY KEY"}, advice...)
 	}
 	return map[string]any{
-		"db":       rec.Alias,
+		"db":      rec.Alias,
 		"engine":  "sqlite",
 		"table":   table,
 		"columns": columns,

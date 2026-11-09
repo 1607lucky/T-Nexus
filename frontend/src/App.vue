@@ -1,64 +1,102 @@
 <template>
-  <div class="app-container app" :class="{ dark: isDark }">
-    <AppTopbar
-      :online="mcpOnline"
-      :http-url="mcpHttpUrl"
-      @change-view="setView"
-    />
-
-    <div class="app-body">
-      <AppSidebar
-        :active-view="activeView"
-        :pending-count="pendingCount"
+  <!-- Element Plus 按需引入后，语言/尺寸上下文由 ConfigProvider 提供；
+       它不产生额外 DOM，不影响 .app-container 的根节点定位与布局 -->
+  <el-config-provider :locale="zhCn">
+    <div class="app-container app" :class="{ dark: isDark }">
+      <AppTopbar
+        :online="mcpOnline"
+        :http-url="mcpHttpUrl"
         @change-view="setView"
       />
 
-      <main class="view active page-anim">
-        <OverviewView
-          v-show="activeView === 'overview'"
-          :active="activeView === 'overview'"
-          ref="overviewRef"
-          @navigate="onOverviewNavigate"
+      <div class="app-body">
+        <AppSidebar
+          :active-view="activeView"
+          :pending-count="pendingCount"
+          @change-view="setView"
         />
-        <McpAccessView v-show="activeView === 'mcp'" :active="activeView === 'mcp'" ref="mcpRef" />
-        <ServersView v-show="activeView === 'servers'" :active="activeView === 'servers'" />
-        <DatabasesView v-show="activeView === 'databases'" :active="activeView === 'databases'" />
-        <S3View v-show="activeView === 's3'" :active="activeView === 's3'" />
-        <VaultView v-show="activeView === 'vault'" :active="activeView === 'vault'" @goto-audit="onGotoAudit" />
-        <SkillsView v-show="activeView === 'skills'" :active="activeView === 'skills'" />
-        <PipelinesView v-show="activeView === 'pipelines'" :active="activeView === 'pipelines'" ref="pipelinesRef" />
-        <ApprovalsView v-show="activeView === 'approvals'" :active="activeView === 'approvals'" ref="approvalsRef" @changed="onPending" />
-        <AuditView v-show="activeView === 'audit'" :active="activeView === 'audit'" ref="auditRef" />
-        <AppearanceView v-show="activeView === 'appearance'" :active="activeView === 'appearance'" />
-      </main>
-    </div>
 
-    <VaultUnlockOverlay />
-  </div>
+        <main class="view active page-anim">
+          <!-- 概览与带 ref 命令式调用（审批/流水线/审计/MCP）的页面保持常驻，
+               其余页面首次进入才拉 chunk，进入后继续常驻以保留切换不丢状态的观感。
+               v-if 管首次加载，v-show 管之后只切隐藏。 -->
+          <OverviewView
+            v-show="activeView === 'overview'"
+            :active="activeView === 'overview'"
+            ref="overviewRef"
+            @navigate="onOverviewNavigate"
+          />
+          <BuiltinAIView
+            v-if="visited.ai"
+            v-show="activeView === 'ai'"
+            :active="activeView === 'ai'"
+            @navigate="onOverviewNavigate"
+          />
+          <McpAccessView v-show="activeView === 'mcp'" :active="activeView === 'mcp'" ref="mcpRef" />
+          <ServersView v-if="visited.servers" v-show="activeView === 'servers'" :active="activeView === 'servers'" />
+          <DatabasesView
+            v-if="visited.databases"
+            v-show="activeView === 'databases'"
+            :active="activeView === 'databases'"
+          />
+          <S3View v-if="visited.s3" v-show="activeView === 's3'" :active="activeView === 's3'" />
+          <VaultView
+            v-if="visited.vault"
+            v-show="activeView === 'vault'"
+            :active="activeView === 'vault'"
+            @goto-audit="onGotoAudit"
+          />
+          <SkillsView v-if="visited.skills" v-show="activeView === 'skills'" :active="activeView === 'skills'" />
+          <PipelinesView v-show="activeView === 'pipelines'" :active="activeView === 'pipelines'" ref="pipelinesRef" />
+          <ApprovalsView
+            v-show="activeView === 'approvals'"
+            :active="activeView === 'approvals'"
+            ref="approvalsRef"
+            @changed="onPending"
+          />
+          <AuditView v-show="activeView === 'audit'" :active="activeView === 'audit'" ref="auditRef" />
+          <AppearanceView
+            v-if="visited.appearance"
+            v-show="activeView === 'appearance'"
+            :active="activeView === 'appearance'"
+          />
+        </main>
+      </div>
+
+      <VaultUnlockOverlay />
+      <CommandPalette ref="cmdkRef" @navigate="onPaletteNavigate" @action="onPaletteAction" />
+    </div>
+  </el-config-provider>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref } from 'vue'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppTopbar from './components/layout/AppTopbar.vue'
+import CommandPalette from './components/CommandPalette.vue'
 import OverviewView from './views/OverviewView.vue'
 import McpAccessView from './views/McpAccessView.vue'
-import ServersView from './views/ServersView.vue'
-import DatabasesView from './views/DatabasesView.vue'
-import S3View from './views/S3View.vue'
-import VaultView from './views/VaultView.vue'
-import SkillsView from './views/SkillsView.vue'
 import PipelinesView from './views/PipelinesView.vue'
 import ApprovalsView from './views/ApprovalsView.vue'
 import AuditView from './views/AuditView.vue'
-import AppearanceView from './views/AppearanceView.vue'
+// 冷页面按需加载：首屏只解析概览，其余视图各自成 chunk
+const BuiltinAIView = defineAsyncComponent(() => import('./views/BuiltinAIView.vue'))
+const ServersView = defineAsyncComponent(() => import('./views/ServersView.vue'))
+const DatabasesView = defineAsyncComponent(() => import('./views/DatabasesView.vue'))
+const S3View = defineAsyncComponent(() => import('./views/S3View.vue'))
+const VaultView = defineAsyncComponent(() => import('./views/VaultView.vue'))
+const SkillsView = defineAsyncComponent(() => import('./views/SkillsView.vue'))
+const AppearanceView = defineAsyncComponent(() => import('./views/AppearanceView.vue'))
 import VaultUnlockOverlay from './components/VaultUnlockOverlay.vue'
 import { useTheme } from './composables/useTheme'
 import { EventsOn, WindowShow, WindowUnminimise } from '../wailsjs/runtime/runtime'
 import { ElMessageBox, ElNotification } from 'element-plus'
-import * as App from '../wailsjs/go/app/App'
+import * as App from '@/api/app'
 
 const activeView = ref('overview')
+// 已访问过的页面：真实渲染过就一直留着（v-show），首次进入才拉 chunk（v-if）
+const visited = reactive({ overview: true })
 const pendingCount = ref(0)
 const mcpStatus = ref({})
 const overviewRef = ref(null)
@@ -66,6 +104,7 @@ const mcpRef = ref(null)
 const approvalsRef = ref(null)
 const auditRef = ref(null)
 const pipelinesRef = ref(null)
+const cmdkRef = ref(null)
 const { isDark, loadTheme, applyThemeSettings } = useTheme()
 
 const mcpOnline = computed(() => !!mcpStatus.value?.online)
@@ -76,31 +115,66 @@ let offQueued = null
 let offQueuedCompat = null
 let offResolved = null
 let offStatus = null
+let offVault = null
 let offConfirmQuit = null
 let offUpdateAvailable = null
 let offSessionStale = null
 let statusTimer = 0
 let quitConfirmOpen = false
 
-function setView(id) {
+// 切页统一入口：先标记已访问，保证 v-if 与 activeView 在同一帧内生效
+// （先赋值 activeView 再置 visited 会让视图错过一次 active 边沿）
+function go(id) {
   if (!id) return
+  visited[id] = true
   activeView.value = id
+}
+
+function setView(id) {
+  go(id)
 }
 
 const onPending = (n) => { pendingCount.value = n }
 
 const onGotoAudit = async (payload) => {
-  activeView.value = 'audit'
+  go('audit')
   // 等审计页 active 钩子跑完再定位，避免被并发 load 冲掉展开态
   await new Promise((r) => setTimeout(r, 50))
   await auditRef.value?.focusEntry?.(payload || {})
 }
 
+const onPaletteNavigate = async (target) => {
+  if (!target?.view) return
+  go(target.view)
+  await new Promise((r) => setTimeout(r, 40))
+  if (target.view === 'pipelines' && target.targetId) {
+    await pipelinesRef.value?.openTarget?.({ pipelineId: target.targetId })
+  } else if (target.view === 'approvals' && target.targetId) {
+    approvalsRef.value?.focusApproval?.(target.targetId)
+  }
+}
+
+const onPaletteAction = async (it) => {
+  if (it?.id === 'action-backup') {
+    go('mcp')
+    await new Promise((r) => setTimeout(r, 40))
+    try {
+      const path = await App.ExportConfigBackup(false)
+      if (path) ElNotification({ title: '备份完成', message: path, type: 'success' })
+    } catch (e) {
+      /* 取消或失败由调用方提示 */
+    }
+  }
+}
+
 // 概览卡片点击：切到对应页并定位到具体审批或运行
 const onOverviewNavigate = async (target) => {
   if (!target?.view) return
-  activeView.value = target.view
-  if (target.view === 'pipelines') {
+  go(target.view)
+  if (target.view === 'mcp' && target.tab) {
+    await new Promise((r) => setTimeout(r, 40))
+    mcpRef.value?.openTab?.(target.tab)
+  } else if (target.view === 'pipelines') {
     // 子页的 active 钩子会先拉列表，等一拍再展开运行详情，避免互相覆盖
     await new Promise((r) => setTimeout(r, 50))
     await pipelinesRef.value?.openTarget?.(target)
@@ -157,7 +231,7 @@ const bringToFront = () => {
 }
 
 const onApprovalQueued = () => {
-  activeView.value = 'approvals'
+  go('approvals')
   bringToFront()
   refreshPending()
   approvalsRef.value?.load?.()
@@ -178,7 +252,7 @@ const onUpdateAvailable = (res) => {
     type: forced ? 'warning' : 'info',
     duration: forced ? 0 : 8000,
     onClick: () => {
-      activeView.value = 'appearance'
+      go('appearance')
       bringToFront()
     },
   })
@@ -193,7 +267,7 @@ const onSessionStale = (res) => {
     type: 'warning',
     duration: 10000,
     onClick: () => {
-      activeView.value = 'mcp'
+      go('mcp')
       bringToFront()
     },
   })
@@ -212,6 +286,14 @@ onMounted(async () => {
     refreshMcpStatus()
     mcpRef.value?.refresh?.()
   })
+  // 解锁后概览自检/今日动作需重拉，否则会留着锁定时的告警
+  offVault = EventsOn('vault:status', (st) => {
+    if (st?.unlocked) {
+      overviewRef.value?.refresh?.()
+      refreshPending()
+      refreshMcpStatus()
+    }
+  })
   offConfirmQuit = EventsOn('app:confirm-quit', handleConfirmQuit)
   offUpdateAvailable = EventsOn('update:available', onUpdateAvailable)
   offSessionStale = EventsOn('mcp:session-stale', onSessionStale)
@@ -224,6 +306,7 @@ onUnmounted(() => {
   offQueuedCompat?.()
   offResolved?.()
   offStatus?.()
+  offVault?.()
   offConfirmQuit?.()
   offUpdateAvailable?.()
   offSessionStale?.()

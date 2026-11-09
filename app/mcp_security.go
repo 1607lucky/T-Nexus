@@ -10,67 +10,67 @@ import (
 )
 
 // AddMCPOutboundHost 将 host 加入出站白名单
-func (a *App) AddMCPOutboundHost(host string) error {
-	if err := a.requireUnlocked(); err != nil {
+func (ops *McpOpsAPI) AddMCPOutboundHost(host string) error {
+	if err := ops.app.requireUnlocked(); err != nil {
 		return err
 	}
-	if a.mcpSvc == nil {
+	if ops.app.mcpSvc == nil {
 		return nil
 	}
-	return a.mcpSvc.AddOutboundHost(host)
+	return ops.app.mcpSvc.AddOutboundHost(host)
 }
 
 // ListMCPCustomDangerPatterns 自定义危险黑名单正则
-func (a *App) ListMCPCustomDangerPatterns() []string {
-	if a.mcpSvc == nil {
+func (ops *McpOpsAPI) ListMCPCustomDangerPatterns() []string {
+	if ops.app.mcpSvc == nil {
 		return nil
 	}
-	return a.mcpSvc.ListCustomDangerPatterns()
+	return ops.app.mcpSvc.ListCustomDangerPatterns()
 }
 
 // ListMCPBuiltinDangerPatterns 内置危险黑名单（只读展示）
-func (a *App) ListMCPBuiltinDangerPatterns() []mcp.DangerRule {
-	if a.mcpSvc == nil {
+func (ops *McpOpsAPI) ListMCPBuiltinDangerPatterns() []mcp.DangerRule {
+	if ops.app.mcpSvc == nil {
 		return nil
 	}
-	return a.mcpSvc.ListBuiltinDangerPatterns()
+	return ops.app.mcpSvc.ListBuiltinDangerPatterns()
 }
 
 // SaveMCPCustomDangerPatterns 保存自定义危险黑名单
-func (a *App) SaveMCPCustomDangerPatterns(patterns []string) error {
-	if err := a.requireUnlocked(); err != nil {
+func (ops *McpOpsAPI) SaveMCPCustomDangerPatterns(patterns []string) error {
+	if err := ops.app.requireUnlocked(); err != nil {
 		return err
 	}
-	if a.mcpSvc == nil {
+	if ops.app.mcpSvc == nil {
 		return nil
 	}
-	return a.mcpSvc.SaveCustomDangerPatterns(patterns)
+	return ops.app.mcpSvc.SaveCustomDangerPatterns(patterns)
 }
 
 // ValidateMCPRegex 校验单条 Go 正则（自定义危险黑名单用）
-func (a *App) ValidateMCPRegex(pattern string) error {
+func (ops *McpOpsAPI) ValidateMCPRegex(pattern string) error {
 	return mcp.ValidateRegexPattern(pattern)
 }
 
 // ValidateMCPRegexBatch 批量校验；每项含 pattern / ok / error
-func (a *App) ValidateMCPRegexBatch(patterns []string) []map[string]any {
+func (ops *McpOpsAPI) ValidateMCPRegexBatch(patterns []string) []map[string]any {
 	return mcp.ValidateRegexPatterns(patterns)
 }
 
 // QueryMCPAuditFiltered 带筛选的审计查询
-func (a *App) QueryMCPAuditFiltered(filter mcp.AuditFilter) []mcp.AuditEntry {
-	if a.mcpSvc == nil {
+func (ops *McpOpsAPI) QueryMCPAuditFiltered(filter mcp.AuditFilter) []mcp.AuditEntry {
+	if ops.app.mcpSvc == nil {
 		return nil
 	}
-	return a.mcpSvc.QueryAuditFilter(filter)
+	return ops.app.mcpSvc.QueryAuditFilter(filter)
 }
 
 // ExportMCPAudit 导出当前过滤条件下的审计日志（csv / jsonl）
-func (a *App) ExportMCPAudit(format string, filter mcp.AuditFilter) (string, error) {
-	if a.mcpSvc == nil {
+func (ops *McpOpsAPI) ExportMCPAudit(format string, filter mcp.AuditFilter) (string, error) {
+	if ops.app.mcpSvc == nil {
 		return "", fmt.Errorf("MCP 未启动")
 	}
-	if a.ctx == nil {
+	if ops.app.ctx == nil {
 		return "", fmt.Errorf("应用未就绪")
 	}
 	format = strings.ToLower(strings.TrimSpace(format))
@@ -84,7 +84,7 @@ func (a *App) ExportMCPAudit(format string, filter mcp.AuditFilter) (string, err
 		defName = "t-nexus-audit.jsonl"
 		filters = []wailsRuntime.FileFilter{{DisplayName: "JSONL", Pattern: "*.jsonl"}}
 	}
-	path, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
+	path, err := wailsRuntime.SaveFileDialog(ops.app.ctx, wailsRuntime.SaveDialogOptions{
 		Title:           "导出审计日志",
 		DefaultFilename: defName,
 		Filters:         filters,
@@ -94,12 +94,12 @@ func (a *App) ExportMCPAudit(format string, filter mcp.AuditFilter) (string, err
 	}
 	filter.Limit = 5000
 	if format == "jsonl" {
-		if err := a.mcpSvc.ExportAuditJSONL(path, filter); err != nil {
+		if err := ops.app.mcpSvc.ExportAuditJSONL(path, filter); err != nil {
 			return "", err
 		}
 		return path, nil
 	}
-	if err := a.mcpSvc.ExportAuditCSV(path, filter); err != nil {
+	if err := ops.app.mcpSvc.ExportAuditCSV(path, filter); err != nil {
 		return "", err
 	}
 	return path, nil

@@ -13,6 +13,8 @@ var vaultGuardedMethods = []string{
 	"TestDatabaseConnection",
 	"SaveServer",
 	"DeleteServer",
+	"ApplyServerPolicyTemplate",
+	"ApplyDatabasePolicyTemplate",
 	"SaveDatabase",
 	"DeleteDatabase",
 	"SaveVaultItem",
@@ -41,6 +43,21 @@ var vaultGuardedMethods = []string{
 	"ExportConfigBackup",
 	"ImportConfigBackup",
 	"TestMCPProxy",
+	"SaveBuiltinAISettings",
+	"TestBuiltinAI",
+	"NewBuiltinAISession",
+	"DeleteBuiltinAISession",
+	"DeleteBuiltinAISessions",
+	"StartBuiltinAIChat",
+	"StartBuiltinAIChatNow",
+	"RenameBuiltinAISession",
+	"SetBuiltinAISessionPinned",
+	"RegenerateBuiltinAIChat",
+	"EditAndResendBuiltinAIChat",
+	"RetryBuiltinAIChat",
+	"SaveBuiltinAIChatAsSkill",
+	"SaveBuiltinAIChatAsPipelineDraft",
+	"StartApprovalAIReview",
 	"SetVaultMasterPassword",
 	"ChangeVaultMasterPassword",
 	"DisableVaultMasterPassword",
@@ -68,6 +85,7 @@ func (a *App) requireUnlocked() error {
 func (a *App) onVaultLocked() {
 	if a.mcpSvc != nil {
 		a.mcpSvc.CloseAllConnectionsOnLock()
+		a.mcpSvc.ClearBuiltinAISessionsOnLock()
 	}
 	a.emitVaultStatus()
 }

@@ -25,7 +25,7 @@ func writeListFile(t *testing.T, name string, v any) {
 }
 
 func TestListServersFilterAndPaging(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := &Service{}
 	writeListFile(t, serversFile, serversFileData{Servers: []Server{
 		{Alias: "web-prod", Host: "10.0.0.1", User: "root", AIPolicy: PolicyApproval, Tags: []string{"prod", "web"}},
@@ -101,7 +101,7 @@ func TestListServersFilterAndPaging(t *testing.T) {
 }
 
 func TestListDatabasesFilterAndPaging(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := &Service{}
 	writeListFile(t, databasesFile, databasesFileData{Databases: []Database{
 		{Alias: "app-mysql", Engine: "mysql", Host: "10.0.0.1", DBName: "app", AIPolicy: PolicyApproval, Tags: []string{"prod"}},

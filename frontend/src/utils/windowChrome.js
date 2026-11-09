@@ -1,4 +1,4 @@
-import { ToggleWindowMaximised } from '../../wailsjs/go/app/App'
+import { ToggleWindowMaximised } from '@/api/app'
 
 const INTERACTIVE_SEL =
   'button, a, input, textarea, select, option, label, .el-button, .el-dropdown, .el-input, .el-select, .el-checkbox, .el-switch, .el-tooltip__trigger, .icon-btn, .tb-status, .sb-item'

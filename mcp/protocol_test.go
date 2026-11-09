@@ -57,7 +57,7 @@ func TestSavePipelineStructuredOverProtocol(t *testing.T) {
 // newTestService 起一个可解锁凭据库、带内存 MCP 客户端的测试服务
 func newTestService(t *testing.T) (*Service, *mcpsdk.ClientSession) {
 	t.Helper()
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	t.Setenv("TNEXUS_FORCE_FILE_KEYRING", "1")
 	if err := crypto.InitVault(); err != nil {
 		t.Fatalf("初始化凭据库失败: %v", err)

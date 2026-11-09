@@ -8,6 +8,30 @@
 - 若某编辑器需要本地镜像（例如 Cursor 的 `.cursor/rules/*.mdc`），只允许放**简短摘要 + 指向本文件**，完整条文以 `AGENTS.md` 为准，避免多处全文拷贝后漂移。
 - 用户口头约定「写进规则 / 所有 AI 都要遵守」时：默认更新 `AGENTS.md`；需要 Cursor 常驻提醒时可同步加一条指向本文件的 alwaysApply 规则。
 
+## 内置 AI（OpenAI 兼容协议）
+
+- T-Nexus 支持配置 **OpenAI 兼容** 的 `baseURL` / API Key / 模型，启用后提供本机「内置 AI」对话。
+- **边界**：内置 AI 是相对外部编辑器 MCP（Cursor / Claude 等）的**增量**，不替换 HTTP/stdio 主通道；两边可同时用。
+- 工具调用走与 MCP **同一套**策略、审批、脱敏；不另造特权通道。审批/审计来源记为「内置 AI」。
+- API Key 必须加密落盘；对话审计只记 model 与 baseURL **主机名**（不记完整 Key）。
+- 实现入口：`mcp/builtin_ai.go`、`mcp/openai_compat.go`、`mcp/builtin_agent.go`；界面「内置 AI」。
+
+## 用户可见文案（产品中性 · 强制）
+
+界面、Tooltip、Toast、对话框、空态、页头说明、表单标签、输入框 placeholder、帮助说明等**用户可见文案**：
+
+- **短、中性、产品向**：一句话能说清就不要堆协议名、厂商名、实现细节。
+- **禁止厂商/云口吻**：不要在 UI 里写某家云、某款编辑器、某协议商品名当卖点（例：勿把「OpenAI」「ChatGPT」「Claude」写进页头/空态/设置说明）。技术配置可用中性说法，如「兼容 /v1」「接口地址」「模型」「API Key」。
+- **禁止平台名与底层 API**：见下方「跨平台」条文（`Mac` / `Windows` / `caffeinate` 等）。
+- 代码注释、本文件、提交说明可以谈厂商与平台；**产品 UI 不可以**。
+
+```
+❌ 配置 OpenAI 兼容协议模型后，可在本机直接对话…
+❌ 请先填写 OpenAI 兼容接口
+✅ 本机对话助手 · 工具调用走策略与审批
+✅ 尚未启用。请先到「模型设置」配置接口并开启。
+```
+
 ## 跨平台（macOS + Windows）
 
 T-Nexus 是 Go + Wails 桌面应用，**正式产品面同时覆盖 macOS 与 Windows**。
@@ -29,14 +53,13 @@ T-Nexus 是 Go + Wails 桌面应用，**正式产品面同时覆盖 macOS 与 Wi
 | 其它 | `app/prevent_sleep_stub.go` |
 | API | `GetPreventSleep` / `SetPreventSleep` |
 
-### 用户可见文案（强制）
+### 用户可见文案（跨平台部分）
 
-界面、Tooltip、Toast、对话框、空态、错误提示、帮助说明必须按**跨平台产品**书写：
+除上文「用户可见文案（产品中性）」外，跨平台相关文案还须：
 
 - **禁止**出现：`Mac` / `macOS` / `Windows` / `Win` / `Darwin`，以及 `caffeinate`、`SetThreadExecutionState` 等实现细节。
 - **使用中性说法**：如「系统」「本机」「空闲睡眠」「退出应用后自动解除」。
 - 错误提示同样中性：写「当前系统暂不支持防止睡眠」，不要点名某一边平台。
-- 代码注释、本文件、提交说明可以谈平台；**产品 UI 不可以**。
 
 ```
 ❌ 开启后阻止 Mac 空闲睡眠（caffeinate）

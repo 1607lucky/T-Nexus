@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"TNexus/crypto"
+	"TNexus/data"
 
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
@@ -63,7 +64,7 @@ func (v *Vault) save() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(join(root, vaultFile), b, 0600)
+	return data.WriteFileAtomic(join(root, vaultFile), b, 0600)
 }
 
 func (v *Vault) ListMeta(server string) []map[string]any {

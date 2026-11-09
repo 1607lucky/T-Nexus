@@ -12,21 +12,25 @@ import (
 	"sync"
 	"time"
 
+	"TNexus/data"
+
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 )
 
 // Token 作用域令牌（只存 SHA256）
 type Token struct {
-	ID         string   `yaml:"id" json:"id"`
-	Name       string   `yaml:"name" json:"name"`
-	Client     string   `yaml:"client" json:"client"`
-	Hash       string   `yaml:"hash,omitempty" json:"-"`
-	Servers    []string `yaml:"servers,omitempty" json:"servers"`
-	Databases  []string `yaml:"databases,omitempty" json:"databases"`
-	CIDRs      []string `yaml:"cidrs,omitempty" json:"cidrs"`
-	CreatedAt  string   `yaml:"createdAt" json:"createdAt"`
-	LastUsedAt string   `yaml:"lastUsedAt,omitempty" json:"lastUsedAt,omitempty"`
+	ID        string   `yaml:"id" json:"id"`
+	Name      string   `yaml:"name" json:"name"`
+	Client    string   `yaml:"client" json:"client"`
+	Hash      string   `yaml:"hash,omitempty" json:"-"`
+	Servers   []string `yaml:"servers,omitempty" json:"servers"`
+	Databases []string `yaml:"databases,omitempty" json:"databases"`
+	CIDRs     []string `yaml:"cidrs,omitempty" json:"cidrs"`
+	// DeniedTools 按工具名禁用（比整档策略更细）；空=不额外禁
+	DeniedTools []string `yaml:"deniedTools,omitempty" json:"deniedTools,omitempty"`
+	CreatedAt   string   `yaml:"createdAt" json:"createdAt"`
+	LastUsedAt  string   `yaml:"lastUsedAt,omitempty" json:"lastUsedAt,omitempty"`
 	// Calls 累计工具调用次数（用于识别僵尸 Token 与用量观察）
 	Calls int64 `yaml:"calls,omitempty" json:"calls"`
 }
@@ -46,11 +50,12 @@ type IssueOpts struct {
 }
 
 type UpdateTokenOpts struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name"`
-	Servers   []string `json:"servers"`
-	Databases []string `json:"databases"`
-	CIDRs     []string `json:"cidrs"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Servers     []string `json:"servers"`
+	Databases   []string `json:"databases"`
+	CIDRs       []string `json:"cidrs"`
+	DeniedTools []string `json:"deniedTools"`
 }
 
 type tokenFile struct {
@@ -113,7 +118,7 @@ func (st *TokenStore) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0600)
+	return data.WriteFileAtomic(path, b, 0600)
 }
 
 func hashToken(plain string) string {
@@ -253,6 +258,7 @@ func (st *TokenStore) Update(opts UpdateTokenOpts) (Token, error) {
 		}
 		st.tokens[i].Servers = trimList(opts.Servers)
 		st.tokens[i].Databases = trimList(opts.Databases)
+		st.tokens[i].DeniedTools = trimList(opts.DeniedTools)
 		cidrs, err := normalizeCIDRs(opts.CIDRs)
 		if err != nil {
 			return Token{}, err
@@ -462,6 +468,20 @@ func (t Token) SeesDatabase(alias string) bool {
 	alias = strings.TrimSpace(alias)
 	for _, s := range t.Databases {
 		if s == alias {
+			return true
+		}
+	}
+	return false
+}
+
+// DeniesTool Token 是否显式禁用了该工具
+func (t Token) DeniesTool(tool string) bool {
+	tool = strings.TrimSpace(tool)
+	if tool == "" || len(t.DeniedTools) == 0 {
+		return false
+	}
+	for _, d := range t.DeniedTools {
+		if strings.TrimSpace(d) == tool {
 			return true
 		}
 	}

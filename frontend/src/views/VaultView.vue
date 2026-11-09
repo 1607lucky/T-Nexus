@@ -179,7 +179,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
-import * as App from '../../wailsjs/go/app/App'
+import * as App from '@/api/app'
 import { formatTime } from '../utils/formatTime'
 
 const props = defineProps({ active: { type: Boolean, default: false } })

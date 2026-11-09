@@ -132,7 +132,7 @@ func updateConfigPath() (string, error) {
 }
 
 // GetUpdateSettings 读取升级偏好（清单地址固定，不在设置里）
-func (a *App) GetUpdateSettings() UpdateSettings {
+func (u *UpdateAPI) GetUpdateSettings() UpdateSettings {
 	s := UpdateSettings{AutoCheck: true}
 	path, err := updateConfigPath()
 	if err != nil {
@@ -149,8 +149,8 @@ func (a *App) GetUpdateSettings() UpdateSettings {
 }
 
 // SetUpdateAutoCheck 设置启动时是否自动检查更新
-func (a *App) SetUpdateAutoCheck(enabled bool) error {
-	s := a.GetUpdateSettings()
+func (u *UpdateAPI) SetUpdateAutoCheck(enabled bool) error {
+	s := u.app.GetUpdateSettings()
 	s.AutoCheck = enabled
 	return writeUpdateSettings(s)
 }
@@ -173,9 +173,9 @@ func writeUpdateSettings(s UpdateSettings) error {
 // CheckAppUpdate 拉取发布清单并判断是否需要升级。
 // 失败一律返回 OK=false 而不是 error：检查更新不该在任何网络异常时打断用户。
 // force 目前只是前端语义：每次检查都会重新拉清单，不做结果缓存。
-func (a *App) CheckAppUpdate(force bool) UpdateCheckResult {
+func (u *UpdateAPI) CheckAppUpdate(force bool) UpdateCheckResult {
 	_ = force
-	settings := a.GetUpdateSettings()
+	settings := u.app.GetUpdateSettings()
 	res := UpdateCheckResult{
 		CurrentVersion: Version,
 		Platform:       updatePlatformKey(),
@@ -377,7 +377,7 @@ func parseVersion(v string) ([3]int, string, bool) {
 
 // StartUpdateDownload 下载最近一次检查发现的安装包（异步，进度走 update:progress 事件）。
 // 下载本身与平台无关；是否能自动安装由 InstallDownloadedUpdate 按平台判断。
-func (a *App) StartUpdateDownload() error {
+func (u *UpdateAPI) StartUpdateDownload() error {
 	updateDownloads.mu.Lock()
 	if updateDownloads.running {
 		updateDownloads.mu.Unlock()
@@ -409,37 +409,37 @@ func (a *App) StartUpdateDownload() error {
 	updateDownloads.progress = UpdateProgress{Stage: "download", Total: asset.Size}
 	updateDownloads.mu.Unlock()
 
-	go a.runUpdateDownload(ctx, latest, asset)
+	go u.app.runUpdateDownload(ctx, latest, asset)
 	return nil
 }
 
 // runUpdateDownload 下载 → 校验 → 通知前端；失败只广播事件，不弹窗
-func (a *App) runUpdateDownload(ctx context.Context, version string, asset UpdateAsset) {
+func (u *UpdateAPI) runUpdateDownload(ctx context.Context, version string, asset UpdateAsset) {
 	defer func() {
 		updateDownloads.mu.Lock()
 		updateDownloads.running = false
 		updateDownloads.cancel = nil
 		updateDownloads.mu.Unlock()
 	}()
-	path, err := downloadUpdateAsset(ctx, version, asset, a.emitUpdateProgress)
+	path, err := downloadUpdateAsset(ctx, version, asset, u.app.emitUpdateProgress)
 	if err != nil {
 		stage := "error"
 		if errors.Is(err, context.Canceled) {
 			stage = "cancelled"
 		}
 		appendUpdateLog("download %s failed: %s", version, err.Error())
-		a.emitUpdateProgress(UpdateProgress{Stage: stage, Message: err.Error()})
+		u.app.emitUpdateProgress(UpdateProgress{Stage: stage, Message: err.Error()})
 		return
 	}
 	appendUpdateLog("download %s ready: %s", version, path)
 	updateDownloads.mu.Lock()
 	updateDownloads.filePath = path
 	updateDownloads.mu.Unlock()
-	a.emitUpdateProgress(UpdateProgress{Stage: "ready", Percent: 100, FilePath: path, Message: "安装包已下载完成"})
+	u.app.emitUpdateProgress(UpdateProgress{Stage: "ready", Percent: 100, FilePath: path, Message: "安装包已下载完成"})
 }
 
 // emitUpdateProgress 记录并广播进度
-func (a *App) emitUpdateProgress(p UpdateProgress) {
+func (u *UpdateAPI) emitUpdateProgress(p UpdateProgress) {
 	if p.Percent < 0 {
 		p.Percent = 0
 	}
@@ -449,15 +449,15 @@ func (a *App) emitUpdateProgress(p UpdateProgress) {
 	updateDownloads.mu.Lock()
 	updateDownloads.progress = p
 	updateDownloads.mu.Unlock()
-	if a == nil || a.ctx == nil {
+	if u.app == nil || u.app.ctx == nil {
 		return
 	}
-	wailsRuntime.EventsEmit(a.ctx, "update:progress", p)
+	wailsRuntime.EventsEmit(u.app.ctx, "update:progress", p)
 }
 
 // GetUpdateDownloadState 取当前下载状态；进程重启后没有内存状态时，
 // 会扫描下载缓存恢复「已下载完成」，避免用户重复下载同一版本。
-func (a *App) GetUpdateDownloadState() UpdateProgress {
+func (u *UpdateAPI) GetUpdateDownloadState() UpdateProgress {
 	updateDownloads.mu.Lock()
 	p := updateDownloads.progress
 	running := updateDownloads.running
@@ -484,7 +484,7 @@ func (a *App) GetUpdateDownloadState() UpdateProgress {
 }
 
 // CancelUpdateDownload 取消下载
-func (a *App) CancelUpdateDownload() {
+func (u *UpdateAPI) CancelUpdateDownload() {
 	updateDownloads.mu.Lock()
 	cancel := updateDownloads.cancel
 	updateDownloads.mu.Unlock()
@@ -895,8 +895,8 @@ func findDownloadedUpdate() (version, path string, ok bool) {
 
 // InstallDownloadedUpdate 安装已下载的安装包并重启。
 // macOS 挂载 DMG 替换 .app，Windows 运行安装器或就地替换 exe，其余平台返回明确提示。
-func (a *App) InstallDownloadedUpdate() *UpdateInstallResult {
-	if a == nil || a.ctx == nil {
+func (u *UpdateAPI) InstallDownloadedUpdate() *UpdateInstallResult {
+	if u.app == nil || u.app.ctx == nil {
 		return &UpdateInstallResult{Success: false, Message: "应用未就绪"}
 	}
 	updateDownloads.mu.Lock()
@@ -922,9 +922,9 @@ func (a *App) InstallDownloadedUpdate() *UpdateInstallResult {
 	ext := strings.ToLower(filepath.Ext(path))
 	switch goruntime.GOOS {
 	case "darwin":
-		return a.installMacUpdate(path, ext)
+		return u.app.installMacUpdate(path, ext)
 	case "windows":
-		return a.installWindowsUpdate(path, ext)
+		return u.app.installWindowsUpdate(path, ext)
 	default:
 		return &UpdateInstallResult{
 			Success: false,
@@ -934,7 +934,7 @@ func (a *App) InstallDownloadedUpdate() *UpdateInstallResult {
 }
 
 // installMacUpdate 复用本地升级流程：暂存 → 起替换脚本 → 退出应用
-func (a *App) installMacUpdate(path, ext string) *UpdateInstallResult {
+func (u *UpdateAPI) installMacUpdate(path, ext string) *UpdateInstallResult {
 	if ext != ".dmg" {
 		return &UpdateInstallResult{Success: false, Message: "安装包格式不支持，macOS 需要 .dmg 文件"}
 	}
@@ -946,7 +946,7 @@ func (a *App) installMacUpdate(path, ext string) *UpdateInstallResult {
 	if err := launchMacUpdate(staged); err != nil {
 		return &UpdateInstallResult{Success: false, Message: "启动升级失败: " + err.Error(), LogPath: staged.InstallLogPath}
 	}
-	a.quitForUpdate()
+	u.app.quitForUpdate()
 	return &UpdateInstallResult{
 		Success: true,
 		Message: "正在安装并重启…配置目录 ~/.t-nexus 不会被改动",
@@ -956,7 +956,7 @@ func (a *App) installMacUpdate(path, ext string) *UpdateInstallResult {
 
 // installWindowsUpdate 先退出自身，再由后台脚本运行安装器并从绿包就地替换，
 // 避免安装器去覆盖正在运行的 exe；安装完成后自动拉起新版本。
-func (a *App) installWindowsUpdate(path, ext string) *UpdateInstallResult {
+func (u *UpdateAPI) installWindowsUpdate(path, ext string) *UpdateInstallResult {
 	if !extAllowed(updateAllowedExts(), ext) {
 		return &UpdateInstallResult{Success: false, Message: "安装包格式不支持，Windows 需要 .exe 或 .msi 文件"}
 	}
@@ -969,7 +969,7 @@ func (a *App) installWindowsUpdate(path, ext string) *UpdateInstallResult {
 			return &UpdateInstallResult{Success: false, Message: "启动安装程序失败: " + err.Error()}
 		}
 		appendUpdateLog("windows installer scheduled: %s", path)
-		a.quitForUpdate()
+		u.app.quitForUpdate()
 		return &UpdateInstallResult{Success: true, Message: "正在退出并安装，安装完成后会自动重新打开"}
 	}
 	// 绿色包：Windows 允许重命名运行中的 exe，改名后覆盖即可就地升级。
@@ -983,23 +983,23 @@ func (a *App) installWindowsUpdate(path, ext string) *UpdateInstallResult {
 		return &UpdateInstallResult{Success: false, Message: "新版本已就位，但自动启动失败，请手动打开: " + err.Error()}
 	}
 	appendUpdateLog("windows executable replaced: %s", exePath)
-	a.quitForUpdate()
+	u.app.quitForUpdate()
 	return &UpdateInstallResult{Success: true, Message: "正在替换程序并重新启动…"}
 }
 
 // quitForUpdate 允许退出并关闭应用，让安装流程接管文件
-func (a *App) quitForUpdate() {
+func (u *UpdateAPI) quitForUpdate() {
 	go func() {
 		time.Sleep(300 * time.Millisecond)
-		if a.ctx != nil {
+		if u.app.ctx != nil {
 			markAllowQuit()
-			wailsRuntime.Quit(a.ctx)
+			wailsRuntime.Quit(u.app.ctx)
 		}
 	}()
 }
 
 // SkipUpdateVersion 跳过某个版本，不再在启动时提示
-func (a *App) SkipUpdateVersion(version string) error {
+func (u *UpdateAPI) SkipUpdateVersion(version string) error {
 	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
 	if version == "" {
 		return errors.New("版本号为空")
@@ -1012,14 +1012,14 @@ func (a *App) SkipUpdateVersion(version string) error {
 			return errors.New("该版本为强制更新，不能跳过")
 		}
 	}
-	s := a.GetUpdateSettings()
+	s := u.app.GetUpdateSettings()
 	s.SkippedVersion = version
 	return writeUpdateSettings(s)
 }
 
 // ClearSkippedUpdateVersion 清除「跳过此版本」，下次仍会提示
-func (a *App) ClearSkippedUpdateVersion() error {
-	s := a.GetUpdateSettings()
+func (u *UpdateAPI) ClearSkippedUpdateVersion() error {
+	s := u.app.GetUpdateSettings()
 	if s.SkippedVersion == "" {
 		return nil
 	}
@@ -1028,12 +1028,12 @@ func (a *App) ClearSkippedUpdateVersion() error {
 }
 
 // autoCheckUpdate 启动后延迟检查一次；有更新且未被跳过时广播 update:available
-func (a *App) autoCheckUpdate() {
+func (u *UpdateAPI) autoCheckUpdate() {
 	go func() {
 		time.Sleep(4 * time.Second)
 		// 清理历史版本安装包：每个约 10MB，只保留最新一份
 		pruneUpdateDownloads("")
-		settings := a.GetUpdateSettings()
+		settings := u.app.GetUpdateSettings()
 		if !settings.AutoCheck {
 			appendUpdateLog("auto check skipped: disabled")
 			return
@@ -1042,15 +1042,15 @@ func (a *App) autoCheckUpdate() {
 			appendUpdateLog("auto check skipped: checked recently at %s", settings.LastCheckedAt)
 			return
 		}
-		res := a.CheckAppUpdate(true)
+		res := u.app.CheckAppUpdate(true)
 		if !res.OK {
 			return
 		}
 		appendUpdateLog("auto check ok: current=%s latest=%s hasUpdate=%v", res.CurrentVersion, res.LatestVersion, res.HasUpdate)
-		if !res.HasUpdate || res.Skipped || a.ctx == nil {
+		if !res.HasUpdate || res.Skipped || u.app.ctx == nil {
 			return
 		}
-		wailsRuntime.EventsEmit(a.ctx, "update:available", res)
+		wailsRuntime.EventsEmit(u.app.ctx, "update:available", res)
 	}()
 }
 

@@ -153,6 +153,11 @@
             <el-table :data="tokens" size="small" style="width:100%;margin-top:4px" empty-text="暂无 scoped token">
               <el-table-column prop="name" label="名称" />
               <el-table-column prop="client" label="客户端" width="110" />
+              <el-table-column label="禁用工具" min-width="120" show-overflow-tooltip>
+                <template #default="{ row }">
+                  <span class="tool-desc">{{ (row.deniedTools || []).length ? (row.deniedTools || []).join(', ') : '无' }}</span>
+                </template>
+              </el-table-column>
               <el-table-column label="累计调用" width="94">
                 <template #default="{ row }">{{ Number(row.calls || 0).toLocaleString() }}</template>
               </el-table-column>
@@ -165,8 +170,9 @@
               <el-table-column label="创建时间" width="170">
                 <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
               </el-table-column>
-              <el-table-column label="操作" width="90">
+              <el-table-column label="操作" width="140">
                 <template #default="{ row }">
+                  <el-button link type="primary" @click="openDeniedTools(row)">工具</el-button>
                   <el-button link type="danger" @click="revoke(row.id)">撤销</el-button>
                 </template>
               </el-table-column>
@@ -343,10 +349,41 @@
               </div>
               <p class="setting-desc">同时运行的流水线数量上限；同一条流水线始终互斥，不会并发堆叠。</p>
             </div>
+            <div class="setting-item">
+              <div class="setting-head">
+                <span class="setting-label">备份提醒周期</span>
+                <div class="setting-control">
+                  <el-input-number v-model="settings.backupRemindDays" :min="0" :max="365" size="small" controls-position="right" @change="saveSettings" />
+                  <span class="unit">天</span>
+                </div>
+              </div>
+              <p class="setting-desc">超过该天数未导出加密配置备份时，概览会提醒。0 表示按 14 天。</p>
+            </div>
           </section>
         </el-tab-pane>
       </el-tabs>
     </div>
+
+    <el-dialog v-model="deniedOpen" title="Token 工具级禁用" width="560px" append-to-body destroy-on-close>
+      <p class="system-setting-hint" style="margin-bottom:10px">
+        勾选后该 Token 调用对应工具会直接拒绝（比整档策略更细）。当前：{{ deniedForm.name || '—' }}
+      </p>
+      <el-input v-model="deniedKw" size="small" clearable placeholder="筛选工具名" style="margin-bottom:10px" />
+      <el-checkbox-group v-model="deniedForm.deniedTools" class="denied-tools">
+        <el-checkbox
+          v-for="t in deniedToolOptions"
+          :key="t.name"
+          :label="t.name"
+        >
+          <code class="mono">{{ t.name }}</code>
+          <span class="tool-desc">{{ t.title }}</span>
+        </el-checkbox>
+      </el-checkbox-group>
+      <template #footer>
+        <el-button @click="deniedOpen = false">取消</el-button>
+        <el-button type="primary" :loading="deniedSaving" @click="saveDeniedTools">保存</el-button>
+      </template>
+    </el-dialog>
 
     <el-dialog v-model="plainOpen" title="Token 已签发（仅此一次）" width="560px" append-to-body :close-on-click-modal="false">
       <el-alert type="warning" :closable="false" show-icon title="关闭后无法再查看明文。请立即复制并妥善保存。" />
@@ -374,7 +411,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
 import { Refresh, Download, Upload, Delete, Document } from '@element-plus/icons-vue'
-import * as App from '../../wailsjs/go/app/App'
+import * as App from '@/api/app'
 import { formatTime } from '../utils/formatTime'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
@@ -392,6 +429,7 @@ const settings = reactive({
   dailyCallQuota: 0,
   approvalRememberMins: 0,
   pipelineMaxConcurrent: 3,
+  backupRemindDays: 14,
   // 前端已无通知入口，这两个字段仅随设置原样往返，避免保存时把后端通知开关置零
   notifyBlocked: true,
   notifyPipelineFail: true,
@@ -411,6 +449,17 @@ const plainToken = ref('')
 const cursorRuleOpen = ref(false)
 const cursorRuleText = ref('')
 const ruleClientName = ref('Cursor')
+const deniedOpen = ref(false)
+const deniedSaving = ref(false)
+const deniedKw = ref('')
+const deniedForm = reactive({ id: '', name: '', deniedTools: [], servers: [], databases: [], cidrs: [] })
+const deniedToolOptions = computed(() => {
+  const kw = deniedKw.value.trim().toLowerCase()
+  return (toolCatalog.value || []).filter((t) => {
+    if (!kw) return true
+    return String(t.name || '').toLowerCase().includes(kw) || String(t.title || '').toLowerCase().includes(kw)
+  })
+})
 
 function avatarLetter(name) {
   const s = String(name || '?').trim()
@@ -496,11 +545,49 @@ async function saveSettings() {
     dailyCallQuota: Number(settings.dailyCallQuota) || 0,
     approvalRememberMins: Number(settings.approvalRememberMins) || 0,
     pipelineMaxConcurrent: Number(settings.pipelineMaxConcurrent) || 1,
+    backupRemindDays: Number(settings.backupRemindDays) || 0,
     notifyBlocked: !!settings.notifyBlocked,
     notifyPipelineFail: !!settings.notifyPipelineFail,
   })
   await refresh()
   ElMessage.success('设置已保存')
+}
+
+function openDeniedTools(row) {
+  deniedForm.id = row.id
+  deniedForm.name = row.name || ''
+  deniedForm.deniedTools = [...(row.deniedTools || [])]
+  deniedForm.servers = [...(row.servers || [])]
+  deniedForm.databases = [...(row.databases || [])]
+  deniedForm.cidrs = [...(row.cidrs || [])]
+  deniedKw.value = ''
+  deniedOpen.value = true
+}
+
+async function saveDeniedTools() {
+  if (!deniedForm.id) return
+  deniedSaving.value = true
+  try {
+    await App.UpdateMCPToken({
+      id: deniedForm.id,
+      name: deniedForm.name,
+      servers: deniedForm.servers,
+      databases: deniedForm.databases,
+      cidrs: deniedForm.cidrs,
+      deniedTools: deniedForm.deniedTools,
+    })
+    ElMessage.success('已更新工具禁用')
+    deniedOpen.value = false
+    await refresh()
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '保存失败'))
+  } finally {
+    deniedSaving.value = false
+  }
+}
+
+function openTab(tab) {
+  if (tab) activeTab.value = tab
 }
 
 async function installClient(c) {
@@ -601,7 +688,7 @@ function copy(text) {
 }
 
 watch(() => props.active, (v) => { if (v) refresh() }, { immediate: true })
-defineExpose({ refresh })
+defineExpose({ refresh, openTab })
 </script>
 
 <style scoped>
@@ -698,4 +785,19 @@ defineExpose({ refresh })
 .kbadge.readonly { color: var(--accent); background: color-mix(in oklch, var(--accent) 16%, transparent); }
 .kbadge.mutating { color: var(--danger); background: color-mix(in oklch, var(--danger) 16%, transparent); }
 .kbadge.meta { color: var(--info); background: color-mix(in oklch, var(--info) 16%, transparent); }
+.denied-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow: auto;
+  padding: 4px 2px;
+}
+.denied-tools :deep(.el-checkbox) {
+  margin-right: 0;
+  height: auto;
+  align-items: flex-start;
+  white-space: normal;
+}
+.denied-tools .tool-desc { margin-left: 6px; }
 </style>

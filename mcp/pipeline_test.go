@@ -29,7 +29,7 @@ func waitRun(t *testing.T, s *Service, runID string) PipelineRun {
 }
 
 func TestPipelineLocalRunWithVariables(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	p, err := s.SavePipeline(Pipeline{
 		Name:      "本地构建",
@@ -115,7 +115,7 @@ func TestPipelineVaultPlaceholderRedacted(t *testing.T) {
 // 「是否允许 AI 运行」只能由人在界面开启：
 // AI 无法通过结构化字段或 yaml 打开它；保存即关闭——更新也会把人工开启的授权重置掉。
 func TestPipelineMCPCannotToggleAllowAIRun(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	human := Pipeline{
 		Name: "人工开启", Enabled: true, AllowAIRun: true,
@@ -200,7 +200,7 @@ func TestPipelineMCPCannotToggleAllowAIRun(t *testing.T) {
 
 // AI 运行必须显式开启 allowAIRun；界面运行不受限
 func TestPipelineAllowAIRunRequired(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	p, err := s.SavePipeline(Pipeline{
 		Name: "仅人工", Enabled: true, AllowAIRun: false,
@@ -229,6 +229,67 @@ func TestPipelineAllowAIRunRequired(t *testing.T) {
 	waitRun(t, s, run.ID)
 }
 
+// 开启 allowAIRun 后，run_pipeline 过闸免审批；save_pipeline 仍进审批
+func TestGateRunPipelineSkipsApprovalWhenAllowAIRun(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TNEXUS_CONFIG_HOME", dir)
+	t.Setenv("TNEXUS_FORCE_FILE_KEYRING", "1")
+	crypto.SetConfigHomeFunc(func() string { return dir })
+	if err := crypto.InitVault(); err != nil {
+		t.Fatalf("init vault: %v", err)
+	}
+	s := New()
+	defer s.Stop()
+
+	p, err := s.SavePipeline(Pipeline{
+		Name: "AI可跑", Enabled: true, AllowAIRun: true,
+		Stages: []PipelineStage{{Name: "s", Tasks: []PipelineTask{{Name: "t", Type: PipelineTaskShell, Script: "echo hi"}}}},
+	})
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	intent := "跑一次冒烟"
+	via, reason, gerr := s.gate(context.Background(), "run_pipeline", "", "运行流水线", RunPipelineArgs{ID: p.ID, Intent: &intent})
+	if gerr != nil {
+		t.Fatalf("gate: %v", gerr)
+	}
+	if via {
+		t.Fatal("开启 allowAIRun 后不应走人工审批")
+	}
+	if !strings.Contains(reason, "免人工审批") {
+		t.Fatalf("reason=%q", reason)
+	}
+	if n := len(s.approvals.List()); n != 0 {
+		t.Fatalf("审批队列应为空，实际 %d", n)
+	}
+
+	// save 仍需审批
+	saveIntent := "改脚本"
+	args := SavePipelineArgs{
+		ID: &p.ID, Name: p.Name, Intent: &saveIntent,
+		Stages: []PipelineStageInput{{Name: "s", Tasks: []PipelineTaskInput{{Name: "t", Script: "echo next"}}}},
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := s.gate(context.Background(), "save_pipeline", "", "更新流水线", args)
+		done <- err
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	found := false
+	for time.Now().Before(deadline) {
+		if len(s.approvals.List()) > 0 {
+			found = true
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !found {
+		t.Fatal("save_pipeline 仍应进入审批")
+	}
+	_ = s.approvals.Resolve(s.approvals.List()[0].ID, false, "测试拒绝")
+	<-done
+}
+
 // 取消是止损操作：免审批、免 intent
 func TestCancelPipelineRunNeedsNoApproval(t *testing.T) {
 	if kind := toolKinds["cancel_pipeline_run"]; kind != kindMeta {
@@ -237,7 +298,7 @@ func TestCancelPipelineRunNeedsNoApproval(t *testing.T) {
 }
 
 func TestPipelineStageFailureStopsLaterStages(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	p, err := s.SavePipeline(Pipeline{
 		Name:    "失败中断",
@@ -334,7 +395,7 @@ func TestGateSavePipelineRequiresApprovalWithPreview(t *testing.T) {
 
 // 审批预览应给出新建/更新/删除动作与结构变更标记
 func TestPipelineApprovalPreviewMarks(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	base, err := s.SavePipeline(Pipeline{
 		Name:    "原流水线",
@@ -402,7 +463,7 @@ func TestPipelineApprovalPreviewMarks(t *testing.T) {
 
 // 任务环境变量名会被拼进远端 export 语句，非法名必须拒绝（否则等于命令注入）
 func TestPipelineRejectsUnsafeEnvKey(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	_, err := s.SavePipeline(Pipeline{
 		Name:    "注入",
@@ -460,7 +521,7 @@ func TestPipelineExpandedScriptBlockedAtRun(t *testing.T) {
 
 // 非法凭据占位符（id/field 含非法字符）保存时就该拒绝，避免执行期才炸
 func TestPipelineRejectsInvalidVaultPlaceholder(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	_, err := s.SavePipeline(Pipeline{
 		Name: "坏占位符", Enabled: true,
@@ -484,7 +545,7 @@ func TestPipelineRejectsInvalidVaultPlaceholder(t *testing.T) {
 
 // 审批预览要把展开后的风险暴露出来，永久黑名单则直接给 Blocked
 func TestPipelineApprovalPreviewSurfacesRisk(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	risky := s.pipelineApprovalPreview("save_pipeline", SavePipelineArgs{
 		Name:      "部署",
@@ -576,7 +637,7 @@ func TestGateBlocksExpandedLethalWithoutApproval(t *testing.T) {
 }
 
 func TestPipelineYAMLRoundTripAndBlockedScript(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	text := `name: YAML 流水线
 enabled: true
@@ -639,7 +700,7 @@ func TestPipelineLocalTaskStreamsOutput(t *testing.T) {
 
 // 变量备注只保留有对应变量的条目，并随流水线落盘、导出 YAML
 func TestPipelineVariableNotes(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	saved, err := s.SavePipeline(Pipeline{
 		Name:          "带备注",
@@ -688,7 +749,7 @@ func TestPipelineVariableNotes(t *testing.T) {
 
 // 审计详情预览：save_pipeline 只能还原结构，脱敏脚本应替换为可读占位说明
 func TestPipelineAuditPreview(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	params := `{"name":"审计流水线","variables":{"APP_DIR":"/opt/app"},"stages":[{"name":"构建","tasks":[{"name":"build","type":"shell","script":"[REDACTED]"}]}]}`
 	out := s.PreviewPipelineAudit("save_pipeline", params)
@@ -732,7 +793,7 @@ func TestPipelineAuditPreview(t *testing.T) {
 
 // 审计详情预览要覆盖所有工具类型，不只是流水线；脱敏参数不能把凭据带出来
 func TestAuditPreviewAllToolKinds(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	cases := []struct {
 		tool string
@@ -786,7 +847,7 @@ func TestAuditPreviewAllToolKinds(t *testing.T) {
 
 // 审计里被脱敏成 [REDACTED] 的脚本字段要换成可读说明，而不是把占位符直接展示
 func TestAuditPreviewRedactedScript(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	got := s.PreviewAuditEntry("ssh_exec_script", "web-1", `{"server":"web-1","script":"[REDACTED]"}`)
 	if got == nil || strings.Contains(got.Text, "[REDACTED]") {
@@ -799,7 +860,7 @@ func TestAuditPreviewRedactedScript(t *testing.T) {
 
 // 运行前临时覆盖环境变量：只影响本次运行，不写回定义，也不在历史里留值
 func TestPipelineRunWithVars(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	saved, err := s.SavePipeline(Pipeline{
 		Name:      "临时变量",
@@ -842,9 +903,53 @@ func TestPipelineRunWithVars(t *testing.T) {
 	}
 }
 
+// 启动时若未载入成功（模拟锁定），解锁后应能从磁盘补回历史
+func TestPipelineRunsReloadAfterUnlock(t *testing.T) {
+	isolatedConfigHome(t)
+	if err := crypto.InitVault(); err != nil {
+		t.Fatalf("InitVault: %v", err)
+	}
+	s := newService()
+	saved, err := s.SavePipeline(Pipeline{
+		Name:    "历史保留",
+		Enabled: true,
+		Stages: []PipelineStage{{Name: "echo", Tasks: []PipelineTask{
+			{Name: "run", Type: PipelineTaskShell, Script: "echo keep-me"},
+		}}},
+	})
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	run, err := s.StartPipelineRun(context.Background(), saved, "tester", "ui")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	done := waitRun(t, s, run.ID)
+	if done.Status != RunStatusSuccess {
+		t.Fatalf("status=%s err=%s", done.Status, done.Error)
+	}
+	// 模拟启动时锁定导致未 hydrate：清内存并重置标记
+	s.pipelineRunMu.Lock()
+	s.pipelineRuns = map[string]*PipelineRun{}
+	s.pipelineRunsHydrated = false
+	s.pipelineRunMu.Unlock()
+	if n := len(s.ListPipelineRuns("", 10)); n == 0 {
+		t.Fatal("惰性补载后仍无历史")
+	}
+	got, err := s.GetPipelineRun(run.ID)
+	if err != nil {
+		t.Fatalf("GetPipelineRun: %v", err)
+	}
+	if got.ID != run.ID || got.Status != RunStatusSuccess {
+		t.Fatalf("补载结果不对: %+v", got)
+	}
+	// 已 hydrate 后再清内存不应误报成功——标记仍在则不会重复读；再走 Unlock 钩子也是 no-op
+	s.ReloadPipelineRunsAfterUnlock()
+}
+
 // 覆盖不存在的变量名要直接拒绝，避免拼错后静默不生效
 func TestPipelineRunWithVarsRejectsUnknownKey(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	saved, err := s.SavePipeline(Pipeline{
 		Name:      "临时变量",
@@ -867,7 +972,7 @@ func TestPipelineRunWithVarsRejectsUnknownKey(t *testing.T) {
 
 // 新增任务类型：类型别名、必填字段校验与敏感路径拦截
 func TestPipelineNewTaskTypesValidation(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 
 	// 旧命名 sftp_upload 归一化为 upload
@@ -957,7 +1062,7 @@ func TestPipelineUnfinishedTasksMarkedSkipped(t *testing.T) {
 
 // 修改标记要带字段明细：审批预览据此逐项高亮，并显示旧值 → 新值
 func TestPipelineApprovalPreviewFieldDiff(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	base, err := s.SavePipeline(Pipeline{
 		Name:    "字段对比",

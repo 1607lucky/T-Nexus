@@ -17,7 +17,7 @@ import (
 
 // 验证 S3 配置读写、密钥加密与别名校验
 func TestS3StorageSaveAndPipelineModel(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	if err := s.SaveS3(S3Storage{
 		Alias: "oss", Endpoint: "https://oss-cn-hangzhou.aliyuncs.com/",
@@ -96,7 +96,7 @@ func TestS3BuildRequestShape(t *testing.T) {
 
 // 验证本地假 S3 的完整上传/下载流程
 func TestS3UploadDownloadLocal(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	store := map[string][]byte{}
 	srv := newFakeS3(t, store)
@@ -191,7 +191,7 @@ func TestS3SigningMatchesAWSVector(t *testing.T) {
 // 验证必填校验与「留空沿用旧值」：新建缺 AccessKeyId/SecretKey 拒绝，
 // 编辑留空保留旧密钥，改别名时不丢密钥与备注。
 func TestS3SaveValidationAndKeepSecret(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	base := S3Storage{Alias: "oss", Endpoint: "s3.oss-cn-hangzhou.aliyuncs.com", Region: "oss-cn-hangzhou", Bucket: "dmg"}
 	noKey := base
@@ -250,7 +250,7 @@ func TestS3SaveValidationAndKeepSecret(t *testing.T) {
 // 验证「Endpoint 已绑定桶」寻址：OSS 接入点域名下路径只拼对象键，
 // 保存时自动识别，且老配置读取时也会补上该标记。
 func TestS3BucketBoundEndpoint(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	apHost := "pro-1433332236051325.oss-cn-shanghai.oss-accesspoint.aliyuncs.com"
 	if !isBucketBoundEndpoint(apHost) {
@@ -292,7 +292,7 @@ func TestS3BucketBoundEndpoint(t *testing.T) {
 
 // 验证测连时遇到 NoSuchKey 会自动切换为接入点寻址并提示
 func TestS3TestConnectionFallback(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	store := map[string][]byte{"a.txt": []byte("x")}
 	srv := newFakeS3Bound(t, store)
@@ -339,7 +339,7 @@ func newFakeS3Bound(t *testing.T, store map[string][]byte) *httptest.Server {
 
 // 验证 403/0003-00000905（桶不属于当前账号）不会被误判成寻址错误去切换
 func TestS3AccessDeniedNotSwitched(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
@@ -374,7 +374,7 @@ func TestS3AccessDeniedNotSwitched(t *testing.T) {
 
 // TestS3DeriveRegion 校验 Region 从 Endpoint 自动推断，避免固定默认值导致签名地域错乱
 func TestS3DeriveRegion(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	cases := []struct {
 		endpoint string
 		want     string
@@ -406,7 +406,7 @@ func TestS3DeriveRegion(t *testing.T) {
 
 // TestS3SaveRegionDerived 校验保存时 Region 留空会按 Endpoint 推断后落盘
 func TestS3SaveRegionDerived(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	if err := s.SaveS3(S3Storage{
 		Alias: "ap", Endpoint: "https://pro-1433332236051325.oss-cn-shanghai.oss-accesspoint.aliyuncs.com",
@@ -438,7 +438,7 @@ func TestS3AccessPointDeniedHint(t *testing.T) {
 
 // TestS3SaveLegacyRegionCorrected 校验历史上的固定默认 Region 在保存时被 Endpoint 推断值纠正
 func TestS3SaveLegacyRegionCorrected(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	if err := s.SaveS3(S3Storage{
 		Alias: "ap", Endpoint: "pro-1433332236051325.oss-cn-shanghai.oss-accesspoint.aliyuncs.com",
@@ -500,7 +500,7 @@ func TestS3URLForAddressing(t *testing.T) {
 
 // TestS3UploadProgress 校验上传过程中会回报百分比进度，且最终输出包含对象地址
 func TestS3UploadProgress(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	store := map[string][]byte{}
 	srv := newFakeS3(t, store)
@@ -582,7 +582,7 @@ func TestS3SpeedAndPercent(t *testing.T) {
 // TestS3UploadPipelineLifecycle 端到端校验流水线上传：任务不会一直停在 pending，
 // 运行结束后所有任务都有终态，输出里带进度与对象地址。
 func TestS3UploadPipelineLifecycle(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	store := map[string][]byte{}
 	srv := newFakeS3(t, store)

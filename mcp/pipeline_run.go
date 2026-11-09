@@ -2,12 +2,13 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 	"time"
 
+	"TNexus/crypto"
 	"TNexus/data"
 
 	"github.com/google/uuid"
@@ -26,9 +27,10 @@ const (
 )
 
 const (
-	pipelineRunsFile = "pipeline_runs.yaml"
-	pipelineRunKeep  = 30
-	pipelineOutLimit = 64 * 1024
+	pipelineRunsFile    = "pipeline_runs.yaml" // 旧明文
+	pipelineRunsEncFile = "pipeline_runs.enc"
+	pipelineRunKeep     = 30
+	pipelineOutLimit    = 64 * 1024
 	// 文件任务单次上限：防止误选整个仓库/根目录把生产盘塞满
 	pipelineTransferMaxFiles = 2000
 	pipelineTransferMaxBytes = 512 << 20
@@ -107,31 +109,71 @@ func (s *Service) ensurePipelineRunMaps() {
 	}
 }
 
-// loadPipelineRuns 启动时载入历史运行
+// loadPipelineRuns 从磁盘载入历史运行。凭据库锁定时读加密文件会失败，须在解锁后再调。
 func (s *Service) loadPipelineRuns() {
-	root, err := homeDir()
+	migrateSecureFileIfNeeded(pipelineRunsEncFile, pipelineRunsFile)
+	b, err := readSecureFile(pipelineRunsEncFile, pipelineRunsFile)
 	if err != nil {
-		return
-	}
-	b, err := os.ReadFile(join(root, pipelineRunsFile))
-	if err != nil {
-		return
-	}
-	var f pipelineRunsFileData
-	if yaml.Unmarshal(b, &f) != nil {
+		if !errors.Is(err, crypto.ErrLocked) && !crypto.IsLocked() {
+			data.AppLogf("[pipeline] 读取运行记录失败: %v", err)
+		}
 		return
 	}
 	s.ensurePipelineRunMaps()
 	s.pipelineRunMu.Lock()
 	defer s.pipelineRunMu.Unlock()
+	s.pipelineRunsHydrated = true
+	if len(b) == 0 {
+		return
+	}
+	var f pipelineRunsFileData
+	if yaml.Unmarshal(b, &f) != nil {
+		data.AppLogf("[pipeline] 解析运行记录失败")
+		return
+	}
 	for i := range f.Runs {
 		r := f.Runs[i]
+		if r.ID == "" {
+			continue
+		}
+		if _, exists := s.pipelineRuns[r.ID]; exists {
+			continue
+		}
 		if r.Status == RunStatusRunning || r.Status == RunStatusPending || r.Status == RunStatusWaiting {
 			r.Status = RunStatusCancelled
 			r.Error = "应用重启，运行已中断"
 		}
-		s.pipelineRuns[r.ID] = &r
+		cp := r
+		s.pipelineRuns[r.ID] = &cp
 	}
+}
+
+// ReloadPipelineRunsAfterUnlock 解锁后把加密运行历史载回内存（启动时锁定会读不到）
+func (s *Service) ReloadPipelineRunsAfterUnlock() {
+	if s == nil || crypto.IsLocked() {
+		return
+	}
+	s.pipelineRunMu.Lock()
+	done := s.pipelineRunsHydrated
+	s.pipelineRunMu.Unlock()
+	if done {
+		return
+	}
+	s.loadPipelineRuns()
+}
+
+// hydratePipelineRunsIfNeeded 列表/详情前惰性补载（防解锁钩子遗漏）
+func (s *Service) hydratePipelineRunsIfNeeded() {
+	if s == nil || crypto.IsLocked() {
+		return
+	}
+	s.pipelineRunMu.Lock()
+	done := s.pipelineRunsHydrated
+	s.pipelineRunMu.Unlock()
+	if done {
+		return
+	}
+	s.loadPipelineRuns()
 }
 
 func (s *Service) persistPipelineRunsLocked() {
@@ -149,15 +191,11 @@ func (s *Service) persistPipelineRunsLocked() {
 	if len(list) == 0 {
 		return
 	}
-	root, err := homeDir()
-	if err != nil {
-		return
-	}
 	b, err := yaml.Marshal(pipelineRunsFileData{Runs: list})
 	if err != nil {
 		return
 	}
-	if err := writeFileAtomic(join(root, pipelineRunsFile), b, 0600); err != nil {
+	if err := writeSecureFile(pipelineRunsEncFile, pipelineRunsFile, b); err != nil {
 		data.AppLogf("[pipeline] 写入运行记录失败: %v", err)
 	}
 }
@@ -203,6 +241,14 @@ func (s *Service) StartPipelineRunWithVars(ctx context.Context, p Pipeline, acto
 	p, err := normalizePipeline(&p)
 	if err != nil {
 		return PipelineRun{}, err
+	}
+	// 运行期会改 Variables（outputVar / 卡点回写），必须与落盘定义断开
+	if p.Variables != nil {
+		vars := make(map[string]string, len(p.Variables))
+		for k, v := range p.Variables {
+			vars[k] = v
+		}
+		p.Variables = vars
 	}
 	overridden, err := applyRunOverrides(&p, overrides)
 	if err != nil {
@@ -293,7 +339,7 @@ func (s *Service) StartPipelineRunWithVars(ctx context.Context, p Pipeline, acto
 				s.finishRun(run.ID, RunStatusFailed, "流水线执行异常，已记录崩溃日志")
 			}
 		}()
-		s.executePipeline(runCtx, run.ID, p, trigger)
+		s.executePipeline(runCtx, run.ID, &p, trigger)
 	}()
 	return snap, nil
 }
@@ -522,6 +568,7 @@ func runStateKey(r PipelineRun) string {
 // GetPipelineRun 取一次运行的完整快照（含日志）
 func (s *Service) GetPipelineRun(runID string) (PipelineRun, error) {
 	runID = strings.TrimSpace(runID)
+	s.hydratePipelineRunsIfNeeded()
 	s.ensurePipelineRunMaps()
 	s.pipelineRunMu.Lock()
 	defer s.pipelineRunMu.Unlock()
@@ -540,6 +587,7 @@ func (s *Service) ListPipelineRuns(pipelineID string, limit int) []PipelineRunSu
 	if limit > 100 {
 		limit = 100
 	}
+	s.hydratePipelineRunsIfNeeded()
 	s.ensurePipelineRunMaps()
 	s.pipelineRunMu.Lock()
 	defer s.pipelineRunMu.Unlock()
@@ -589,7 +637,7 @@ func (s *Service) CancelPipelineRun(runID string) error {
 		return wrapErr("[denied]", "该运行已结束，无需取消")
 	}
 	// 卡点等待中：先拒绝卡点，再取消上下文，避免 goroutine 挂死
-	_ = s.ResolvePipelineGate(runID, false, "运行已取消")
+	_ = s.ResolvePipelineGate(runID, false, "运行已取消", nil)
 	if cancel != nil {
 		cancel()
 	}

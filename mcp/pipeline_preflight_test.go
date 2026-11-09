@@ -7,7 +7,7 @@ import (
 )
 
 func TestPreflightPipelinePassesForLocalTask(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	p := Pipeline{
 		ID:      "pl-ok",
@@ -28,7 +28,7 @@ func TestPreflightPipelinePassesForLocalTask(t *testing.T) {
 }
 
 func TestPreflightPipelineCatchesBrokenResources(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	p := Pipeline{
 		ID:      "pl-bad",
@@ -72,7 +72,7 @@ func TestPreflightPipelineCatchesBrokenResources(t *testing.T) {
 }
 
 func TestPreflightPipelineRejectsDisabled(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	p := Pipeline{
 		ID:      "pl-disabled",

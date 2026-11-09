@@ -7,7 +7,7 @@ import (
 )
 
 func TestS3MultipartSessionRoundTrip(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	sess := &s3MultipartSession{
 		Alias:    "oss-main",
 		Key:      "backups/app.tar",

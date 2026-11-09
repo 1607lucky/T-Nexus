@@ -14,7 +14,12 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// App Wails 应用
+// App Wails 应用。
+//
+// 各领域能力通过嵌入的小型 receiver 提升到本类型的方法集，Wails 只绑这一个对象，
+// 前端调用形态不变；实现分散在 bindings_domain.go 里声明的几个类型上。
+//
+// 必须用 NewApp() 构造：嵌入的 receiver 在构造时接上反向指针，零值 &App{} 会解引用空指针。
 type App struct {
 	ctx    context.Context
 	mcpSvc *mcp.Service
@@ -27,10 +32,24 @@ type App struct {
 	winRestoreW     int
 	winRestoreH     int
 	lastWinToggleAt time.Time
+
+	*PipelineAPI
+	*SkillAPI
+	*S3API
+	*BuiltinAIAPI
+	*McpOpsAPI
+	*UpdateAPI
 }
 
 func NewApp() *App {
-	return &App{}
+	a := &App{}
+	a.PipelineAPI = &PipelineAPI{app: a}
+	a.SkillAPI = &SkillAPI{app: a}
+	a.S3API = &S3API{app: a}
+	a.BuiltinAIAPI = &BuiltinAIAPI{app: a}
+	a.McpOpsAPI = &McpOpsAPI{app: a}
+	a.UpdateAPI = &UpdateAPI{app: a}
+	return a
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -518,11 +537,19 @@ func (a *App) UnlockVault(masterPassword string) error {
 		return err
 	}
 	crypto.TouchActivity()
+	if a.mcpSvc != nil {
+		a.mcpSvc.ReloadBuiltinAISessionsAfterUnlock()
+		a.mcpSvc.ReloadPipelineRunsAfterUnlock()
+	}
 	a.emitVaultStatus()
 	return nil
 }
 
 func (a *App) LockVault() {
+	// 锁定前先把会话加密落盘，随后清内存
+	if a.mcpSvc != nil {
+		a.mcpSvc.PersistBuiltinAISessions()
+	}
 	crypto.Lock()
 	a.onVaultLocked()
 }
@@ -694,7 +721,12 @@ func (a *App) ExportConfigBackup(includeAudit bool) (string, error) {
 	if strings.TrimSpace(path) == "" {
 		return "", fmt.Errorf("已取消")
 	}
-	return a.mcpSvc.ExportConfigBackup(path, includeAudit)
+	out, err := a.mcpSvc.ExportConfigBackup(path, includeAudit)
+	if err != nil {
+		return "", err
+	}
+	a.mcpSvc.MarkConfigBackupDone()
+	return out, nil
 }
 
 // ImportConfigBackup 选择 zip 恢复加密配置；返回本机预导入备份目录路径。

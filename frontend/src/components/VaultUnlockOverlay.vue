@@ -106,7 +106,7 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Key, Lock, WarningFilled } from '@element-plus/icons-vue'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
-import { GetVaultStatus, UnlockVault, ResetVaultForgotMasterPassword } from '../../wailsjs/go/app/App'
+import { GetVaultStatus, UnlockVault, ResetVaultForgotMasterPassword } from '@/api/app'
 import { friendlyError } from '../utils/errorMessage'
 import BrandMark from './ui/BrandMark.vue'
 

@@ -115,8 +115,9 @@ T-Nexus/
     ├── notifications.yaml    # 通知中心（保留最近 200 条，含已读标记）
     ├── usage.yaml            # 每 Token 每日调用计数（日配额判定）
     ├── runtime.json          # 端口/PID；不落 Token 明文
-    ├── pipelines.yaml        # 流水线定义（含人工设置的 schedule）
-    ├── pipeline_guards.yaml  # 流水线完整性基线（平台写入；检测平台外改动、记录 AI 运行授权）
+    ├── pipelines.enc         # 流水线定义（加密；含人工设置的 schedule）
+    ├── pipeline_guards.enc   # 流水线完整性基线（加密；检测平台外改动、记录 AI 运行授权）
+    ├── pipeline_runs.enc     # 流水线运行记录（加密）
     ├── pipeline_runs.yaml    # 运行历史（保留最近 30 条）
     ├── skills-user/
     └── experience/

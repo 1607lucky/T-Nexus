@@ -6,12 +6,23 @@
           <h2 class="hub-main-title">数据库</h2>
           <p class="page-desc">登记别名与连接；密码加密落盘。AI 只用 db 别名，MCP 永不回传明文</p>
         </div>
-        <el-button type="primary" size="small" @click="openCreate">+ 新增数据库</el-button>
+        <div class="head-actions">
+          <el-button size="small" :disabled="!selectedAliases.length" @click="tplOpen = true">策略模板 ({{ selectedAliases.length }})</el-button>
+          <el-button type="primary" size="small" @click="openCreate">+ 新增数据库</el-button>
+        </div>
       </div>
     </header>
     <div class="page-scroll">
       <section class="app-card">
-        <el-table :data="items" size="small" empty-text="暂无数据库" @row-click="openEdit">
+        <el-table
+          :data="items"
+          size="small"
+          empty-text="暂无数据库"
+          row-key="alias"
+          @row-click="openEdit"
+          @selection-change="onSelDBs"
+        >
+          <el-table-column type="selection" width="40" />
           <el-table-column prop="alias" label="别名" width="110" />
           <el-table-column prop="engine" label="引擎" width="90" />
           <el-table-column prop="host" label="主机" />
@@ -159,6 +170,26 @@
         <el-button type="primary" :loading="permSaving" @click="savePerms">保存</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="tplOpen" title="套用策略模板" width="520px" append-to-body destroy-on-close>
+      <p class="form-hint">将选中的 {{ selectedAliases.length }} 个数据库统一设为下列预设之一。</p>
+      <div class="tpl-list">
+        <button
+          v-for="t in policyTemplates"
+          :key="t.id"
+          type="button"
+          class="tpl-card"
+          :disabled="tplApplying"
+          @click="applyTemplate(t.id)"
+        >
+          <strong>{{ t.label }}</strong>
+          <span>{{ t.hint }}</span>
+        </button>
+      </div>
+      <template #footer>
+        <el-button @click="tplOpen = false">取消</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -166,7 +197,10 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
-import * as App from '../../wailsjs/go/app/App'
+import { useSelection } from '../composables/useSelection'
+import { usePolicyTemplate } from '../composables/usePolicyTemplate'
+import { useCrudDialog } from '../composables/useCrudDialog'
+import * as App from '@/api/app'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 
@@ -209,12 +243,21 @@ const sqlAllValues = [...dmlValues, ...ddlValues]
 const items = ref([])
 const testing = ref(false)
 const saving = ref(false)
-const dialogOpen = ref(false)
-const editing = ref(false)
-const originalAlias = ref('')
 const permOpen = ref(false)
 const permSaving = ref(false)
 const permRow = ref(null)
+const { selected: selectedAliases, onSelectionChange } = useSelection()
+const { tplOpen, tplApplying, policyTemplates, loadPolicyTemplates, applyTemplate } = usePolicyTemplate({
+  selected: selectedAliases,
+  listTemplates: App.ListPolicyTemplates,
+  apply: App.ApplyDatabasePolicyTemplate,
+  unit: '个数据库',
+  reload: load,
+})
+
+function onSelDBs(rows) {
+  onSelectionChange(rows)
+}
 
 function blankForm() {
   return {
@@ -232,7 +275,22 @@ function blankForm() {
   }
 }
 
-const form = reactive(blankForm())
+const { dialogOpen, editing, originalAlias, form, resetForm, openCreate, openEdit } = useCrudDialog({
+  blankForm,
+  fromRow: (row) => ({
+    alias: row.alias || '',
+    engine: row.engine || 'mysql',
+    host: row.host || '',
+    port: row.port || defaultPort(row.engine),
+    user: row.user || '',
+    database: row.database || '',
+    sslMode: row.sslMode || 'disable',
+    aiPolicy: row.aiPolicy || 'disabled',
+    aiAllowlistText: allowlistToText(row.aiAllowlist),
+    hasPassword: !!row.hasPassword,
+    password: '',
+  }),
+})
 const permForm = reactive({
   alias: '',
   engine: 'mysql',
@@ -343,36 +401,6 @@ watch(() => form.engine, (e) => {
 
 async function load() {
   items.value = await App.ListDatabases() || []
-}
-
-function resetForm() {
-  Object.assign(form, blankForm())
-  editing.value = false
-  originalAlias.value = ''
-}
-
-function openCreate() {
-  resetForm()
-  dialogOpen.value = true
-}
-
-function openEdit(row) {
-  Object.assign(form, blankForm(), {
-    alias: row.alias || '',
-    engine: row.engine || 'mysql',
-    host: row.host || '',
-    port: row.port || defaultPort(row.engine),
-    user: row.user || '',
-    database: row.database || '',
-    sslMode: row.sslMode || 'disable',
-    aiPolicy: row.aiPolicy || 'disabled',
-    aiAllowlistText: allowlistToText(row.aiAllowlist),
-    hasPassword: !!row.hasPassword,
-    password: '',
-  })
-  editing.value = true
-  originalAlias.value = row.alias || ''
-  dialogOpen.value = true
 }
 
 function openPerms(row) {
@@ -517,7 +545,12 @@ async function remove(alias) {
   await load()
 }
 
-watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
+watch(() => props.active, (v) => {
+  if (v) {
+    load()
+    loadPolicyTemplates()
+  }
+}, { immediate: true })
 </script>
 
 <style scoped>
@@ -526,6 +559,18 @@ watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
 .full-row { margin-top: 4px; }
 .form-hint { margin: 6px 0 0; font-size: 12px; color: var(--app-text-muted); line-height: 1.45; }
+.head-actions { display: flex; align-items: center; gap: 8px; }
+.tpl-list { display: flex; flex-direction: column; gap: 8px; }
+.tpl-card {
+  display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
+  width: 100%; text-align: left; padding: 12px 14px;
+  border-radius: 8px; border: 1px solid var(--app-border); background: transparent;
+  cursor: pointer; color: inherit;
+}
+.tpl-card:hover { border-color: color-mix(in oklch, var(--accent) 40%, var(--app-border)); }
+.tpl-card:disabled { opacity: 0.55; cursor: not-allowed; }
+.tpl-card strong { font-size: 13px; }
+.tpl-card span { font-size: 12px; color: var(--app-text-muted); }
 .perm-block { margin-bottom: 10px; }
 .perm-group { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 0 22px; }
 @media (max-width: 640px) {

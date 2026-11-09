@@ -4,7 +4,7 @@
  */
 import { reactive } from 'vue'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
-import { GetVaultStatus, ListVaultGuardedMethods } from '../../wailsjs/go/app/App'
+import { GetVaultStatus, ListVaultGuardedMethods } from '@/api/app'
 
 const state = reactive({
   hasMasterPassword: false,
@@ -16,7 +16,8 @@ const LOCKED_MSG = '凭据库已锁定，请先解锁'
 
 const FALLBACK_GUARDED = [
   'TestServerConnection', 'TestDatabaseConnection',
-  'SaveServer', 'DeleteServer', 'SaveDatabase', 'DeleteDatabase',
+  'SaveServer', 'DeleteServer', 'ApplyServerPolicyTemplate', 'ApplyDatabasePolicyTemplate',
+  'SaveDatabase', 'DeleteDatabase',
   'SaveVaultItem', 'DeleteVaultItem',
   'RevealSensitiveItem', 'DiscardSensitiveItem', 'PromoteSensitiveItem', 'PurgeSensitiveItems',
   'SaveMCPSettings', 'IssueMCPToken', 'UpdateMCPToken', 'RevokeMCPToken',
@@ -25,6 +26,13 @@ const FALLBACK_GUARDED = [
   'SaveUserSkill', 'DeleteUserSkill', 'SetUserSkillEnabled',
   'ImportSkillsFromFile', 'ImportSkillsFromFolder', 'ExportSkillsZip', 'ExportSkillMarkdown',
   'ExportConfigBackup', 'ImportConfigBackup', 'TestMCPProxy',
+  'SaveBuiltinAISettings', 'TestBuiltinAI', 'NewBuiltinAISession',
+  'DeleteBuiltinAISession', 'DeleteBuiltinAISessions',
+  'StartBuiltinAIChat', 'StartBuiltinAIChatNow',
+  'RenameBuiltinAISession', 'SetBuiltinAISessionPinned',
+  'RegenerateBuiltinAIChat', 'EditAndResendBuiltinAIChat', 'RetryBuiltinAIChat',
+  'SaveBuiltinAIChatAsSkill', 'SaveBuiltinAIChatAsPipelineDraft',
+  'StartApprovalAIReview',
   'SetVaultMasterPassword', 'ChangeVaultMasterPassword', 'DisableVaultMasterPassword',
   'SetVaultIdleLockMinutes', 'TrustHostKey',
 ]

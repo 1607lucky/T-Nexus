@@ -11,7 +11,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const pipelinesFile = "pipelines.yaml"
+const (
+	pipelinesFile    = "pipelines.yaml" // 旧明文，迁移后删除
+	pipelinesEncFile = "pipelines.enc"
+)
 
 // 流水线任务类型：本机脚本 / 远程 SSH / 上传 / 下载 / 等待 / HTTP 检查 / S3 上传下载
 const (
@@ -37,8 +40,9 @@ type Pipeline struct {
 	Name        string `yaml:"name" json:"name"`
 	Description string `yaml:"description,omitempty" json:"description,omitempty"`
 	Enabled     bool   `yaml:"enabled" json:"enabled"`
-	// AllowAIRun 是否允许 MCP（AI）在人工审批通过后运行；默认关闭，只允许人在界面里开启；
-	// 流水线一旦被 AI 通过 save_pipeline 改过，落盘时会被强制关闭，需要人重新开启
+	// AllowAIRun 是否允许 MCP（AI）直接运行（免审批）；默认关闭，只允许人在界面里开启。
+	// 开启后 run_pipeline 仍需 intent，但不再进人工审批；save_pipeline / delete_pipeline 仍审批。
+	// 流水线一旦被 AI 通过 save_pipeline 改过，落盘时会被强制关闭，需要人重新开启。
 	AllowAIRun bool              `yaml:"allowAIRun" json:"allowAIRun"`
 	Variables  map[string]string `yaml:"variables,omitempty" json:"variables,omitempty"`
 	// VariableNotes 变量备注：只用于界面说明用途，不参与变量展开，也不影响执行
@@ -113,6 +117,10 @@ type PipelineTask struct {
 	WaitSecs int `yaml:"waitSecs,omitempty" json:"waitSecs,omitempty"`
 	// Message 人工卡点（approve）展示给审批人的说明；也可用 Script 字段兼容旧写法
 	Message string `yaml:"message,omitempty" json:"message,omitempty"`
+	// PromptVars 人工卡点可编辑并写回「本次运行」的变量名（仅 approve）；继续后对后续任务生效
+	PromptVars []string `yaml:"promptVars,omitempty" json:"promptVars,omitempty"`
+	// OutputVar shell/ssh 成功后，把标准输出最后一行非空内容写入该运行变量（供后续卡点/任务使用）
+	OutputVar string `yaml:"outputVar,omitempty" json:"outputVar,omitempty"`
 	// URL / Method / ExpectStatus 健康检查任务的目标与断言
 	URL          string `yaml:"url,omitempty" json:"url,omitempty"`
 	Method       string `yaml:"method,omitempty" json:"method,omitempty"`
@@ -142,12 +150,9 @@ func (s *Service) ListPipelines() []Pipeline {
 }
 
 func (s *Service) listPipelineRecords() []Pipeline {
-	root, err := homeDir()
-	if err != nil {
-		return nil
-	}
-	b, err := os.ReadFile(join(root, pipelinesFile))
-	if err != nil {
+	migrateSecureFileIfNeeded(pipelinesEncFile, pipelinesFile)
+	b, err := readSecureFile(pipelinesEncFile, pipelinesFile)
+	if err != nil || len(b) == 0 {
 		return nil
 	}
 	var f pipelinesFileData
@@ -185,10 +190,6 @@ func (s *Service) PipelineByID(id string) (Pipeline, error) {
 }
 
 func (s *Service) writePipelines(list []Pipeline) error {
-	root, err := homeDir()
-	if err != nil {
-		return err
-	}
 	if list == nil {
 		list = []Pipeline{}
 	}
@@ -196,7 +197,7 @@ func (s *Service) writePipelines(list []Pipeline) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(join(root, pipelinesFile), b, 0600)
+	return writeSecureFile(pipelinesEncFile, pipelinesFile, b)
 }
 
 // invalidVaultPlaceholder 形如 {{vault:...}} 但 id/field 不符合规范时返回 true，
@@ -594,6 +595,8 @@ func normalizePipelineTaskBody(t *PipelineTask) (blocked bool, err error) {
 		t.Script = ""
 		t.WorkDir = ""
 		t.S3 = ""
+		t.PromptVars = nil
+		t.OutputVar = ""
 		t.LocalPath = strings.TrimSpace(t.LocalPath)
 		t.RemotePath = strings.TrimSpace(t.RemotePath)
 		if t.LocalPath == "" {
@@ -619,6 +622,8 @@ func normalizePipelineTaskBody(t *PipelineTask) (blocked bool, err error) {
 		t.WorkDir = ""
 		t.Server = ""
 		t.URL = ""
+		t.PromptVars = nil
+		t.OutputVar = ""
 		t.S3 = strings.TrimSpace(t.S3)
 		t.LocalPath = strings.TrimSpace(t.LocalPath)
 		// 对象键可以为空前缀（上传到桶根 / 下载整个前缀），但不能带换行等拼命令字符
@@ -647,6 +652,8 @@ func normalizePipelineTaskBody(t *PipelineTask) (blocked bool, err error) {
 		t.S3 = ""
 		t.URL = ""
 		t.Message = ""
+		t.PromptVars = nil
+		t.OutputVar = ""
 		if t.WaitSecs <= 0 {
 			return false, fmt.Errorf("等待秒数必须大于 0")
 		}
@@ -666,6 +673,7 @@ func normalizePipelineTaskBody(t *PipelineTask) (blocked bool, err error) {
 		t.URL = ""
 		t.Server = ""
 		t.WaitSecs = 0
+		t.OutputVar = ""
 		msg := strings.TrimSpace(t.Message)
 		if msg == "" {
 			msg = strings.TrimSpace(t.Script)
@@ -678,6 +686,7 @@ func normalizePipelineTaskBody(t *PipelineTask) (blocked bool, err error) {
 		if len([]rune(t.Message)) > 500 {
 			return false, fmt.Errorf("卡点说明最长 500 字")
 		}
+		t.PromptVars = normalizePromptVars(t.PromptVars)
 		if t.TimeoutSecs <= 0 {
 			t.TimeoutSecs = 1800 // 默认等人 30 分钟
 		}
@@ -690,6 +699,8 @@ func normalizePipelineTaskBody(t *PipelineTask) (blocked bool, err error) {
 		t.Retry = 0
 		return false, nil
 	case PipelineTaskHTTP:
+		t.PromptVars = nil
+		t.OutputVar = ""
 		t.Script = ""
 		t.WorkDir = ""
 		t.LocalPath = ""
@@ -722,6 +733,11 @@ func normalizePipelineTaskBody(t *PipelineTask) (blocked bool, err error) {
 	default:
 		t.Script = strings.TrimSpace(t.Script)
 		t.S3 = ""
+		t.PromptVars = nil
+		t.OutputVar = strings.TrimSpace(t.OutputVar)
+		if t.OutputVar != "" && !validPipelineVarKey(t.OutputVar) {
+			return false, fmt.Errorf("outputVar 非法：仅允许字母数字下划线，且不能以数字开头")
+		}
 		if t.Script == "" {
 			return false, fmt.Errorf("脚本为空")
 		}
@@ -736,6 +752,60 @@ func normalizePipelineTaskBody(t *PipelineTask) (blocked bool, err error) {
 		}
 		return false, nil
 	}
+}
+
+func validPipelineVarKey(k string) bool {
+	k = strings.TrimSpace(k)
+	if k == "" || len(k) > 64 {
+		return false
+	}
+	for i, r := range k {
+		if r == '_' || (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') {
+			continue
+		}
+		if r >= '0' && r <= '9' && i > 0 {
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+func normalizePromptVars(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		k := strings.TrimSpace(raw)
+		if !validPipelineVarKey(k) {
+			continue
+		}
+		if _, ok := seen[k]; ok {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, k)
+		if len(out) >= 20 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func lastNonEmptyOutputLine(out string) string {
+	lines := strings.Split(out, "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(strings.TrimSuffix(lines[i], "\r"))
+		if line != "" {
+			return line
+		}
+	}
+	return ""
 }
 
 // invalidPipelinePath 路径里不允许出现的字符：能拼出额外命令或换行的都要拦

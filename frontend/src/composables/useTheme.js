@@ -1,5 +1,5 @@
 import { ref, watch } from 'vue'
-import * as App from '../../wailsjs/go/app/App'
+import * as App from '@/api/app'
 import { WindowSetDarkTheme, WindowSetLightTheme, WindowSetSystemDefaultTheme, WindowSetBackgroundColour } from '../../wailsjs/runtime/runtime'
 import { getUiAccent, getUiFont, isCustomUiAccent, applyElementPrimaryCssVars, buildAccentDesignTokens, UI_ACCENTS, TERMINAL_PRESETS } from '../utils/themePresets'
 import { clampShellFontSize, SHELL_FONT_SIZE_DEFAULT } from '../utils/shellTerminalUx'

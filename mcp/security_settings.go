@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"TNexus/mcp/policy"
 )
 
 // DangerRule 危险黑名单规则（内置只读展示 / 自定义可编辑）
@@ -37,7 +39,9 @@ func builtinSensitivePathRules() []DangerRule {
 // ListBuiltinDangerRules 返回内置危险黑名单（命令正则 + 敏感路径），只读展示用。
 func ListBuiltinDangerRules() []DangerRule {
 	seen := map[string]struct{}{}
-	out := make([]DangerRule, 0, len(dangerCommandRules)+len(lethalCommandRules)+8)
+	lethalRules := policy.LethalCommandRules()
+	dangerRules := policy.DangerCommandRules()
+	out := make([]DangerRule, 0, len(dangerRules)+len(lethalRules)+8)
 	appendRule := func(pattern, why, kind string) {
 		key := kind + "\x00" + pattern
 		if _, ok := seen[key]; ok {
@@ -50,11 +54,11 @@ func ListBuiltinDangerRules() []DangerRule {
 			Kind:    kind,
 		})
 	}
-	for _, r := range lethalCommandRules {
-		appendRule(r.re.String(), r.why, "command")
+	for _, r := range lethalRules {
+		appendRule(r.Re.String(), r.Why, "command")
 	}
-	for _, r := range dangerCommandRules {
-		appendRule(r.re.String(), r.why, "command")
+	for _, r := range dangerRules {
+		appendRule(r.Re.String(), r.Why, "command")
 	}
 	out = append(out, builtinSensitivePathRules()...)
 	return out

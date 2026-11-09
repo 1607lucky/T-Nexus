@@ -820,6 +820,8 @@ func parseSavePipelineArgs(a SavePipelineArgs) (Pipeline, pipelineFieldSet, erro
 					RemotePath:     t.RemotePath,
 					WaitSecs:       t.WaitSecs,
 					Message:        t.Message,
+					PromptVars:     t.PromptVars,
+					OutputVar:      t.OutputVar,
 					URL:            t.URL,
 					Method:         t.Method,
 					ExpectStatus:   t.ExpectStatus,

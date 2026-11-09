@@ -70,7 +70,7 @@ func saveSettings(s Settings) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(join(root, settingsFile), b, 0600)
+	return data.WriteFileAtomic(join(root, settingsFile), b, 0600)
 }
 
 func defaultSettings() Settings {
@@ -113,6 +113,12 @@ type Settings struct {
 	// 通知开关：危险命令命中 / 流水线失败
 	NotifyBlocked      bool `yaml:"notifyBlocked" json:"notifyBlocked"`
 	NotifyPipelineFail bool `yaml:"notifyPipelineFail" json:"notifyPipelineFail"`
+	// BackupRemindDays 加密配置备份提醒周期（天）；0 视为 14
+	BackupRemindDays int `yaml:"backupRemindDays,omitempty" json:"backupRemindDays"`
+	// LastBackupAt 上次成功导出加密备份的时间
+	LastBackupAt string `yaml:"lastBackupAt,omitempty" json:"lastBackupAt,omitempty"`
+	// LastSeenAppVersion 上次启动确认过的应用版本（迁移自检用）
+	LastSeenAppVersion string `yaml:"lastSeenAppVersion,omitempty" json:"lastSeenAppVersion,omitempty"`
 
 	OutboundAllowlistDisabled bool          `yaml:"outboundAllowlistDisabled" json:"outboundAllowlistDisabled"`
 	OutboundHosts             []string      `yaml:"outboundHosts,omitempty" json:"outboundHosts"`

@@ -241,7 +241,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
 import { useTheme } from '../composables/useTheme'
 import { UI_ACCENTS, UI_FONTS } from '../utils/themePresets'
-import * as App from '../../wailsjs/go/app/App'
+import * as App from '@/api/app'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 
 const props = defineProps({ active: { type: Boolean, default: false } })

@@ -137,7 +137,7 @@ func (m *HostKeyManager) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(m.path(), b, 0600)
+	return WriteFileAtomic(m.path(), b, 0600)
 }
 
 func splitHostPort(addr string) (string, int) {

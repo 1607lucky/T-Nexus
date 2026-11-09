@@ -13,7 +13,7 @@ func setupQoderHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	t.Setenv("QODER_CONFIG_DIR", filepath.Join(home, ".qoder"))
 	return home
 }
@@ -199,7 +199,7 @@ func TestInstallQoderMigratesFromStdio(t *testing.T) {
 func TestQoderConfigDirOverride(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	custom := filepath.Join(home, "custom-qoder")
 	t.Setenv("QODER_CONFIG_DIR", custom)
 	s := newService()

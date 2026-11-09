@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"TNexus/data"
+
 	"github.com/zalando/go-keyring"
 	"golang.org/x/crypto/argon2"
 	"gopkg.in/yaml.v3"
@@ -607,7 +609,7 @@ func (v *vault) saveMetaLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(v.metaPath(), b, 0600)
+	return data.WriteFileAtomic(v.metaPath(), b, 0600)
 }
 
 type fallbackDoc struct {
@@ -673,7 +675,7 @@ func (v *vault) writeFallback(user, value string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(v.fallbackPath(), b, 0600)
+	return data.WriteFileAtomic(v.fallbackPath(), b, 0600)
 }
 
 func (v *vault) readFallback(user string) (string, error) {
@@ -710,7 +712,7 @@ func (v *vault) deleteFallback(user string) error {
 		return nil
 	}
 	b, _ := json.Marshal(doc)
-	return os.WriteFile(v.fallbackPath(), b, 0600)
+	return data.WriteFileAtomic(v.fallbackPath(), b, 0600)
 }
 
 func (v *vault) loadFallbackDoc() (fallbackDoc, error) {

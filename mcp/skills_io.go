@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"unicode"
+
+	"TNexus/data"
 )
 
 // SkillImportResult 技能导入结果摘要
@@ -158,7 +160,7 @@ func (k *Knowledge) ExportSkillMarkdown(destPath, name string) error {
 		return err
 	}
 	body = ensureExportFrontmatter(name, body)
-	return os.WriteFile(destPath, []byte(body), 0600)
+	return data.WriteFileAtomic(destPath, []byte(body), 0600)
 }
 
 func (k *Knowledge) resolveExportNames(names []string) ([]string, error) {

@@ -18,7 +18,11 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func (s *Service) executePipeline(ctx context.Context, runID string, p Pipeline, trigger string) {
+func (s *Service) executePipeline(ctx context.Context, runID string, p *Pipeline, trigger string) {
+	if p == nil {
+		s.finishRun(runID, RunStatusFailed, "流水线为空")
+		return
+	}
 	anyFailed := false
 	firstErr := ""
 	for si := range p.Stages {
@@ -70,7 +74,7 @@ func (s *Service) executePipeline(ctx context.Context, runID string, p Pipeline,
 // runStage 执行一个阶段，返回本阶段是否失败。
 // 默认并行（与历史行为一致）；声明 mode: serial 时按任务顺序依次执行，
 // 适合「先备份、再替换、后重启」这类有先后依赖的步骤。
-func (s *Service) runStage(ctx context.Context, runID string, si int, stage PipelineStage, p Pipeline, trigger string) bool {
+func (s *Service) runStage(ctx context.Context, runID string, si int, stage PipelineStage, p *Pipeline, trigger string) bool {
 	if normalizeStageMode(stage.Mode) == StageModeSerial {
 		return s.runStageSerial(ctx, runID, si, stage, p, trigger)
 	}
@@ -78,7 +82,7 @@ func (s *Service) runStage(ctx context.Context, runID string, si int, stage Pipe
 }
 
 // runStageParallel 同阶段任务并发执行；maxParallel > 0 时限制同时在跑的任务数
-func (s *Service) runStageParallel(ctx context.Context, runID string, si int, stage PipelineStage, p Pipeline, trigger string) bool {
+func (s *Service) runStageParallel(ctx context.Context, runID string, si int, stage PipelineStage, p *Pipeline, trigger string) bool {
 	var sem chan struct{}
 	if limit := clampStageParallel(stage.MaxParallel); limit > 0 {
 		sem = make(chan struct{}, limit)
@@ -111,7 +115,7 @@ func (s *Service) runStageParallel(ctx context.Context, runID string, si int, st
 
 // runStageSerial 按定义顺序逐个执行；遇到失败且该任务未声明 continueOnFail 时，
 // 本阶段剩余任务直接标为 skipped，不再启动。
-func (s *Service) runStageSerial(ctx context.Context, runID string, si int, stage PipelineStage, p Pipeline, trigger string) bool {
+func (s *Service) runStageSerial(ctx context.Context, runID string, si int, stage PipelineStage, p *Pipeline, trigger string) bool {
 	for ti := range stage.Tasks {
 		if ctx.Err() != nil {
 			return false
@@ -146,7 +150,7 @@ func (s *Service) skipRemainingTasks(runID string, si, from int, reason string) 
 }
 
 // execTask 执行单个任务并回写运行记录，返回是否成功。
-func (s *Service) execTask(ctx context.Context, runID string, si, ti int, p Pipeline, t PipelineTask, trigger string) bool {
+func (s *Service) execTask(ctx context.Context, runID string, si, ti int, p *Pipeline, t PipelineTask, trigger string) bool {
 	start := time.Now()
 	// 任务真正开始执行就置为 running，别让界面在整个上传期间都显示 pending
 	s.updateRun(runID, func(r *PipelineRun) {
@@ -157,13 +161,16 @@ func (s *Service) execTask(ctx context.Context, runID string, si, ti int, p Pipe
 		tr.Status = RunStatusRunning
 		tr.StartedAt = start.Format(time.RFC3339)
 	})
-	// 人工卡点：不走脚本执行，阻塞等人确认
+	// 人工卡点：不走脚本执行，阻塞等人确认；可回写 PromptVars 到本次运行变量
 	if normalizePipelineTaskType(t.Type) == PipelineTaskApprove {
 		stageName := ""
-		if si < len(p.Stages) {
+		if p != nil && si < len(p.Stages) {
 			stageName = p.Stages[si].Name
 		}
-		ok, why, gerr := s.waitPipelineGate(ctx, runID, si, ti, stageName, t.Name, t.Message, t.TimeoutSecs, p)
+		ok, why, gateVars, gerr := s.waitPipelineGate(ctx, runID, si, ti, stageName, t.Name, t.Message, t.TimeoutSecs, p, t.PromptVars)
+		if ok && gerr == nil {
+			applyGateVars(p, gateVars)
+		}
 		s.updateRun(runID, func(r *PipelineRun) {
 			if si >= len(r.Stages) || ti >= len(r.Stages[si].Tasks) {
 				return
@@ -190,6 +197,13 @@ func (s *Service) execTask(ctx context.Context, runID string, si, ti int, p Pipe
 			if strings.TrimSpace(why) != "" {
 				tr.Output += "：" + strings.TrimSpace(why)
 			}
+			if len(gateVars) > 0 {
+				parts := make([]string, 0, len(gateVars))
+				for k, v := range gateVars {
+					parts = append(parts, k+"="+v)
+				}
+				tr.Output += "；变量 " + strings.Join(parts, ", ")
+			}
 		})
 		return ok && gerr == nil
 	}
@@ -210,8 +224,21 @@ func (s *Service) execTask(ctx context.Context, runID string, si, ti int, p Pipe
 		s.emitPipelineLog(runID, si, ti, lastOutput, redacted)
 		lastOutput = redacted
 	}
-	code, out, err := s.runPipelineTask(ctx, p, t, trigger, emit)
+	code, out, err := s.runPipelineTask(ctx, *p, t, trigger, emit)
 	finalOut := s.redactText(ctx, out, t.Server)
+	captured := ""
+	if err == nil {
+		ov := strings.TrimSpace(t.OutputVar)
+		if ov != "" && isCommandTask(normalizePipelineTaskType(t.Type)) {
+			if line := lastNonEmptyOutputLine(finalOut); line != "" {
+				if p.Variables == nil {
+					p.Variables = map[string]string{}
+				}
+				p.Variables[ov] = line
+				captured = ov + "=" + line
+			}
+		}
+	}
 	s.updateRun(runID, func(r *PipelineRun) {
 		if si >= len(r.Stages) || ti >= len(r.Stages[si].Tasks) {
 			return
@@ -229,6 +256,9 @@ func (s *Service) execTask(ctx context.Context, runID string, si, ti int, p Pipe
 			}
 		} else {
 			tr.Status = RunStatusSuccess
+			if captured != "" {
+				tr.Output = strings.TrimSpace(tr.Output + "\n[已写入变量 " + captured + "]")
+			}
 		}
 	})
 	// 结束时补发尾差：HTTP/等待类任务不会调 onData，最终结果只在这里出现

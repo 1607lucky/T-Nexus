@@ -147,6 +147,10 @@ export function emptyTask(type = TASK_TYPE_SHELL) {
     waitSecs: meta.value === TASK_TYPE_WAIT ? 10 : 0,
     // 人工卡点说明
     message: isApprove ? '请人工确认后继续' : '',
+    // 卡点可编辑的流水线变量名（从流水线环境变量多选）
+    promptVars: [],
+    // shell/ssh 成功后把 stdout 最后一行写入的运行变量（从流水线环境变量单选）
+    outputVar: '',
     // HTTP 检查
     url: '',
     method: 'GET',
@@ -222,6 +226,8 @@ export function toEditorModel(p) {
         remotePath: t.remotePath || '',
         waitSecs: t.waitSecs || 0,
         message: t.message || '',
+        promptVars: Array.isArray(t.promptVars) ? t.promptVars.filter(Boolean) : [],
+        outputVar: t.outputVar || '',
         url: t.url || '',
         method: t.method || 'GET',
         expectStatus: t.expectStatus || 200,
@@ -312,6 +318,7 @@ export function toSavePayload(model) {
     const note = String(v.note || '').trim()
     if (note) variableNotes[k] = note
   })
+  const definedKeys = new Set(Object.keys(variables))
   return {
     id: model.id || '',
     name: (model.name || '').trim(),
@@ -349,6 +356,9 @@ export function toSavePayload(model) {
         if (isCommandTask(type)) {
           base.script = t.script || ''
           base.workdir = (t.workdir || '').trim()
+          const ov = (t.outputVar || '').trim()
+          // 只能写入已定义的流水线变量，避免保存出孤儿键
+          if (ov && definedKeys.has(ov)) base.outputVar = ov
         }
         if (type === TASK_TYPE_UPLOAD || type === TASK_TYPE_DOWNLOAD) {
           base.localPath = (t.localPath || '').trim()
@@ -360,6 +370,10 @@ export function toSavePayload(model) {
         if (type === TASK_TYPE_APPROVE) {
           base.message = (t.message || '').trim() || '请人工确认后继续'
           base.timeoutSecs = Number(t.timeoutSecs) || 1800
+          const keys = (Array.isArray(t.promptVars) ? t.promptVars : [])
+            .map((s) => String(s || '').trim())
+            .filter((k) => k && definedKeys.has(k))
+          if (keys.length) base.promptVars = keys
         }
         if (type === TASK_TYPE_HTTP) {
           base.url = (t.url || '').trim()

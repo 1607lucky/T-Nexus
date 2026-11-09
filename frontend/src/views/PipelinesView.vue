@@ -195,7 +195,6 @@
                   placeholder="流水线 / 运行 ID / 错误"
                   style="width:200px"
                 />
-                <el-checkbox v-model="histCurrentOnly" size="small" :disabled="!model.id">仅当前流水线</el-checkbox>
                 <span class="pl-hint">{{ filteredRuns.length }} / {{ historyRuns.length }} 条</span>
                 <el-button size="small" text @click="resetHistFilter">重置</el-button>
               </div>
@@ -625,6 +624,15 @@
         {{ gateInfo?.pipelineName || '流水线' }} · 阶段「{{ gateInfo?.stageName || '—' }}」 / 任务「{{ gateInfo?.taskName || '—' }}」
       </p>
       <pre class="pl-gate-msg">{{ gateInfo?.message || '请人工确认后继续' }}</pre>
+      <div v-if="gateVarRows.length" class="pl-gate-vars">
+        <label v-for="row in gateVarRows" :key="row.key" class="pl-gate-var">
+          <span class="pl-gate-var-label">
+            {{ row.label || row.key }}
+            <em v-if="row.required">必填</em>
+          </span>
+          <el-input v-model="row.value" size="small" :placeholder="row.key" />
+        </label>
+      </div>
       <p v-if="gateInfo?.remainingSecs != null" class="pl-hint">
         剩余约 {{ Math.max(0, Math.floor(gateInfo.remainingSecs / 60)) }} 分 {{ Math.max(0, gateInfo.remainingSecs % 60) }} 秒
       </p>
@@ -670,7 +678,7 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
 import { ArrowLeft, Close, Delete, Monitor, Search, Setting, Timer, VideoPlay } from '@element-plus/icons-vue'
-import * as App from '../../wailsjs/go/app/App'
+import * as App from '@/api/app'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import PipelineCanvas from '../components/pipeline/PipelineCanvas.vue'
 import PipelineConsole from '../components/pipeline/PipelineConsole.vue'
@@ -1033,6 +1041,7 @@ const currentRun = ref(null)
 const gateInfo = ref(null)
 const gateDialogOpen = ref(false)
 const gateResolving = ref(false)
+const gateVarRows = ref([])
 // 运行历史 Tab 专用（与编辑页无关，避免被单流水线 loadRuns 覆盖导致条数错乱）
 const historyRuns = ref([])
 const saving = ref(false)
@@ -1044,12 +1053,13 @@ const listTab = ref('pipelines') // pipelines | history
 const histLoading = ref(false)
 const preventSleep = ref(false)
 const preventSleepSaving = ref(false)
-// 运行历史筛选：状态 / 来源 / 时间范围 / 关键字 / 仅当前流水线
+// 运行历史筛选：状态 / 来源 / 时间范围 / 关键字
+// 不再单独做「流水线」筛选：从某条流水线进来时把它的名字填进关键字框即可，
+// 用户看得见、改得掉、清得掉，不需要额外的隐式上下文。
 const histStatus = ref('all')
 const histTrigger = ref('all')
 const histRange = ref('all')
 const histText = ref('')
-const histCurrentOnly = ref(false)
 const inspectorOpen = ref(true)
 // 执行输出控制台：默认收起，随运行/选中任务展开
 const consoleOpen = ref(false)
@@ -1062,9 +1072,19 @@ let offPipelineRun = null
 let offPipelineLog = null
 let offPipelineGate = null
 
+function syncGateVarRows(info) {
+  gateVarRows.value = (info?.promptVars || []).map((pv) => ({
+    key: pv.key,
+    label: pv.label || pv.key,
+    value: pv.value ?? '',
+    required: !!pv.required,
+  }))
+}
+
 function onPipelineGate(info) {
   if (!info?.runId) return
   gateInfo.value = info
+  syncGateVarRows(info)
   // 当前正在看这次运行，或弹窗还不在时，弹出确认框
   if (!currentRun.value || currentRun.value.id === info.runId) {
     gateDialogOpen.value = true
@@ -1074,12 +1094,26 @@ function onPipelineGate(info) {
 async function resolveGate(allow) {
   const id = gateInfo.value?.runId || currentRun.value?.id
   if (!id) return
+  const vars = {}
+  gateVarRows.value.forEach((r) => {
+    if (r?.key) vars[r.key] = String(r.value ?? '').trim()
+  })
+  if (allow) {
+    const miss = gateVarRows.value.find((r) => r.required && !String(r.value ?? '').trim())
+    if (miss) {
+      ElMessage.warning(`请填写「${miss.label || miss.key}」后再继续`)
+      return
+    }
+  }
   gateResolving.value = true
   try {
-    await App.ResolvePipelineGate(id, allow, allow ? '' : '人工拒绝继续')
+    await App.ResolvePipelineGate(id, allow, allow ? '' : '人工拒绝继续', allow ? vars : {})
     ElMessage.success(allow ? '已继续运行' : '已拒绝，流水线将失败结束')
     gateDialogOpen.value = false
-    if (!allow) gateInfo.value = null
+    if (!allow) {
+      gateInfo.value = null
+      gateVarRows.value = []
+    }
   } catch (e) {
     ElMessage.error(friendlyError(e, '处理卡点失败'))
   } finally {
@@ -1113,7 +1147,6 @@ const filteredRuns = computed(() => {
   return (historyRuns.value || []).filter((r) => {
     if (histStatus.value && histStatus.value !== 'all' && r.status !== histStatus.value) return false
     if (histTrigger.value && histTrigger.value !== 'all' && r.trigger !== histTrigger.value) return false
-    if (histCurrentOnly.value && model.id && r.pipelineId !== model.id) return false
     if (minTime) {
       const t = Date.parse(r.startedAt || '')
       if (!Number.isFinite(t) || t < minTime) return false
@@ -1131,7 +1164,6 @@ function resetHistFilter() {
   histTrigger.value = 'all'
   histRange.value = 'all'
   histText.value = ''
-  histCurrentOnly.value = false
 }
 
 // 运行中的上传任务会持续刷新进度行（「正在上传 3/12 个文件 · … （42%）」），
@@ -1729,6 +1761,7 @@ function onPipelineRun(run) {
         const hit = (list || []).find((g) => g.runId === run.id)
         if (hit) {
           gateInfo.value = hit
+          syncGateVarRows(hit)
           gateDialogOpen.value = true
         }
       })
@@ -1736,7 +1769,10 @@ function onPipelineRun(run) {
   }
   if (isRunSettled(run.status)) {
     gateDialogOpen.value = false
-    if (gateInfo.value?.runId === run.id) gateInfo.value = null
+    if (gateInfo.value?.runId === run.id) {
+      gateInfo.value = null
+      gateVarRows.value = []
+    }
     // 传摘要本身（不含 stages），让 onRunSettled 去补拉一次完整快照
     if (!isRunSettled(cur.status)) onRunSettled(run)
     return
@@ -1786,16 +1822,16 @@ async function reloadHistory() {
 
 function onListTabChange(name) {
   if (name === 'history') {
-    // 从 Tab 点进来：不沿用编辑页留下的「仅当前流水线」
-    histCurrentOnly.value = false
+    // 手点 Tab 进来：不沿用编辑页留下的检索词
+    histText.value = ''
     reloadHistory()
   }
 }
 
 async function openHistory() {
-  // 编辑页点「运行历史」：回到列表并切到历史 Tab；有当前流水线时默认勾选过滤
+  // 编辑页点「运行历史」：把这条流水线的名字填进检索框，当作筛选条件
   if (!(await confirmLeaveEdit())) return
-  histCurrentOnly.value = !!model.id
+  histText.value = model.name || ''
   stopPolling()
   consoleOpen.value = false
   mode.value = 'list'
@@ -2388,6 +2424,27 @@ defineExpose({ openTarget })
   border: 1px solid var(--app-border);
   border-radius: 6px;
   background: var(--app-inset-bg);
+}
+.pl-gate-vars {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+.pl-gate-var {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pl-gate-var-label {
+  font-size: 12px;
+  color: var(--app-text-secondary, #666);
+}
+.pl-gate-var-label em {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--el-color-danger);
 }
 .pl-hint {
   font-size: 11.5px;

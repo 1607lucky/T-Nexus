@@ -41,6 +41,11 @@
               <el-option label="缺 intent" value="nointent" />
               <el-option label="有 intent" value="intent" />
             </el-select>
+            <el-select v-model="filterSource" size="small" style="width:128px">
+              <el-option label="全部来源" value="" />
+              <el-option label="内置 AI" value="内置 AI" />
+              <el-option v-for="s in sourceOptions" :key="s" :label="s" :value="s" />
+            </el-select>
             <el-select v-model="filterTool" size="small" placeholder="全部工具" style="width:146px">
               <el-option label="全部工具" value="" />
               <el-option v-for="t in toolOptions" :key="t" :label="t" :value="t" />
@@ -79,6 +84,9 @@
             </template>
           </el-table-column>
           <el-table-column prop="tool" label="工具" width="120" />
+          <el-table-column label="来源" width="100" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.source || 'MCP' }}</template>
+          </el-table-column>
           <el-table-column label="目的 intent" min-width="160" show-overflow-tooltip>
             <template #default="{ row }">
               <span v-if="row.intent" class="intent-cell">{{ row.intent }}</span>
@@ -147,8 +155,62 @@
             </li>
           </ul>
         </div>
+        <div class="ai-review-block">
+          <div class="ai-review-head">
+            <div class="ai-review-title">
+              <span>问问 AI</span>
+              <span class="ai-review-hint">辅助核对风险与敏感点，不代替人工决定</span>
+            </div>
+            <div class="ai-review-actions">
+              <el-button
+                v-if="reviewRunning"
+                size="small"
+                type="danger"
+                plain
+                @click="stopAskAI"
+              >停止</el-button>
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :loading="reviewStarting"
+                :disabled="!current || reviewRunning"
+                @click="askAI"
+              >{{ reviewText ? '重新分析' : '开始分析' }}</el-button>
+            </div>
+          </div>
+          <div v-if="reviewError" class="ai-review-error">{{ reviewError }}</div>
+          <div v-else-if="reviewRunning && !reviewText" class="ai-review-waiting">
+            <span class="ai-review-pulse" aria-hidden="true" />
+            正在生成精简审核意见…
+          </div>
+          <div
+            v-else-if="reviewText"
+            class="ai-review-body ai-md"
+            v-html="renderMarkdown(reviewText)"
+          />
+          <div v-else class="ai-review-empty">
+            长命令 / 复杂 SQL / 流水线变更容易漏看。可让本机模型从破坏面、敏感数据、环境误伤、回滚可行性等角度先扫一遍。
+          </div>
+        </div>
+        <div v-if="similarCount > 1" class="similar-banner">
+          另有 {{ similarCount - 1 }} 条同类待批（同工具 · 目标 · 摘要）
+        </div>
         <div class="detail-actions">
           <el-button type="danger" plain @click="resolve(current.id, false)">拒绝</el-button>
+          <el-button
+            v-if="similarCount > 1"
+            type="danger"
+            plain
+            @click="resolveSimilar(false)"
+          >同类一并拒绝 ({{ similarCount }})</el-button>
+          <el-button type="primary" plain :loading="reviewStarting" :disabled="reviewRunning" @click="askAI">问问 AI</el-button>
+          <el-button
+            v-if="similarCount > 1"
+            type="primary"
+            plain
+            @click="resolveSimilar(true)"
+          >同类一并放行 ({{ similarCount }})</el-button>
           <el-button type="primary" @click="resolve(current.id, true)">放行</el-button>
         </div>
       </section>
@@ -157,10 +219,12 @@
 </template>
 
 <script setup>
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { friendlyError } from '../utils/errorMessage'
-import * as App from '../../wailsjs/go/app/App'
+import { renderMarkdown } from '../utils/markdown'
+import * as App from '@/api/app'
 import { formatTime } from '../utils/formatTime'
 import CodePreview from '../components/CodePreview.vue'
 import PipelinePreview from '../components/pipeline/PipelinePreview.vue'
@@ -172,22 +236,51 @@ const selectedIds = ref([])
 const current = ref(null)
 const contextRows = ref([])
 const tableRef = ref(null)
+const reviewById = ref({})
+const reviewStarting = ref(false)
 // 倒计时不再靠每秒轮询后端：本地 tick 从 expiresAt 重算，
 // 新审批 / 审批结果由 App.vue 的 approval:queued / approval:resolved 事件转发触发 load()
 const nowMs = ref(Date.now())
 let tickTimer = null
 let fallbackTimer = null
+let offReviewEvent = null
+
+const currentReview = computed(() => {
+  const id = current.value?.id
+  if (!id) return null
+  return reviewById.value[id] || null
+})
+const reviewText = computed(() => currentReview.value?.text || '')
+const reviewError = computed(() => currentReview.value?.error || '')
+const reviewRunning = computed(() => !!currentReview.value?.running)
+const similarIds = ref([])
+const similarCount = computed(() => similarIds.value.length)
+
+function patchReview(id, patch) {
+  if (!id) return
+  const prev = reviewById.value[id] || { text: '', error: '', running: false }
+  reviewById.value = { ...reviewById.value, [id]: { ...prev, ...patch } }
+}
 
 // 筛选：风险 / 工具 / 目标 / 关键字。批量操作只作用于筛选结果，避免误放行看不到的项。
 const filterRisk = ref('all')
+const filterSource = ref('')
 const filterTool = ref('')
 const filterServer = ref('')
 const filterText = ref('')
 
 const toolOptions = computed(() => [...new Set((items.value || []).map((x) => x.tool).filter(Boolean))].sort())
 const serverOptions = computed(() => [...new Set((items.value || []).map((x) => x.server).filter(Boolean))].sort())
+const sourceOptions = computed(() =>
+  [...new Set((items.value || []).map((x) => x.source || 'MCP').filter((s) => s && s !== '内置 AI'))].sort(),
+)
 const hasFilter = computed(
-  () => filterRisk.value !== 'all' || !!filterTool.value || !!filterServer.value || !!filterText.value.trim(),
+  () =>
+    filterRisk.value !== 'all' ||
+    !!filterSource.value ||
+    !!filterTool.value ||
+    !!filterServer.value ||
+    !!filterText.value.trim(),
 )
 
 const filteredItems = computed(() => {
@@ -196,10 +289,17 @@ const filteredItems = computed(() => {
     if (filterRisk.value === 'danger' && !r.isDanger) return false
     if (filterRisk.value === 'nointent' && r.intent) return false
     if (filterRisk.value === 'intent' && !r.intent) return false
+    if (filterSource.value) {
+      const src = r.source || 'MCP'
+      if (src !== filterSource.value) return false
+    }
     if (filterTool.value && r.tool !== filterTool.value) return false
     if (filterServer.value && r.server !== filterServer.value) return false
     if (kw) {
-      const hay = [r.tool, r.intent, r.summary, r.preview, r.server, r.toolDesc].filter(Boolean).join(' ').toLowerCase()
+      const hay = [r.tool, r.intent, r.summary, r.preview, r.server, r.toolDesc, r.source]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
       if (!hay.includes(kw)) return false
     }
     return true
@@ -252,16 +352,86 @@ function clearSelection() {
 }
 
 // 筛选条件变化后丢弃旧选择，避免批量操作命中已经隐藏的行
-watch([filterRisk, filterTool, filterServer, filterText], () => clearSelection())
+watch([filterRisk, filterSource, filterTool, filterServer, filterText], () => clearSelection())
 
 async function onRowClick(row) {
   current.value = row
   contextRows.value = []
+  similarIds.value = []
+  if (row?.id) {
+    try {
+      similarIds.value = (await App.SimilarMCPApprovalIDs(row.id)) || [row.id]
+    } catch {
+      similarIds.value = [row.id]
+    }
+  }
   if (row?.server) {
     try {
       contextRows.value = (await App.GetMCPApprovalContext(row.server)) || []
     } catch {
       contextRows.value = []
+    }
+  }
+}
+
+async function askAI() {
+  const id = current.value?.id
+  if (!id || reviewRunning.value) return
+  try {
+    const st = await App.GetBuiltinAISettings()
+    if (!st?.enabled) {
+      ElMessage.warning('请先在「内置 AI · 模型设置」启用并配置接口')
+      return
+    }
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '无法读取模型设置'))
+    return
+  }
+  reviewStarting.value = true
+  patchReview(id, { text: '', error: '', running: true })
+  try {
+    await App.StartApprovalAIReview(id)
+  } catch (e) {
+    patchReview(id, { running: false, error: friendlyError(e, '启动分析失败') })
+    ElMessage.error(friendlyError(e, '启动分析失败'))
+  } finally {
+    reviewStarting.value = false
+  }
+}
+
+async function stopAskAI() {
+  const id = current.value?.id
+  if (!id) return
+  try {
+    await App.CancelApprovalAIReview(id)
+  } catch (_) { /* ignore */ }
+  patchReview(id, { running: false })
+}
+
+function onApprovalAIEvent(ev) {
+  if (!ev?.approvalId) return
+  if (ev.type === 'delta') {
+    const prev = reviewById.value[ev.approvalId]
+    patchReview(ev.approvalId, {
+      running: true,
+      error: '',
+      text: (prev?.text || '') + (ev.content || ''),
+    })
+  } else if (ev.type === 'done') {
+    patchReview(ev.approvalId, {
+      running: false,
+      error: '',
+      text: ev.content || reviewById.value[ev.approvalId]?.text || '',
+    })
+  } else if (ev.type === 'cancelled') {
+    patchReview(ev.approvalId, { running: false })
+  } else if (ev.type === 'error') {
+    patchReview(ev.approvalId, {
+      running: false,
+      error: ev.error || '分析失败',
+    })
+    if (current.value?.id === ev.approvalId) {
+      ElMessage.error(ev.error || '分析失败')
     }
   }
 }
@@ -334,6 +504,28 @@ async function resolve(id, allow) {
     await load()
   } catch (e) {
     ElMessage.error(friendlyError(e, '审批失败'))
+  }
+}
+
+async function resolveSimilar(allow) {
+  const ids = [...similarIds.value]
+  if (!ids.length && current.value?.id) ids.push(current.value.id)
+  if (!(await confirmBatch(ids, allow, '同类'))) return
+  let reason = ''
+  if (!allow) {
+    try {
+      reason = await promptReject()
+    } catch {
+      return
+    }
+  }
+  try {
+    const res = await App.ResolveMCPApprovalBatch(ids, allow, reason)
+    reportBatch(res, allow)
+    similarIds.value = []
+    await load()
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '同类审批失败'))
   }
 }
 
@@ -426,7 +618,18 @@ watch(() => props.active, (v) => {
   fallbackTimer = setInterval(() => { if (props.active) load() }, 30000)
 }, { immediate: true })
 
-onUnmounted(stopTimers)
+onMounted(() => {
+  offReviewEvent = EventsOn('approval-ai:event', onApprovalAIEvent)
+})
+
+onUnmounted(() => {
+  stopTimers()
+  if (typeof offReviewEvent === 'function') offReviewEvent()
+  const id = current.value?.id
+  if (id && reviewById.value[id]?.running) {
+    App.CancelApprovalAIReview(id).catch(() => {})
+  }
+})
 defineExpose({ load, focusApproval })
 </script>
 
@@ -502,7 +705,116 @@ defineExpose({ load, focusApproval })
 .ctx-list li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--app-border); }
 .ctx-time { color: var(--app-text-muted); width: 160px; flex-shrink: 0; }
 .ctx-tool { flex: 1; font-family: ui-monospace, monospace; }
-.detail-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.detail-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.similar-banner {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2, #a15c00);
+  background: color-mix(in oklch, var(--el-color-warning) 12%, transparent);
+  border: 1px solid color-mix(in oklch, var(--el-color-warning) 35%, var(--app-border));
+}
+.ai-review-block {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: var(--app-radius-md);
+  border: 1px solid color-mix(in oklch, var(--accent) 28%, var(--app-border));
+  background: color-mix(in oklch, var(--accent) 6%, transparent);
+}
+.ai-review-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.ai-review-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.ai-review-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--app-text-muted);
+}
+.ai-review-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.ai-review-empty,
+.ai-review-waiting,
+.ai-review-error {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--app-text-muted);
+}
+.ai-review-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.ai-review-error { color: var(--danger); }
+.ai-review-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--accent, #409eff);
+  box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 55%, transparent);
+  animation: ai-review-pulse 1.4s ease-out infinite;
+}
+@keyframes ai-review-pulse {
+  0% { transform: scale(0.92); box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 45%, transparent); }
+  70% { transform: scale(1); box-shadow: 0 0 0 8px transparent; }
+  100% { transform: scale(0.92); box-shadow: 0 0 0 0 transparent; }
+}
+.ai-review-body {
+  font-size: 13px;
+  line-height: 1.55;
+  max-height: min(48vh, 480px);
+  overflow: auto;
+  padding: 2px 2px 0;
+}
+.ai-md :deep(h1),
+.ai-md :deep(h2),
+.ai-md :deep(h3),
+.ai-md :deep(h4) {
+  margin: 0.7em 0 0.35em;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.ai-md :deep(h1:first-child),
+.ai-md :deep(h2:first-child),
+.ai-md :deep(h3:first-child),
+.ai-md :deep(h4:first-child) { margin-top: 0; }
+.ai-md :deep(h1) { font-size: 1.15em; }
+.ai-md :deep(h2) { font-size: 1.08em; }
+.ai-md :deep(h3),
+.ai-md :deep(h4) { font-size: 1.02em; }
+.ai-md :deep(p),
+.ai-md :deep(ul),
+.ai-md :deep(ol) { margin: 0.4em 0; }
+.ai-md :deep(ul),
+.ai-md :deep(ol) { padding-left: 1.35em; }
+.ai-md :deep(li) { margin: 0.15em 0; }
+.ai-md :deep(code) {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--app-text-muted, #909399) 16%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.92em;
+}
+.ai-md :deep(pre) {
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 6px;
+  border: 1px solid var(--app-border);
+  background: color-mix(in oklch, var(--app-text-muted, #909399) 10%, transparent);
+}
+.ai-md :deep(pre code) { padding: 0; background: transparent; }
+.ai-md :deep(strong) { font-weight: 650; }
 :deep(.row-danger) { --el-table-tr-bg-color: color-mix(in oklch, var(--danger) 6%, transparent); }
 :deep(.row-urgent td .remain) { color: var(--warning); font-weight: 600; }
 </style>

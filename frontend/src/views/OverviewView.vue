@@ -26,6 +26,48 @@
     </header>
 
     <div class="page-scroll">
+      <div v-if="alertRows.length" class="ov-alerts">
+        <div v-for="(row, i) in alertRows" :key="i" class="ov-alert" :class="{ warn: row.warn }">
+          <span>{{ row.text }}</span>
+          <button v-if="row.action === 'backup'" type="button" class="ov-link" @click="goBackup">去备份</button>
+        </div>
+      </div>
+
+      <section class="app-card ov-today">
+        <div class="section-head">
+          <div>
+            <h3 class="block-label">今日动作</h3>
+            <p class="section-hint">{{ digest.date || '今天' }} · 审批 / 流水线 / 调用</p>
+          </div>
+        </div>
+        <div class="ov-today-grid">
+          <button type="button" class="ov-today-cell" @click="go('approvals')">
+            <strong>{{ digest.approvalsPending || 0 }}</strong>
+            <span>待审批</span>
+          </button>
+          <button type="button" class="ov-today-cell warn" @click="go('approvals')">
+            <strong>{{ digest.approvalsTimedOut || 0 }}</strong>
+            <span>超时已拒</span>
+          </button>
+          <button type="button" class="ov-today-cell" @click="go('pipelines')">
+            <strong>{{ digest.pipelineSuccess || 0 }}</strong>
+            <span>流水线成功</span>
+          </button>
+          <button type="button" class="ov-today-cell danger" @click="go('pipelines')">
+            <strong>{{ digest.pipelineFailed || 0 }}</strong>
+            <span>流水线失败</span>
+          </button>
+          <div class="ov-today-cell">
+            <strong>{{ digest.mcpCalls || 0 }}</strong>
+            <span>MCP 调用</span>
+          </div>
+          <button type="button" class="ov-today-cell" @click="go('audit')">
+            <strong>{{ digest.configChanges || 0 }}</strong>
+            <span>配置变更</span>
+          </button>
+        </div>
+      </section>
+
       <div class="ov-kpis tn-stagger">
         <StatCard
           label="MCP 工具"
@@ -244,8 +286,44 @@
             </svg>
             <span>审批队列为空</span>
           </div>
+
+          <div v-if="timedOut.length" class="ov-timeout">
+            <div class="ov-timeout-head">
+              <span>超时已拒（钉住）</span>
+              <button type="button" class="ov-link" @click="clearTimedOut">清空</button>
+            </div>
+            <ul class="ov-list">
+              <li v-for="t in timedOut.slice(0, 4)" :key="t.id">
+                <div class="ov-row ov-row--timeout">
+                  <span class="ov-row-main">
+                    <span class="ov-row-title mono">{{ t.tool }}</span>
+                    <span class="ov-row-sub">{{ t.server || '—' }} · {{ t.summary || '超时自动拒绝' }}</span>
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </div>
         </section>
       </div>
+
+      <section v-if="configChanges.length" class="app-card">
+        <div class="section-head">
+          <div>
+            <h3 class="block-label">配置变更</h3>
+            <p class="section-hint">策略 / 备份等本地变更时间线</p>
+          </div>
+        </div>
+        <ul class="ov-list">
+          <li v-for="c in configChanges" :key="c.id || c.time + c.tool">
+            <div class="ov-row">
+              <span class="ov-row-main">
+                <span class="ov-row-title">{{ c.tool }} <span v-if="c.target" class="mono">· {{ c.target }}</span></span>
+                <span class="ov-row-sub">{{ c.detail || c.source }} · {{ shortTime(c.time) }}</span>
+              </span>
+            </div>
+          </li>
+        </ul>
+      </section>
 
       <section class="app-card ov-audit-card">
         <div class="section-head">
@@ -301,7 +379,7 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import * as App from '../../wailsjs/go/app/App'
+import * as App from '@/api/app'
 import { formatTime } from '../utils/formatTime'
 import StatCard from '../components/ui/StatCard.vue'
 import SparkBars from '../components/ui/SparkBars.vue'
@@ -324,6 +402,29 @@ const servers = ref([])
 const databases = ref([])
 const storages = ref([])
 const pipelines = ref([])
+const digest = ref({})
+const timedOut = ref([])
+const configChanges = ref([])
+const healthIssues = ref([])
+const backupDue = ref(false)
+const backupHint = ref('')
+
+// 备份横幅与迁移自检去重，避免「尚未做过加密配置备份」出现两次
+const alertRows = computed(() => {
+  const rows = []
+  const backupText = backupHint.value || '建议尽快导出加密配置备份'
+  if (backupDue.value) {
+    rows.push({ text: backupText, warn: true, action: 'backup' })
+  }
+  for (const msg of healthIssues.value || []) {
+    const t = String(msg || '').trim()
+    if (!t) continue
+    if (backupDue.value && (t === backupText || t.includes('加密配置备份') || t.includes('距上次备份'))) continue
+    if (t.includes('凭据库已锁定') || t.includes('未解锁')) continue
+    rows.push({ text: t, warn: false })
+  }
+  return rows
+})
 
 const online = computed(() => !!status.value?.online)
 const todayTotal = computed(() => Object.values(usage.value || {}).reduce((s, n) => s + (Number(n) || 0), 0))
@@ -480,6 +581,11 @@ async function loadAll() {
     App.ListDatabases(),
     App.ListS3Storages(),
     App.ListPipelines(),
+    App.GetTodayDigest(),
+    App.ListTimedOutApprovals(),
+    App.ListConfigChanges(8),
+    App.CheckMigrationHealth(),
+    App.GetBackupStatus(),
   ])
   status.value = pick(results[0], {}) || {}
   stats.value = pick(results[1], {}) || {}
@@ -491,6 +597,14 @@ async function loadAll() {
   databases.value = pick(results[7], []) || []
   storages.value = pick(results[8], []) || []
   pipelines.value = pick(results[9], []) || []
+  digest.value = pick(results[10], {}) || {}
+  timedOut.value = pick(results[11], []) || []
+  configChanges.value = pick(results[12], []) || []
+  const health = pick(results[13], {}) || {}
+  healthIssues.value = Array.isArray(health.issues) ? health.issues : []
+  const backup = pick(results[14], {}) || {}
+  backupDue.value = !!backup.due
+  backupHint.value = backup.hint || ''
   nowTick.value = Date.now()
   loaded.value = true
   loading.value = false
@@ -498,6 +612,18 @@ async function loadAll() {
 
 function go(view) {
   emit('navigate', { view })
+}
+function goBackup() {
+  emit('navigate', { view: 'mcp', tab: 'guardrails' })
+}
+async function clearTimedOut() {
+  try {
+    await App.ClearTimedOutApprovals()
+    timedOut.value = []
+    ElMessage.success('已清空超时钉住')
+  } catch (e) {
+    ElMessage.error(e?.message || String(e))
+  }
 }
 function openRun(run) {
   emit('navigate', { view: 'pipelines', pipelineId: run.pipelineId, runId: run.id })
@@ -588,12 +714,78 @@ defineExpose({ refresh: loadAll })
 .spinning { animation: ov-spin 0.9s linear infinite; }
 @keyframes ov-spin { to { transform: rotate(360deg); } }
 
+.ov-alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: var(--sp-3);
+}
+.ov-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--app-border);
+  background: color-mix(in oklch, var(--danger, #c44) 8%, transparent);
+  font-size: 13px;
+  color: var(--fg);
+}
+.ov-alert.warn {
+  background: color-mix(in oklch, var(--warning, #c90) 12%, transparent);
+}
+.ov-today { margin-bottom: var(--sp-3); }
+.ov-today-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.ov-today-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline, var(--app-border));
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+.ov-today-cell:hover { border-color: color-mix(in oklch, var(--accent) 40%, var(--app-border)); }
+.ov-today-cell strong {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.ov-today-cell span { font-size: 12px; color: var(--muted); }
+.ov-today-cell.warn strong { color: var(--warning, #b78103); }
+.ov-today-cell.danger strong { color: var(--danger, #c44); }
+.ov-timeout {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline, var(--app-border));
+}
+.ov-timeout-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ov-row--timeout { cursor: default; }
+
 /* ---- KPI ---- */
 .ov-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-3);
   margin-bottom: var(--sp-3);
+}
+@media (max-width: 1100px) {
+  .ov-today-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* ---- 双列 ---- */

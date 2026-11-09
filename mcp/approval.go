@@ -47,6 +47,8 @@ type ApprovalHub struct {
 	pending   map[string]*pendingApproval
 	emit      func(event string, data any)
 	onTimeout func(ApprovalItem)
+	// onPending 入队后回调（内置 AI 用来推「等待审批」；带上 Request 的 ctx）
+	onPending func(ctx context.Context, item ApprovalItem)
 	timeout   time.Duration
 	// forward 非空时把审批转交桌面应用（stdio 侧车用）
 	forward ApprovalForwarder
@@ -73,6 +75,13 @@ func (h *ApprovalHub) SetTimeout(d time.Duration) {
 func (h *ApprovalHub) SetTimeoutHandler(fn func(ApprovalItem)) {
 	h.mu.Lock()
 	h.onTimeout = fn
+	h.mu.Unlock()
+}
+
+// SetPendingHandler 审批入队回调
+func (h *ApprovalHub) SetPendingHandler(fn func(ctx context.Context, item ApprovalItem)) {
+	h.mu.Lock()
+	h.onPending = fn
 	h.mu.Unlock()
 }
 
@@ -226,11 +235,15 @@ func (h *ApprovalHub) Request(ctx context.Context, tool, server, preview, params
 	h.mu.Lock()
 	timeout := h.timeout
 	onTimeout := h.onTimeout
+	onPending := h.onPending
 	item := ApprovalItem{}
 	if p, ok := h.pending[id]; ok {
 		item = p.item
 	}
 	h.mu.Unlock()
+	if onPending != nil {
+		onPending(ctx, item)
+	}
 
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()

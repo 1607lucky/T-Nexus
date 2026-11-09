@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"TNexus/data"
+
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
 )
@@ -88,7 +90,7 @@ func (v *SensitiveVault) saveLocked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(join(root, sensitiveVaultFile), b, 0600)
+	return data.WriteFileAtomic(join(root, sensitiveVaultFile), b, 0600)
 }
 
 func parseEntryTime(s string) (time.Time, bool) {
@@ -256,7 +258,7 @@ func appendFalsePositive(sample FalsePositiveSample) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, b, 0600)
+	return data.WriteFileAtomic(path, b, 0600)
 }
 
 // WipeAllSecrets 清空全部捕获密文并标为已过期（忘记主密码重置用）

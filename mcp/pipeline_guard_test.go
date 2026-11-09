@@ -1,10 +1,10 @@
 package mcp
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+
+	"TNexus/crypto"
 
 	"gopkg.in/yaml.v3"
 )
@@ -14,16 +14,20 @@ func newGuardTestService(t *testing.T) (*Service, string) {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("TNEXUS_CONFIG_HOME", dir)
+	t.Setenv("TNEXUS_FORCE_FILE_KEYRING", "1")
+	if err := crypto.InitVault(); err != nil {
+		t.Fatalf("InitVault: %v", err)
+	}
 	s := newService()
 	t.Cleanup(func() { s.Stop() })
 	return s, dir
 }
 
-// rewritePipelinesFile 模拟 AI 直接到目录下改 pipelines.yaml
+// rewritePipelinesFile 模拟绕过平台直接改流水线定义（不更新完整性基线）
 func rewritePipelinesFile(t *testing.T, dir string, mutate func([]Pipeline) []Pipeline) {
 	t.Helper()
-	path := filepath.Join(dir, dirName, pipelinesFile)
-	b, err := os.ReadFile(path)
+	_ = dir
+	b, err := readSecureFile(pipelinesEncFile, pipelinesFile)
 	if err != nil {
 		t.Fatalf("读取流水线文件失败: %v", err)
 	}
@@ -36,7 +40,7 @@ func rewritePipelinesFile(t *testing.T, dir string, mutate func([]Pipeline) []Pi
 	if err != nil {
 		t.Fatalf("序列化失败: %v", err)
 	}
-	if err := os.WriteFile(path, out, 0600); err != nil {
+	if err := writeSecureFile(pipelinesEncFile, pipelinesFile, out); err != nil {
 		t.Fatalf("写流水线文件失败: %v", err)
 	}
 }

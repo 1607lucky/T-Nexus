@@ -45,8 +45,8 @@
                 <button type="button" class="pl-help-btn" title="怎么用">?</button>
               </template>
               <div class="pl-help-body">
-                <p>关闭时 MCP（AI）不能运行这条流水线，只能由人在界面点「运行」。</p>
-                <p>开启后 AI 可以发起运行，但每次仍需人工审批通过才会真正执行；审批时看到的就是即将执行的定义。</p>
+                <p>关闭时 AI 不能运行这条流水线，只能由人在界面点「运行」。</p>
+                <p>开启后 AI 可直接发起运行（免审批）；保存 / 删除流水线仍须人工审批。</p>
                 <p>AI 用 <code>save_pipeline</code> 改过这条流水线后，本开关会自动关闭，需要人重新确认开启。</p>
               </div>
             </el-popover>
@@ -501,6 +501,33 @@
             />
           </label>
           <label class="pl-field">
+            <span class="pl-label">可编辑变量</span>
+            <el-select
+              v-model="task.promptVars"
+              size="small"
+              multiple
+              filterable
+              clearable
+              collapse-tags
+              collapse-tags-tooltip
+              :disabled="readonly || !pipelineVarOptions.length"
+              placeholder="从流水线环境变量中选择"
+              style="width: 100%"
+            >
+              <el-option
+                v-for="opt in pipelineVarOptions"
+                :key="opt.value"
+                :label="opt.label"
+                :value="opt.value"
+              />
+            </el-select>
+            <p class="pl-hint">
+              {{ pipelineVarOptions.length
+                ? '卡点弹窗里可改所选变量，点继续后写回本次运行。'
+                : '请先在「流水线设置 → 环境变量」里添加变量，再回来选择。' }}
+            </p>
+          </label>
+          <label class="pl-field">
             <span class="pl-label">等待超时（秒）</span>
             <el-input-number
               v-model="task.timeoutSecs"
@@ -515,6 +542,34 @@
             <p class="pl-hint">超时未确认则本任务失败；建议放在单独的「顺序」阶段。</p>
           </label>
         </template>
+
+        <label
+          v-if="task.type === 'shell' || task.type === 'ssh'"
+          class="pl-field"
+        >
+          <span class="pl-label">写入变量（stdout 末行）</span>
+          <el-select
+            v-model="task.outputVar"
+            size="small"
+            clearable
+            filterable
+            :disabled="readonly || !pipelineVarOptions.length"
+            placeholder="从流水线环境变量中选择"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="opt in pipelineVarOptions"
+              :key="opt.value"
+              :label="opt.label"
+              :value="opt.value"
+            />
+          </el-select>
+          <p class="pl-hint">
+            {{ pipelineVarOptions.length
+              ? '成功后把标准输出最后一行非空内容写入所选运行变量。'
+              : '请先在「流水线设置 → 环境变量」里添加变量，再回来选择。' }}
+          </p>
+        </label>
 
         <template v-if="task.type === 'http'">
           <label class="pl-field">
@@ -769,6 +824,23 @@ const variableIssue = computed(() => {
   return ''
 })
 
+// 任务「写入变量 / 卡点可编辑变量」只从流水线环境变量里选，避免手填造出未定义键
+const pipelineVarOptions = computed(() => {
+  const seen = new Set()
+  const out = []
+  ;(props.model.variables || []).forEach((v) => {
+    const key = String(v?.key || '').trim()
+    if (!key || !VAR_KEY_RE.test(key) || seen.has(key)) return
+    seen.add(key)
+    const note = String(v?.note || '').trim()
+    out.push({
+      value: key,
+      label: note ? `${key}（${note}）` : key,
+    })
+  })
+  return out
+})
+
 // 任务环境变量：与流水线变量同构（key/value/note 行），合法项数量 + 逐行问题
 const taskEnvIssues = computed(() => envRowIssues(task.value?.envRows || []))
 const taskEnvCount = computed(() => envPairsFromRows(task.value?.envRows).length)
@@ -804,6 +876,12 @@ function onTypeChange(type) {
   if (!isCommandTask(type)) {
     task.value.script = ''
     task.value.workdir = ''
+    task.value.outputVar = ''
+  }
+  if (type !== 'approve') {
+    task.value.promptVars = []
+  } else if (!Array.isArray(task.value.promptVars)) {
+    task.value.promptVars = []
   }
   if (!isS3Task(type) && type !== 'upload' && type !== 'download') {
     task.value.localPath = ''

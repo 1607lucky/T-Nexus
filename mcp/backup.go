@@ -19,7 +19,11 @@ var backupIncludeFiles = []string{
 	serversFile,
 	databasesFile,
 	s3File,
-	pipelinesFile,
+	pipelinesEncFile,
+	pipelinesFile, // 兼容尚未迁移的旧明文
+	pipelineGuardsEncFile,
+	pipelineGuardsFile,
+	pipelineRunsEncFile,
 	vaultFile,
 	sensitiveVaultFile,
 	falsePositivesFile,
@@ -27,19 +31,23 @@ var backupIncludeFiles = []string{
 }
 
 var backupAllowedNames = map[string]bool{
-	settingsFile:       true,
-	tokensFile:         true,
-	serversFile:        true,
-	databasesFile:      true,
-	s3File:             true,
-	pipelinesFile:      true,
-	vaultFile:          true,
-	sensitiveVaultFile: true,
-	falsePositivesFile: true,
-	"redaction.yaml":   true,
-	auditFile:          true,
-	"known_hosts.json": true,
-	"MANIFEST.txt":     true,
+	settingsFile:          true,
+	tokensFile:            true,
+	serversFile:           true,
+	databasesFile:         true,
+	s3File:                true,
+	pipelinesEncFile:      true,
+	pipelinesFile:         true,
+	pipelineGuardsEncFile: true,
+	pipelineGuardsFile:    true,
+	pipelineRunsEncFile:   true,
+	vaultFile:             true,
+	sensitiveVaultFile:    true,
+	falsePositivesFile:    true,
+	"redaction.yaml":      true,
+	auditFile:             true,
+	"known_hosts.json":    true,
+	"MANIFEST.txt":        true,
 }
 
 // ExportConfigBackup 将 mcp 配置目录中的加密 YAML 打成 zip（不含明文、不含 audit 大文件可选）。
@@ -216,7 +224,7 @@ func copyDir(src, dst string) error {
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 			return err
 		}
-		return os.WriteFile(target, b, 0600)
+		return data.WriteFileAtomic(target, b, 0600)
 	})
 }
 

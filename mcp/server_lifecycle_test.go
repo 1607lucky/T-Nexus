@@ -9,7 +9,7 @@ import (
 
 // Stop 必须真正收掉调度器与维护循环，而不是只关 HTTP
 func TestStopClosesLifecycleAndScheduler(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	s.schedMu.Lock()
 	started := s.scheduler != nil
@@ -40,7 +40,7 @@ func TestStopClosesLifecycleAndScheduler(t *testing.T) {
 
 // 设置变更会先 Stop 再 StartHTTP：后台循环必须能被重新拉起
 func TestStartHTTPRestartsBackgroundAfterStop(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	s.startAuditJanitor()
 	s.Stop()
@@ -70,7 +70,7 @@ func TestStartHTTPRestartsBackgroundAfterStop(t *testing.T) {
 
 // 服务停止过程中不再接受新的流水线运行，避免留下永远 pending 的记录
 func TestPipelineRunRejectedAfterStop(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	p, err := s.SavePipeline(Pipeline{
 		Name:    "停止后拒绝",

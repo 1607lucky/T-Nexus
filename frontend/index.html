@@ -3,6 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!--
+    CSP：前端所有网络请求都走后端绑定，WebView 不该自己发外连。
+    这里锁死「能连哪」，即使对话内容被注入也拿不到外发通道。
+    - script/style 仍需 unsafe-inline：wails 运行时与 Element Plus 动态样式是内联的
+    - img 只允许本地与 data/blob：远端图片不再自动加载（防追踪像素）
+    - object/frame/form-action 全部禁用
+  -->
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:* wss://localhost:*; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+  />
   <title>T-Nexus</title>
   <style>
     html, body, #app { height: 100%; margin: 0; overflow: hidden; }

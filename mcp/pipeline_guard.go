@@ -10,13 +10,16 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// 流水线完整性基线：pipelines.yaml 是普通文件，AI/人可以直接到目录下改。
+// 流水线完整性基线：定义与基线均加密落盘（pipelines.enc / pipeline_guards.enc）。
 // 平台每次保存都会把「定义指纹 + 是否允许 AI 运行」写进单独的基线文件；
 // 读取时比对指纹，不一致就标记为「平台外改动」，必须人在界面确认后才重新可信。
 //
-// 基线文件与定义文件分开存：定义被手改时，基线仍是平台最后写下的那一份，
-// 所以 AI 改 yaml 既改不动「允许 AI 运行」，也躲不过改动检测。
-const pipelineGuardsFile = "pipeline_guards.yaml"
+// 基线与定义分开存：即便有人拿到密文或旧明文副本改内容，指纹对不上就会被检出；
+// AllowAIRun 以基线为准，文件里的同名字段不能单独生效。
+const (
+	pipelineGuardsFile    = "pipeline_guards.yaml" // 旧明文
+	pipelineGuardsEncFile = "pipeline_guards.enc"
+)
 
 // pipelineGuardEntry 单条流水线的完整性基线
 type pipelineGuardEntry struct {
@@ -43,22 +46,11 @@ var (
 	guardWarned = map[string]struct{}{}
 )
 
-func pipelineGuardPath() (string, error) {
-	root, err := homeDir()
-	if err != nil {
-		return "", err
-	}
-	return join(root, pipelineGuardsFile), nil
-}
-
 // readPipelineGuards 读取基线；exists=false 表示还没有建立过基线（首次升级）
 func readPipelineGuards() (pipelineGuardsData, bool) {
 	data := pipelineGuardsData{Version: 1, Pipelines: map[string]pipelineGuardEntry{}}
-	path, err := pipelineGuardPath()
-	if err != nil {
-		return data, false
-	}
-	b, err := os.ReadFile(path)
+	migrateSecureFileIfNeeded(pipelineGuardsEncFile, pipelineGuardsFile)
+	b, err := readSecureFile(pipelineGuardsEncFile, pipelineGuardsFile)
 	if err != nil {
 		return data, false
 	}
@@ -74,10 +66,6 @@ func readPipelineGuards() (pipelineGuardsData, bool) {
 
 // writePipelineGuards 落盘基线（调用方需持有 guardRecordMu）
 func writePipelineGuards(data pipelineGuardsData) error {
-	path, err := pipelineGuardPath()
-	if err != nil {
-		return err
-	}
 	if data.Pipelines == nil {
 		data.Pipelines = map[string]pipelineGuardEntry{}
 	}
@@ -86,7 +74,7 @@ func writePipelineGuards(data pipelineGuardsData) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, b, 0600)
+	return writeSecureFile(pipelineGuardsEncFile, pipelineGuardsFile, b)
 }
 
 // recordPipelineGuard 平台保存/删除流水线后同步基线

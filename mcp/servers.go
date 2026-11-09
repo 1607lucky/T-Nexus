@@ -197,7 +197,7 @@ func (s *Service) writeServers(list []Server) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(join(root, serversFile), b, 0600); err != nil {
+	if err := data.WriteFileAtomic(join(root, serversFile), b, 0600); err != nil {
 		return err
 	}
 	return nil

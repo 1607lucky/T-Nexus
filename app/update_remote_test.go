@@ -174,7 +174,7 @@ func TestCheckAppUpdateAndDownloadFlow(t *testing.T) {
 	activeUpdateManifestURL = srv.URL + "/latest.json"
 	t.Cleanup(func() { activeUpdateManifestURL = origin })
 
-	a := &App{}
+	a := NewApp()
 	if err := a.SetUpdateAutoCheck(true); err != nil {
 		t.Fatalf("保存升级设置失败: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestCheckAppUpdateMandatory(t *testing.T) {
 	withUpdateManifest(t, srv.URL+"/latest.json")
 	withAppVersion(t, "1.0.0")
 
-	res := (&App{}).CheckAppUpdate(false)
+	res := (NewApp()).CheckAppUpdate(false)
 	if !res.OK || !res.HasUpdate {
 		t.Fatalf("应检出更新: %+v", res)
 	}
@@ -283,7 +283,7 @@ func TestCheckAppUpdateBelowMinSupported(t *testing.T) {
 	withUpdateManifest(t, srv.URL+"/latest.json")
 	withAppVersion(t, "1.0.0")
 
-	res := (&App{}).CheckAppUpdate(false)
+	res := (NewApp()).CheckAppUpdate(false)
 	if !res.Forced {
 		t.Fatalf("低于最低版本应强制更新: %+v", res)
 	}
@@ -293,7 +293,7 @@ func TestCheckAppUpdateBelowMinSupported(t *testing.T) {
 
 	// 版本达标后不再强制，但仍有更新
 	withAppVersion(t, "1.9.0")
-	res = (&App{}).CheckAppUpdate(false)
+	res = (NewApp()).CheckAppUpdate(false)
 	if res.Forced {
 		t.Fatalf("版本达标不应强制: %+v", res)
 	}
@@ -311,7 +311,7 @@ func TestSkipUpdateVersionRejectedWhenForced(t *testing.T) {
 	withUpdateManifest(t, srv.URL+"/latest.json")
 	withAppVersion(t, "1.0.0")
 
-	a := &App{}
+	a := NewApp()
 	if err := a.SkipUpdateVersion("3.0.0"); err == nil {
 		t.Fatal("强制更新不应允许跳过")
 	}
@@ -369,7 +369,7 @@ func TestGetUpdateDownloadStateRestoresFromDisk(t *testing.T) {
 		t.Fatalf("写 part 失败: %v", err)
 	}
 
-	st := (&App{}).GetUpdateDownloadState()
+	st := (NewApp()).GetUpdateDownloadState()
 	if st.Stage != "ready" || st.FilePath != pkg {
 		t.Fatalf("未恢复已下载状态: %+v", st)
 	}

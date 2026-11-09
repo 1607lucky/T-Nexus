@@ -231,9 +231,9 @@ func SFTPWriteBytes(client *ssh.Client, path string, data []byte) error {
 		return err
 	}
 	defer sc.Close()
-	p := strings.ReplaceAll(path, "\\", "/")
-	if i := strings.LastIndex(p, "/"); i > 0 {
-		_ = sc.MkdirAll(p[:i])
+	p := normalizeRemotePath(path)
+	if err := ensureRemoteDir(sc, p); err != nil {
+		return err
 	}
 	f, err := sc.Create(p)
 	if err != nil {
@@ -242,6 +242,34 @@ func SFTPWriteBytes(client *ssh.Client, path string, data []byte) error {
 	defer f.Close()
 	_, err = f.Write(data)
 	return err
+}
+
+// normalizeRemotePath 统一成远端风格（正斜杠），Windows 本机也不会拼出反斜杠目录
+func normalizeRemotePath(p string) string {
+	return strings.ReplaceAll(p, "\\", "/")
+}
+
+// remoteDir 返回远端路径的父目录；没有父目录（相对名）时返回空串
+func remoteDir(p string) string {
+	p = normalizeRemotePath(p)
+	if i := strings.LastIndex(p, "/"); i > 0 {
+		return p[:i]
+	}
+	return ""
+}
+
+// ensureRemoteDir 确保远端父目录存在。
+// 创建失败必须报错：以前这里吞掉错误，后续 Create 会以另一种难懂的错误失败，
+// 排查时很难联想到是目录权限问题。
+func ensureRemoteDir(sc *sftp.Client, p string) error {
+	dir := remoteDir(p)
+	if dir == "" {
+		return nil
+	}
+	if err := sc.MkdirAll(dir); err != nil {
+		return fmt.Errorf("创建远端目录 %s 失败: %w", dir, err)
+	}
+	return nil
 }
 
 // SFTPUpload 本机文件上传到远端
@@ -256,9 +284,9 @@ func SFTPUpload(client *ssh.Client, localPath, remotePath string) error {
 		return err
 	}
 	defer sc.Close()
-	p := strings.ReplaceAll(remotePath, "\\", "/")
-	if i := strings.LastIndex(p, "/"); i > 0 {
-		_ = sc.MkdirAll(p[:i])
+	p := normalizeRemotePath(remotePath)
+	if err := ensureRemoteDir(sc, p); err != nil {
+		return err
 	}
 	out, err := sc.Create(p)
 	if err != nil {
@@ -283,7 +311,7 @@ func SFTPUploadPath(ctx context.Context, client *ssh.Client, localPath, remotePa
 		return 0, 0, err
 	}
 	defer sc.Close()
-	remote := strings.ReplaceAll(remotePath, "\\", "/")
+	remote := normalizeRemotePath(remotePath)
 	if !st.IsDir() {
 		n, err := uploadOne(sc, localPath, remote)
 		return 1, n, err
@@ -335,10 +363,10 @@ func uploadOne(sc *sftp.Client, localPath, remotePath string) (int64, error) {
 		return 0, err
 	}
 	defer in.Close()
-	if i := strings.LastIndex(remotePath, "/"); i > 0 {
-		_ = sc.MkdirAll(remotePath[:i])
+	if err := ensureRemoteDir(sc, remotePath); err != nil {
+		return 0, err
 	}
-	out, err := sc.Create(remotePath)
+	out, err := sc.Create(normalizeRemotePath(remotePath))
 	if err != nil {
 		return 0, err
 	}
@@ -355,7 +383,7 @@ func SFTPDownloadPath(ctx context.Context, client *ssh.Client, remotePath, local
 		return 0, 0, err
 	}
 	defer sc.Close()
-	src := strings.ReplaceAll(remotePath, "\\", "/")
+	src := normalizeRemotePath(remotePath)
 	st, err := sc.Stat(src)
 	if err != nil {
 		return 0, 0, err

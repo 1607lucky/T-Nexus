@@ -10,7 +10,7 @@ import (
 
 // 阶段内任务默认并行；声明 mode: serial 后必须严格按定义顺序执行
 func TestStageSerialKeepsTaskOrder(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	logPath := filepath.Join(t.TempDir(), "order.log")
 	task := func(name string) PipelineTask {
@@ -57,7 +57,7 @@ func TestStageSerialKeepsTaskOrder(t *testing.T) {
 
 // serial 阶段中途失败且未声明 continueOnFail：剩余任务标 skipped，不再启动
 func TestStageSerialSkipsRemainingAfterFailure(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	marker := filepath.Join(t.TempDir(), "ran.log")
 	p, err := s.SavePipeline(Pipeline{
@@ -102,7 +102,7 @@ func TestStageSerialSkipsRemainingAfterFailure(t *testing.T) {
 
 // 阶段声明 ignoreFailure：失败只记账，后续阶段照常执行，但整次运行仍标为失败
 func TestStageIgnoreFailureContinuesNextStage(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	p, err := s.SavePipeline(Pipeline{
 		Name:    "忽略失败",
@@ -146,7 +146,7 @@ func TestStageIgnoreFailureContinuesNextStage(t *testing.T) {
 
 // maxParallel 只限制同时在跑的任务数，不能漏跑或死锁
 func TestStageMaxParallelRunsAllTasks(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	tasks := make([]PipelineTask, 0, 4)
 	for _, name := range []string{"t1", "t2", "t3", "t4"} {

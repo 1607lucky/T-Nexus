@@ -58,15 +58,7 @@ func mustSubdir(name string) string {
 	return dir
 }
 
-// writeFileAtomic 先写临时文件再 rename，避免读写并发或崩溃时留下半截文件
+// writeFileAtomic 保留包内旧调用点，实现统一走 data.WriteFileAtomic
 func writeFileAtomic(path string, b []byte, perm os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, perm); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
+	return data.WriteFileAtomic(path, b, perm)
 }

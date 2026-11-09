@@ -27,7 +27,7 @@ func TestPipelineLogDelta(t *testing.T) {
 }
 
 func TestEmitPipelineLogPushesDelta(t *testing.T) {
-	t.Setenv("TNEXUS_CONFIG_HOME", t.TempDir())
+	isolatedConfigHome(t)
 	s := newService()
 	var got []PipelineLogEvent
 	s.SetEmitter(func(event string, data any) {

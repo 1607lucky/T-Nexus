@@ -21,6 +21,8 @@ type PipelineTaskInput struct {
 	RemotePath   string            `json:"remotePath,omitempty" jsonschema:"upload/download 时是服务器目标/源路径；s3_upload 时是对象键：留空或以 / 结尾表示目录前缀并保留文件名，否则就是最终对象键（可用于改名）；s3_download 时是对象键，以 / 结尾表示按前缀批量下载。目录会递归处理。"`
 	WaitSecs     int               `json:"waitSecs,omitempty" jsonschema:"type 为 wait 时必填：等待秒数，1～3600。"`
 	Message      string            `json:"message,omitempty" jsonschema:"type 为 approve 时的卡点说明，展示给人确认；默认「请人工确认后继续」。"`
+	PromptVars   []string          `json:"promptVars,omitempty" jsonschema:"type 为 approve 时可选：卡点界面可编辑并写回本次运行的变量名列表，如 [\"APP_VERSION\"]。"`
+	OutputVar    string            `json:"outputVar,omitempty" jsonschema:"type 为 shell/ssh 时可选：成功后把标准输出最后一行写入该运行变量名。"`
 	URL          string            `json:"url,omitempty" jsonschema:"type 为 http 时必填：检查地址，必须以 http:// 或 https:// 开头。"`
 	Method       string            `json:"method,omitempty" jsonschema:"http 检查的请求方法：GET（默认）或 HEAD。"`
 	ExpectStatus int               `json:"expectStatus,omitempty" jsonschema:"http 检查的期望状态码，默认 200。"`
@@ -145,7 +147,7 @@ func (s *Service) registerPipelineTools() {
 		})
 
 	addTool(s, "run_pipeline",
-		"异步运行流水线：阶段串行、阶段内任务并行。立即返回 run_id，用 get_pipeline_run 轮询状态与日志。",
+		"异步运行流水线：阶段串行、阶段内任务并行。立即返回 run_id，用 get_pipeline_run 轮询状态与日志。人已开启「允许 AI 运行」时免审批；未开启则拒绝。保存/删除流水线仍须审批。",
 		nil, func(a RunPipelineArgs) string {
 			if p, err := s.PipelineByID(a.ID); err == nil {
 				return "运行流水线「" + p.Name + "」(" + p.ID + ")"

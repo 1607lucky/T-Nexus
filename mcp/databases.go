@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"TNexus/crypto"
+	"TNexus/data"
 
 	"gopkg.in/yaml.v3"
 )
@@ -247,7 +248,7 @@ func (s *Service) writeDatabases(list []Database) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(join(root, databasesFile), b, 0600); err != nil {
+	if err := data.WriteFileAtomic(join(root, databasesFile), b, 0600); err != nil {
 		return err
 	}
 	return nil

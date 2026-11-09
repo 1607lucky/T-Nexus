@@ -209,7 +209,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
-import * as App from '../../wailsjs/go/app/App'
+import * as App from '@/api/app'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { formatTime } from '../utils/formatTime'
 import AuditPreview from '../components/AuditPreview.vue'

@@ -376,6 +376,8 @@ export namespace mcp {
 	    s3?: string;
 	    waitSecs?: number;
 	    message?: string;
+	    promptVars?: string[];
+	    outputVar?: string;
 	    url?: string;
 	    method?: string;
 	    expectStatus?: number;
@@ -402,6 +404,8 @@ export namespace mcp {
 	        this.s3 = source["s3"];
 	        this.waitSecs = source["waitSecs"];
 	        this.message = source["message"];
+	        this.promptVars = source["promptVars"];
+	        this.outputVar = source["outputVar"];
 	        this.url = source["url"];
 	        this.method = source["method"];
 	        this.expectStatus = source["expectStatus"];
@@ -815,6 +819,166 @@ export namespace mcp {
 	        this.path = source["path"];
 	    }
 	}
+	export class BackupStatus {
+	    lastBackupAt?: string;
+	    remindDays: number;
+	    due: boolean;
+	    hint?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BackupStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.lastBackupAt = source["lastBackupAt"];
+	        this.remindDays = source["remindDays"];
+	        this.due = source["due"];
+	        this.hint = source["hint"];
+	    }
+	}
+	export class BuiltinAIChatMsg {
+	    id: string;
+	    role: string;
+	    content: string;
+	    reasoning?: string;
+	    tool?: string;
+	    toolCallId?: string;
+	    toolArgs?: string;
+	    approvalId?: string;
+	    interrupted?: boolean;
+	    toolCallsJson?: string;
+	    at: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BuiltinAIChatMsg(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.role = source["role"];
+	        this.content = source["content"];
+	        this.reasoning = source["reasoning"];
+	        this.tool = source["tool"];
+	        this.toolCallId = source["toolCallId"];
+	        this.toolArgs = source["toolArgs"];
+	        this.approvalId = source["approvalId"];
+	        this.interrupted = source["interrupted"];
+	        this.toolCallsJson = source["toolCallsJson"];
+	        this.at = source["at"];
+	    }
+	}
+	export class BuiltinAISession {
+	    id: string;
+	    title: string;
+	    createdAt: string;
+	    updatedAt: string;
+	    messages: BuiltinAIChatMsg[];
+	    running: boolean;
+	    pinned?: boolean;
+	    truncated?: boolean;
+	    lastError?: string;
+	    preview?: string;
+	    msgCount?: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BuiltinAISession(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	        this.messages = this.convertValues(source["messages"], BuiltinAIChatMsg);
+	        this.running = source["running"];
+	        this.pinned = source["pinned"];
+	        this.truncated = source["truncated"];
+	        this.lastError = source["lastError"];
+	        this.preview = source["preview"];
+	        this.msgCount = source["msgCount"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class BuiltinAISettings {
+	    enabled: boolean;
+	    baseUrl: string;
+	    model: string;
+	    apiKey?: string;
+	    hasApiKey: boolean;
+	    allowTools: boolean;
+	    allowMutating: boolean;
+	    maxRounds: number;
+	    roundTimeoutSecs: number;
+	    totalTimeoutSecs: number;
+	    dailyChatQuota: number;
+	    dailyChatUsed: number;
+	    systemPrompt?: string;
+	    maxMessages: number;
+	    maxSessions: number;
+	    defaultSystemPrompt?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new BuiltinAISettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.baseUrl = source["baseUrl"];
+	        this.model = source["model"];
+	        this.apiKey = source["apiKey"];
+	        this.hasApiKey = source["hasApiKey"];
+	        this.allowTools = source["allowTools"];
+	        this.allowMutating = source["allowMutating"];
+	        this.maxRounds = source["maxRounds"];
+	        this.roundTimeoutSecs = source["roundTimeoutSecs"];
+	        this.totalTimeoutSecs = source["totalTimeoutSecs"];
+	        this.dailyChatQuota = source["dailyChatQuota"];
+	        this.dailyChatUsed = source["dailyChatUsed"];
+	        this.systemPrompt = source["systemPrompt"];
+	        this.maxMessages = source["maxMessages"];
+	        this.maxSessions = source["maxSessions"];
+	        this.defaultSystemPrompt = source["defaultSystemPrompt"];
+	    }
+	}
+	export class BuiltinAITestResult {
+	    ok: boolean;
+	    message: string;
+	    model?: string;
+	    latencyMs: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new BuiltinAITestResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.ok = source["ok"];
+	        this.message = source["message"];
+	        this.model = source["model"];
+	        this.latencyMs = source["latencyMs"];
+	    }
+	}
 	export class ClientLink {
 	    id: string;
 	    name: string;
@@ -863,6 +1027,50 @@ export namespace mcp {
 	        this.claudeJson = source["claudeJson"];
 	        this.httpUrl = source["httpUrl"];
 	        this.httpAuth = source["httpAuth"];
+	    }
+	}
+	export class CommandPaletteItem {
+	    id: string;
+	    kind: string;
+	    label: string;
+	    hint?: string;
+	    view?: string;
+	    targetId?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new CommandPaletteItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.kind = source["kind"];
+	        this.label = source["label"];
+	        this.hint = source["hint"];
+	        this.view = source["view"];
+	        this.targetId = source["targetId"];
+	    }
+	}
+	export class ConfigChangeEntry {
+	    id: string;
+	    time: string;
+	    source: string;
+	    tool: string;
+	    target?: string;
+	    detail?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ConfigChangeEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.time = source["time"];
+	        this.source = source["source"];
+	        this.tool = source["tool"];
+	        this.target = source["target"];
+	        this.detail = source["detail"];
 	    }
 	}
 	export class DangerRule {
@@ -984,6 +1192,7 @@ export namespace mcp {
 	    servers: string[];
 	    databases: string[];
 	    cidrs: string[];
+	    deniedTools?: string[];
 	    createdAt: string;
 	    lastUsedAt?: string;
 	    calls: number;
@@ -1001,10 +1210,39 @@ export namespace mcp {
 	        this.servers = source["servers"];
 	        this.databases = source["databases"];
 	        this.cidrs = source["cidrs"];
+	        this.deniedTools = source["deniedTools"];
 	        this.createdAt = source["createdAt"];
 	        this.lastUsedAt = source["lastUsedAt"];
 	        this.calls = source["calls"];
 	        this.token = source["token"];
+	    }
+	}
+	export class MigrationHealth {
+	    appVersion: string;
+	    vaultOk: boolean;
+	    vaultLocked: boolean;
+	    pipelinesOk: boolean;
+	    pipelineRunsOk: boolean;
+	    backupDue: boolean;
+	    backupHint?: string;
+	    issues?: string[];
+	    checkedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MigrationHealth(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.appVersion = source["appVersion"];
+	        this.vaultOk = source["vaultOk"];
+	        this.vaultLocked = source["vaultLocked"];
+	        this.pipelinesOk = source["pipelinesOk"];
+	        this.pipelineRunsOk = source["pipelineRunsOk"];
+	        this.backupDue = source["backupDue"];
+	        this.backupHint = source["backupHint"];
+	        this.issues = source["issues"];
+	        this.checkedAt = source["checkedAt"];
 	    }
 	}
 	export class Notification {
@@ -1036,6 +1274,24 @@ export namespace mcp {
 	
 	
 	
+	export class PipelineGateVar {
+	    key: string;
+	    label?: string;
+	    value: string;
+	    required: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PipelineGateVar(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
+	        this.label = source["label"];
+	        this.value = source["value"];
+	        this.required = source["required"];
+	    }
+	}
 	export class PipelineGateInfo {
 	    runId: string;
 	    pipelineId: string;
@@ -1045,6 +1301,7 @@ export namespace mcp {
 	    stageName: string;
 	    taskName: string;
 	    message: string;
+	    promptVars?: PipelineGateVar[];
 	    expiresAt: string;
 	    remainingSecs: number;
 	
@@ -1062,10 +1319,30 @@ export namespace mcp {
 	        this.stageName = source["stageName"];
 	        this.taskName = source["taskName"];
 	        this.message = source["message"];
+	        this.promptVars = this.convertValues(source["promptVars"], PipelineGateVar);
 	        this.expiresAt = source["expiresAt"];
 	        this.remainingSecs = source["remainingSecs"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
+	
 	
 	export class PreflightIssue {
 	    level: string;
@@ -1302,6 +1579,26 @@ export namespace mcp {
 	
 	
 	
+	export class PolicyTemplate {
+	    id: string;
+	    label: string;
+	    hint: string;
+	    policy: string;
+	    allowSudo?: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new PolicyTemplate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.label = source["label"];
+	        this.hint = source["hint"];
+	        this.policy = source["policy"];
+	        this.allowSudo = source["allowSudo"];
+	    }
+	}
 	
 	export class PromoteSensitiveOpts {
 	    id: string;
@@ -1543,6 +1840,9 @@ export namespace mcp {
 	    pipelineMaxConcurrent: number;
 	    notifyBlocked: boolean;
 	    notifyPipelineFail: boolean;
+	    backupRemindDays: number;
+	    lastBackupAt?: string;
+	    lastSeenAppVersion?: string;
 	    outboundAllowlistDisabled: boolean;
 	    outboundHosts: string[];
 	    redactionTTLDays: number;
@@ -1570,6 +1870,9 @@ export namespace mcp {
 	        this.pipelineMaxConcurrent = source["pipelineMaxConcurrent"];
 	        this.notifyBlocked = source["notifyBlocked"];
 	        this.notifyPipelineFail = source["notifyPipelineFail"];
+	        this.backupRemindDays = source["backupRemindDays"];
+	        this.lastBackupAt = source["lastBackupAt"];
+	        this.lastSeenAppVersion = source["lastSeenAppVersion"];
 	        this.outboundAllowlistDisabled = source["outboundAllowlistDisabled"];
 	        this.outboundHosts = source["outboundHosts"];
 	        this.redactionTTLDays = source["redactionTTLDays"];
@@ -1699,6 +2002,54 @@ export namespace mcp {
 	        this.startedAt = source["startedAt"];
 	    }
 	}
+	export class TimedOutApproval {
+	    id: string;
+	    tool: string;
+	    server: string;
+	    summary: string;
+	    source?: string;
+	    isDanger: boolean;
+	    timedOutAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TimedOutApproval(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.tool = source["tool"];
+	        this.server = source["server"];
+	        this.summary = source["summary"];
+	        this.source = source["source"];
+	        this.isDanger = source["isDanger"];
+	        this.timedOutAt = source["timedOutAt"];
+	    }
+	}
+	export class TodayDigest {
+	    approvalsPending: number;
+	    approvalsTimedOut: number;
+	    pipelineSuccess: number;
+	    pipelineFailed: number;
+	    mcpCalls: number;
+	    configChanges: number;
+	    date: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new TodayDigest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.approvalsPending = source["approvalsPending"];
+	        this.approvalsTimedOut = source["approvalsTimedOut"];
+	        this.pipelineSuccess = source["pipelineSuccess"];
+	        this.pipelineFailed = source["pipelineFailed"];
+	        this.mcpCalls = source["mcpCalls"];
+	        this.configChanges = source["configChanges"];
+	        this.date = source["date"];
+	    }
+	}
 	export class Token {
 	    id: string;
 	    name: string;
@@ -1706,6 +2057,7 @@ export namespace mcp {
 	    servers: string[];
 	    databases: string[];
 	    cidrs: string[];
+	    deniedTools?: string[];
 	    createdAt: string;
 	    lastUsedAt?: string;
 	    calls: number;
@@ -1722,6 +2074,7 @@ export namespace mcp {
 	        this.servers = source["servers"];
 	        this.databases = source["databases"];
 	        this.cidrs = source["cidrs"];
+	        this.deniedTools = source["deniedTools"];
 	        this.createdAt = source["createdAt"];
 	        this.lastUsedAt = source["lastUsedAt"];
 	        this.calls = source["calls"];
@@ -1757,6 +2110,7 @@ export namespace mcp {
 	    servers: string[];
 	    databases: string[];
 	    cidrs: string[];
+	    deniedTools: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new UpdateTokenOpts(source);
@@ -1769,6 +2123,7 @@ export namespace mcp {
 	        this.servers = source["servers"];
 	        this.databases = source["databases"];
 	        this.cidrs = source["cidrs"];
+	        this.deniedTools = source["deniedTools"];
 	    }
 	}
 

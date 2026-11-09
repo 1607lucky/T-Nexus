@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"TNexus/data"
 )
 
 type SkillHit struct {
@@ -254,7 +256,7 @@ func (k *Knowledge) SaveUserSkill(name, body string) error {
 		return wrapErr("[denied]", "技能正文超过 64 KiB")
 	}
 	path := filepath.Join(mustSubdir(userSkillsDir), name+".md")
-	return os.WriteFile(path, []byte(body), 0600)
+	return data.WriteFileAtomic(path, []byte(body), 0600)
 }
 
 // UserSkillExists 用户技能文件是否已存在
@@ -315,7 +317,7 @@ func (k *Knowledge) SetUserSkillEnabled(name string, enabled bool) error {
 		return err
 	}
 	next := setFrontmatterEnabled(string(b), enabled)
-	return os.WriteFile(path, []byte(next), 0600)
+	return data.WriteFileAtomic(path, []byte(next), 0600)
 }
 
 func (k *Knowledge) Evaluate(prompt string) []SkillHit {
