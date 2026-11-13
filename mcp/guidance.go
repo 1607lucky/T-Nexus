@@ -83,7 +83,7 @@ func guidanceMarkdown() string {
 	b.WriteString("\n## 流水线\n\n")
 	b.WriteString("- `list_pipelines` → `get_pipeline` → `run_pipeline`（需 intent；人已开启「允许 AI 运行」则免审批，否则不可运行）→ `get_pipeline_run` / `list_pipeline_runs` 看状态与日志。\n")
 	b.WriteString("- `save_pipeline` 新建或更新，`delete_pipeline` 删除（仍须审批）；`cancel_pipeline_run` 取消运行。\n")
-	b.WriteString("- 「是否允许 AI 运行」**只有人能在界面开启**：开启后 `run_pipeline` 免审批；`save_pipeline` / `delete_pipeline` 仍须审批。`save_pipeline` 不接受该参数、也不采纳 yaml 里的 `allowAIRun`；保存成功即关闭该授权（AI 改过就要人工重新确认），新建一律关闭。被拒时请用户去流水线配置开启，不要改写 yaml 反复重试。\n")
+	b.WriteString("- 「是否允许 AI 运行」**只有人能在界面开启**：开启后 `run_pipeline` 免审批、也不受服务器安全档位影响；`save_pipeline` / `delete_pipeline` 仍须审批。`save_pipeline` 不接受该参数、也不采纳 yaml 里的 `allowAIRun`；保存成功即关闭该授权（AI 改过就要人工重新确认），新建一律关闭。被拒时请用户去流水线配置开启，不要改写 yaml 反复重试。\n")
 	b.WriteString("\n## 技能\n\n")
 	b.WriteString("- 循序披露：`evaluate_skills`（空 prompt = 短目录 / 有 prompt = 匹配摘要）→ `get_skill(outline)` → 必要时 `get_skill(full)`；禁止一次拉多个技能全文。\n")
 	b.WriteString("- 可复用经验用 `save_skill`（不可覆盖内置名）；删除用 `delete_skill`。\n")

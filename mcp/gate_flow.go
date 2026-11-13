@@ -19,6 +19,43 @@ type gateVerdict struct {
 	Err        error
 }
 
+// gateRunPipelineAllowAI 人已开启「允许 AI 运行」时，仅对 run_pipeline 短路：
+// 不走服务器/库安全档位，也不进人工审批；仍要求 intent，并拦停用/篡改/脚本黑名单。
+// 未开启或参数无法识别时 Done=false，交给后续常规闸门。
+func (s *Service) gateRunPipelineAllowAI(params any) gateVerdict {
+	a, ok := params.(RunPipelineArgs)
+	if !ok {
+		return gateVerdict{}
+	}
+	intent := ""
+	if a.Intent != nil {
+		intent = strings.TrimSpace(*a.Intent)
+	}
+	if intent == "" {
+		why := "改动型操作必须填写 intent（给人审批看）"
+		return gateVerdict{Done: true, Reason: why, Err: wrapErr("[denied]", why)}
+	}
+	pipePreview := s.pipelineApprovalPreview("run_pipeline", a)
+	if pipePreview == nil {
+		return gateVerdict{}
+	}
+	if pipePreview.Blocked != "" {
+		return gateVerdict{Done: true, Reason: pipePreview.Blocked, Err: wrapErr("[blocked]", pipePreview.Blocked)}
+	}
+	if pipePreview.Error != "" {
+		msg := pipePreview.Error
+		return gateVerdict{Done: true, Reason: msg, Err: wrapErr("[denied]", msg)}
+	}
+	if !pipePreview.Pipeline.AllowAIRun {
+		return gateVerdict{}
+	}
+	s.rememberApprovedRun(pipePreview.Pipeline.ID, pipePreview.Fingerprint)
+	return gateVerdict{
+		Done:   true,
+		Reason: "目的：" + intent + " · 已开启允许 AI 运行，免人工审批（不受安全档位影响）",
+	}
+}
+
 // gateAdmission 前置准入：这些条件与具体服务器/命令无关，
 // 属于「整台机器当前就不该被 AI 动」的判断，先于任何策略解析。
 func (s *Service) gateAdmission(ctx context.Context, tool, preview, kind string) gateVerdict {

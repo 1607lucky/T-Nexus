@@ -186,7 +186,7 @@
                 v-for="block in displayBlocks"
                 :key="block.id"
                 class="ai-msg"
-                :class="block.type === 'tools' ? 'tool' : [block.msg.role, { error: isErrorMsg(block.msg), interrupted: !!block.msg.interrupted }]"
+                :class="block.type === 'tools' ? 'tool' : [block.msg.role, { error: isErrorMsg(block.msg), paused: isPausedMsg(block.msg), interrupted: !!block.msg.interrupted }]"
               >
                 <template v-if="block.type === 'tools'">
                   <div class="ai-timeline-rail" aria-hidden="true" />
@@ -303,7 +303,12 @@
                         <el-icon :size="14"><EditPen /></el-icon>
                       </button>
                     </el-tooltip>
-                    <el-tooltip v-if="isErrorMsg(block.msg) && !running" content="重试" placement="top">
+                    <el-tooltip v-if="isPausedMsg(block.msg) && !running" content="继续（保留上下文）" placement="top">
+                      <button type="button" class="ai-act" aria-label="继续" @click="continueChat">
+                        <el-icon :size="14"><VideoPlay /></el-icon>
+                      </button>
+                    </el-tooltip>
+                    <el-tooltip v-if="(isErrorMsg(block.msg) || isPausedMsg(block.msg)) && !running" content="重试（从头再来）" placement="top">
                       <button type="button" class="ai-act" aria-label="重试" @click="retryLast">
                         <el-icon :size="14"><Refresh /></el-icon>
                       </button>
@@ -358,6 +363,16 @@
               </div>
               <el-button size="small" plain :disabled="!draft.trim()" @click="enqueueFromDraft">加入队列</el-button>
               <el-button type="danger" size="small" plain @click="stop">停止</el-button>
+            </div>
+            <div v-else-if="showContinueBar" class="ai-run-bar ai-continue-bar">
+              <div class="ai-run-bar-main">
+                <div class="ai-run-bar-copy">
+                  <strong>{{ continueBarTitle }}</strong>
+                  <span>继续会保留已有工具结果；重试会丢掉本轮并从头发送</span>
+                </div>
+              </div>
+              <el-button type="primary" size="small" @click="continueChat">继续</el-button>
+              <el-button size="small" plain @click="retryLast">重试</el-button>
             </div>
             <div v-if="activeQueue.length" class="ai-queue">
               <div class="ai-queue-head">
@@ -668,6 +683,19 @@ function isErrorMsg(m) {
   return m?.role === 'system' && String(m.content || '').startsWith('生成失败')
 }
 
+function isPausedMsg(m) {
+  return m?.role === 'system' && String(m.content || '').startsWith('已暂停')
+}
+
+const showContinueBar = computed(() => {
+  if (running.value || panel.value !== 'chat') return false
+  const list = messages.value || []
+  if (!list.length) return false
+  return isPausedMsg(list[list.length - 1])
+})
+
+const continueBarTitle = computed(() => '工具轮次已用尽，可继续或重试')
+
 function toolNeedsApproval(m) {
   if (m?.approvalId) return true
   const t = String(m?.content || '')
@@ -802,7 +830,7 @@ async function copyText(text) {
 }
 
 function goApprovals() {
-  emit('navigate', { view: 'approvals' })
+  emit('navigate', { view: 'approvals', from: 'ai' })
 }
 
 function useSuggest(q) {
@@ -1288,6 +1316,23 @@ async function retryLast() {
   }
 }
 
+async function continueChat() {
+  try {
+    stickToBottom.value = true
+    awaitingFreshGen = true
+    runGen.value = 0
+    setRunning(true)
+    const note = draft.value.trim()
+    if (note) draft.value = ''
+    await App.ContinueBuiltinAIChat(activeId.value, note)
+    const s = await App.GetBuiltinAISession(activeId.value)
+    messages.value = s?.messages || []
+  } catch (e) {
+    setRunning(false)
+    ElMessage.error(friendlyError(e, '继续失败'))
+  }
+}
+
 function startQueueEdit(item) {
   queueEditId.value = item.id
   queueEditText.value = item.text
@@ -1599,7 +1644,7 @@ function onAIEvent(ev) {
   if (isActive && !acceptEventGen(ev)) return
   if (!isActive && awaitingFreshGen && ev.type === 'cancelled') return
 
-  markSessionRunning(ev.sessionId, !['done', 'cancelled', 'error'].includes(ev.type))
+  markSessionRunning(ev.sessionId, !['done', 'cancelled', 'error', 'paused'].includes(ev.type))
 
   if (ev.type === 'reasoning') {
     const live = liveBySession.value[ev.sessionId] || {}
@@ -1742,6 +1787,11 @@ function onAIEvent(ev) {
     if (isActive) ElMessage.error(ev.error || '生成失败')
     settleRun(ev.sessionId, ev, { lastError: ev.error || '生成失败' })
     finishRun(ev.sessionId, { pump: isActive, keepStream: true })
+  } else if (ev.type === 'paused') {
+    clearLive(ev.sessionId)
+    if (isActive) ElMessage.warning(ev.error || '工具轮次已用尽，可继续或重试')
+    settleRun(ev.sessionId, ev, { lastError: ev.error || '工具轮次已用尽' })
+    finishRun(ev.sessionId, { pump: false, keepStream: true })
   }
 }
 
@@ -2036,6 +2086,10 @@ onUnmounted(() => {
 .ai-msg.error .ai-body {
   border-color: color-mix(in oklch, var(--el-color-danger) 45%, var(--app-border));
   color: var(--el-color-danger);
+}
+.ai-msg.paused .ai-body {
+  border-color: color-mix(in oklch, var(--el-color-warning) 45%, var(--app-border));
+  color: var(--el-color-warning);
 }
 .ai-msg-meta {
   display: flex;
@@ -2382,6 +2436,11 @@ onUnmounted(() => {
   padding: 10px 12px;
   border-top: 1px solid color-mix(in oklch, var(--accent) 28%, var(--app-border));
   background: color-mix(in oklch, var(--accent) 8%, transparent);
+}
+.ai-continue-bar {
+  border-top-color: color-mix(in oklch, var(--el-color-warning) 35%, var(--app-border));
+  background: color-mix(in oklch, var(--el-color-warning) 10%, transparent);
+  flex-wrap: wrap;
 }
 .ai-run-bar-main {
   display: flex;

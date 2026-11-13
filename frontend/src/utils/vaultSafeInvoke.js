@@ -30,7 +30,7 @@ const FALLBACK_GUARDED = [
   'DeleteBuiltinAISession', 'DeleteBuiltinAISessions',
   'StartBuiltinAIChat', 'StartBuiltinAIChatNow',
   'RenameBuiltinAISession', 'SetBuiltinAISessionPinned',
-  'RegenerateBuiltinAIChat', 'EditAndResendBuiltinAIChat', 'RetryBuiltinAIChat',
+  'RegenerateBuiltinAIChat', 'EditAndResendBuiltinAIChat', 'RetryBuiltinAIChat', 'ContinueBuiltinAIChat',
   'SaveBuiltinAIChatAsSkill', 'SaveBuiltinAIChatAsPipelineDraft',
   'StartApprovalAIReview',
   'SetVaultMasterPassword', 'ChangeVaultMasterPassword', 'DisableVaultMasterPassword',

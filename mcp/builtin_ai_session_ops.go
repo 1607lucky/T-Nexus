@@ -182,6 +182,44 @@ func (s *Service) RetryBuiltinAIChat(sessionID string) error {
 	return s.StartBuiltinAIChat(sessionID, userText)
 }
 
+const defaultBuiltinContinueNote = "工具轮次已重置，请根据当前上下文继续完成任务；不要无意义地重复刚失败的同一步。"
+
+// ContinueBuiltinAIChat 保留已有对话与工具结果（含被拒记录），追加继续指引后再跑一轮
+func (s *Service) ContinueBuiltinAIChat(sessionID, note string) error {
+	s.ensureBuiltinAIRuntime()
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return wrapErr("[denied]", "会话 id 为空")
+	}
+	note = strings.TrimSpace(note)
+	if note == "" {
+		note = defaultBuiltinContinueNote
+	}
+	s.builtinAI.mu.Lock()
+	sess := s.builtinAI.sessions[sessionID]
+	if sess == nil {
+		s.builtinAI.mu.Unlock()
+		return wrapErr("[notfound]", "会话不存在")
+	}
+	if sess.Running {
+		s.builtinAI.mu.Unlock()
+		return wrapErr("[denied]", "当前会话正在生成，请先停止")
+	}
+	// 去掉末尾暂停/失败系统提示，保留工具拒绝上下文
+	for len(sess.Messages) > 0 {
+		last := sess.Messages[len(sess.Messages)-1]
+		if last.Role == "system" && (strings.HasPrefix(last.Content, "已暂停") || strings.HasPrefix(last.Content, "生成失败")) {
+			sess.Messages = sess.Messages[:len(sess.Messages)-1]
+			continue
+		}
+		break
+	}
+	sess.LastError = ""
+	s.persistBuiltinAISessionsLocked()
+	s.builtinAI.mu.Unlock()
+	return s.StartBuiltinAIChat(sessionID, note)
+}
+
 // DefaultBuiltinAISystemPrompt 内置默认系统提示（设置页「恢复默认」）
 func DefaultBuiltinAISystemPrompt() string {
 	return defaultBuiltinSystemPrompt()
@@ -213,6 +251,15 @@ func newErrorChatMsg(errText string) BuiltinAIChatMsg {
 		ID:      uuid.NewString(),
 		Role:    "system",
 		Content: "生成失败：" + strings.TrimSpace(errText),
+		At:      time.Now().Format(time.RFC3339),
+	}
+}
+
+func newPausedChatMsg(text string) BuiltinAIChatMsg {
+	return BuiltinAIChatMsg{
+		ID:      uuid.NewString(),
+		Role:    "system",
+		Content: "已暂停：" + strings.TrimSpace(text),
 		At:      time.Now().Format(time.RFC3339),
 	}
 }

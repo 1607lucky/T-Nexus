@@ -40,6 +40,8 @@ export function ConfirmPipelineModification(arg1:string):Promise<void>;
 
 export function ConfirmQuit():Promise<void>;
 
+export function ContinueBuiltinAIChat(arg1:string,arg2:string):Promise<void>;
+
 export function DeleteBuiltinAISession(arg1:string):Promise<void>;
 
 export function DeleteBuiltinAISessions(arg1:Array<string>):Promise<void>;

@@ -70,6 +70,10 @@ export function ConfirmQuit() {
   return window['go']['app']['App']['ConfirmQuit']();
 }
 
+export function ContinueBuiltinAIChat(arg1, arg2) {
+  return window['go']['app']['App']['ContinueBuiltinAIChat'](arg1, arg2);
+}
+
 export function DeleteBuiltinAISession(arg1) {
   return window['go']['app']['App']['DeleteBuiltinAISession'](arg1);
 }

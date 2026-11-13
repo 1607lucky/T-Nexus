@@ -68,6 +68,13 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 		return v.ViaApprove, v.Reason, v.Err
 	}
 
+	// 1.5) 人已开启「允许 AI 运行」：仅 run_pipeline 在档位/审批之前放行（save/delete 仍走后面）
+	if tool == "run_pipeline" {
+		if v := s.gateRunPipelineAllowAI(params); v.Done {
+			return v.ViaApprove, v.Reason, v.Err
+		}
+	}
+
 	// 2) 目标对象策略：Token 可见性、记录存在性、AI 档位
 	sub, v := s.resolveGateSubject(ctx, tool, server)
 	if v.Done {
@@ -125,12 +132,6 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 			msg := pipePreview.Error
 			return false, msg, wrapErr("[denied]", msg)
 		}
-	}
-
-	// 人已开启「允许 AI 运行」：run_pipeline 免审批；save/delete 仍走人工审批
-	if tool == "run_pipeline" && pipePreview != nil && pipePreview.Pipeline.AllowAIRun {
-		s.rememberApprovedRun(pipePreview.Pipeline.ID, pipePreview.Fingerprint)
-		return false, joinWhy(needs.Why, "已开启允许 AI 运行，免人工审批"), nil
 	}
 
 	// 6) 人工审批

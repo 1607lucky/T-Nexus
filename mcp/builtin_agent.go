@@ -55,7 +55,7 @@ type BuiltinAIChatMsg struct {
 // BuiltinAIChatEvent 流式事件
 type BuiltinAIChatEvent struct {
 	SessionID  string `json:"sessionId"`
-	Type       string `json:"type"` // reasoning | delta | tool | approval | done | error | cancelled
+	Type       string `json:"type"` // reasoning | delta | tool | approval | done | error | cancelled | paused
 	Content    string `json:"content,omitempty"`
 	Reasoning  string `json:"reasoning,omitempty"`
 	Tool       string `json:"tool,omitempty"`
@@ -504,11 +504,12 @@ func (s *Service) runBuiltinAIChat(ctx context.Context, sessionID, apiKey string
 		assistantBuf.Reset()
 		reasoningBuf.Reset()
 	}
+	// 工具轮次用尽：暂停让人选择「继续」保留上下文，而非只能截断重试
 	finalDecision = "denied"
 	finalReason = "达到工具轮次上限"
-	msg := "达到工具轮次上限，请换种问法或提高上限"
-	setLastError(msg)
-	emit(BuiltinAIChatEvent{Type: "error", Error: msg})
+	pauseMsg := fmt.Sprintf("工具轮次已用尽（上限 %d）。可点「继续」在现有上下文上再跑，或点「重试」从头再来；也可在模型设置提高上限。", st.MaxRounds)
+	s.setBuiltinPaused(sessionID, pauseMsg, gen)
+	emit(BuiltinAIChatEvent{Type: "paused", Error: pauseMsg, Content: pauseMsg})
 }
 
 func (s *Service) builtinAISkillsHint() string {
@@ -632,6 +633,21 @@ func (s *Service) builtinAIToolDefs(allowMutating bool) []oaiToolDef {
 		out = append(out, def)
 	}
 	return out
+}
+
+func (s *Service) setBuiltinPaused(sessionID, msg string, gen uint64) {
+	s.builtinAI.mu.Lock()
+	defer s.builtinAI.mu.Unlock()
+	if s.builtinAI.gens[sessionID] != gen {
+		return
+	}
+	sess := s.builtinAI.sessions[sessionID]
+	if sess == nil {
+		return
+	}
+	sess.LastError = strings.TrimSpace(msg)
+	sess.Messages = append(sess.Messages, newPausedChatMsg(msg))
+	s.persistBuiltinAISessionsLocked()
 }
 
 func (s *Service) callBuiltinTool(ctx context.Context, name, argsJSON string) (string, error) {

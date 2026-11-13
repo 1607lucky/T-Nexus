@@ -40,8 +40,8 @@ type Pipeline struct {
 	Name        string `yaml:"name" json:"name"`
 	Description string `yaml:"description,omitempty" json:"description,omitempty"`
 	Enabled     bool   `yaml:"enabled" json:"enabled"`
-	// AllowAIRun 是否允许 MCP（AI）直接运行（免审批）；默认关闭，只允许人在界面里开启。
-	// 开启后 run_pipeline 仍需 intent，但不再进人工审批；save_pipeline / delete_pipeline 仍审批。
+	// AllowAIRun 是否允许 MCP（AI）直接运行；默认关闭，只允许人在界面里开启。
+	// 开启后 run_pipeline 仍需 intent，但跳过人工审批与安全档位；save_pipeline / delete_pipeline 仍审批。
 	// 流水线一旦被 AI 通过 save_pipeline 改过，落盘时会被强制关闭，需要人重新开启。
 	AllowAIRun bool              `yaml:"allowAIRun" json:"allowAIRun"`
 	Variables  map[string]string `yaml:"variables,omitempty" json:"variables,omitempty"`

@@ -263,6 +263,11 @@ func TestGateRunPipelineSkipsApprovalWhenAllowAIRun(t *testing.T) {
 		t.Fatalf("审批队列应为空，实际 %d", n)
 	}
 
+	// 缺 intent 仍拒（即便已开 AllowAIRun）
+	if _, _, err := s.gate(context.Background(), "run_pipeline", "", "运行流水线", RunPipelineArgs{ID: p.ID}); err == nil {
+		t.Fatal("AllowAIRun 开启时缺 intent 仍应拒绝")
+	}
+
 	// save 仍需审批
 	saveIntent := "改脚本"
 	args := SavePipelineArgs{

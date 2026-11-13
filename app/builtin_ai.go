@@ -182,6 +182,17 @@ func (ai *BuiltinAIAPI) RetryBuiltinAIChat(sessionID string) error {
 	return ai.app.mcpSvc.RetryBuiltinAIChat(sessionID)
 }
 
+// ContinueBuiltinAIChat 保留上下文继续（不截断重试）
+func (ai *BuiltinAIAPI) ContinueBuiltinAIChat(sessionID, note string) error {
+	if err := ai.app.requireUnlocked(); err != nil {
+		return err
+	}
+	if ai.app.mcpSvc == nil {
+		return fmt.Errorf("MCP 服务未初始化")
+	}
+	return ai.app.mcpSvc.ContinueBuiltinAIChat(sessionID, note)
+}
+
 // StartApprovalAIReview 对一条待审批发起 AI 辅助审核（流式事件 approval-ai:event）
 func (ai *BuiltinAIAPI) StartApprovalAIReview(approvalID string) error {
 	if err := ai.app.requireUnlocked(); err != nil {

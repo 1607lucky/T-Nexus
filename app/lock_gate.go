@@ -55,6 +55,7 @@ var vaultGuardedMethods = []string{
 	"RegenerateBuiltinAIChat",
 	"EditAndResendBuiltinAIChat",
 	"RetryBuiltinAIChat",
+	"ContinueBuiltinAIChat",
 	"SaveBuiltinAIChatAsSkill",
 	"SaveBuiltinAIChatAsPipelineDraft",
 	"StartApprovalAIReview",

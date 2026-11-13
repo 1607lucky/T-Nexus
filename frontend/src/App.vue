@@ -70,7 +70,7 @@
 </template>
 
 <script setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import AppSidebar from './components/layout/AppSidebar.vue'
 import AppTopbar from './components/layout/AppTopbar.vue'
@@ -170,6 +170,10 @@ const onPaletteAction = async (it) => {
 // 概览卡片点击：切到对应页并定位到具体审批或运行
 const onOverviewNavigate = async (target) => {
   if (!target?.view) return
+  if (target.from === 'ai' || target.view === 'ai') {
+    // 从内置 AI「去审批」进来时，记一笔以便审批结束后跳回
+    if (target.view === 'approvals') pendingAIApprovals = Math.max(pendingAIApprovals, 1)
+  }
   go(target.view)
   if (target.view === 'mcp' && target.tab) {
     await new Promise((r) => setTimeout(r, 40))
@@ -230,16 +234,38 @@ const bringToFront = () => {
   } catch (_) {}
 }
 
-const onApprovalQueued = () => {
+// 内置 AI 触发的审批：处理完后自动回到 AI 会话，避免来回手点
+let pendingAIApprovals = 0
+
+const onApprovalQueued = (item) => {
+  const fromAI = item?.source === '内置 AI' || activeView.value === 'ai'
+  if (fromAI) pendingAIApprovals += 1
   go('approvals')
   bringToFront()
   refreshPending()
   approvalsRef.value?.load?.()
+  if (item?.id) {
+    nextTick(() => approvalsRef.value?.focusApproval?.(item.id))
+  }
 }
 
-const onApprovalResolved = () => {
+const onApprovalResolved = async (ev) => {
   refreshPending()
   approvalsRef.value?.load?.()
+  const fromAI = ev?.source === '内置 AI' || pendingAIApprovals > 0
+  if (!fromAI) return
+  if (pendingAIApprovals > 0) pendingAIApprovals -= 1
+  // 同会话连续多条审批时等全部处理完再回去
+  try {
+    const list = await App.ListMCPApprovals()
+    const moreAI = (list || []).some((x) => (x.source || '') === '内置 AI')
+    if (moreAI) return
+  } catch (_) { /* 拉列表失败仍尝试回到 AI */ }
+  pendingAIApprovals = 0
+  if (activeView.value === 'approvals') {
+    go('ai')
+    bringToFront()
+  }
 }
 
 // 后台检查到新版本时，无论用户在哪个页面都能看到提示

@@ -104,12 +104,15 @@ func (h *ApprovalHub) List() []ApprovalItem {
 }
 
 // emitResolved 广播审批结束。超时/取消也要发：否则界面只能靠轮询才知道条目已失效。
-func (h *ApprovalHub) emitResolved(id, decision string) {
+// source 用于前端判断是否从内置 AI 跳回会话。
+func (h *ApprovalHub) emitResolved(id, decision, source string) {
 	h.mu.Lock()
 	emit := h.emit
 	h.mu.Unlock()
 	if emit != nil {
-		emit("approval:resolved", map[string]any{"id": id, "decision": decision})
+		emit("approval:resolved", map[string]any{
+			"id": id, "decision": decision, "source": source,
+		})
 	}
 }
 
@@ -120,6 +123,7 @@ func (h *ApprovalHub) Resolve(id string, allow bool, reason string) error {
 		h.mu.Unlock()
 		return fmt.Errorf("审批项不存在或已结束")
 	}
+	source := p.item.Source
 	delete(h.pending, id)
 	h.mu.Unlock()
 	select {
@@ -130,7 +134,7 @@ func (h *ApprovalHub) Resolve(id string, allow bool, reason string) error {
 	if allow {
 		dec = "approved"
 	}
-	h.emitResolved(id, dec)
+	h.emitResolved(id, dec, source)
 	return nil
 }
 
@@ -254,7 +258,7 @@ func (h *ApprovalHub) Request(ctx context.Context, tool, server, preview, params
 		delete(h.pending, id)
 		h.mu.Unlock()
 		if existed {
-			h.emitResolved(id, "cancelled")
+			h.emitResolved(id, "cancelled", item.Source)
 		}
 		return false, "", wrapErr("[cancelled]", "审批已取消")
 	case <-timer.C:
@@ -269,7 +273,7 @@ func (h *ApprovalHub) Request(ctx context.Context, tool, server, preview, params
 		if onTimeout != nil {
 			onTimeout(item)
 		}
-		h.emitResolved(id, "expired")
+		h.emitResolved(id, "expired", item.Source)
 		return false, "", wrapErr("[denied]", "审批超时，已自动拒绝")
 	case d := <-ch:
 		if !d.allow {
