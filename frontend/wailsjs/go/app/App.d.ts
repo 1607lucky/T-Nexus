@@ -42,6 +42,8 @@ export function ConfirmQuit():Promise<void>;
 
 export function ContinueBuiltinAIChat(arg1:string,arg2:string):Promise<void>;
 
+export function CreateWebUser(arg1:string,arg2:string,arg3:string,arg4:boolean):Promise<mcp.WebUserView>;
+
 export function DeleteBuiltinAISession(arg1:string):Promise<void>;
 
 export function DeleteBuiltinAISessions(arg1:Array<string>):Promise<void>;
@@ -57,6 +59,8 @@ export function DeleteServer(arg1:string):Promise<void>;
 export function DeleteUserSkill(arg1:string):Promise<void>;
 
 export function DeleteVaultItem(arg1:string):Promise<void>;
+
+export function DeleteWebUser(arg1:string):Promise<void>;
 
 export function DisableVaultMasterPassword(arg1:string):Promise<void>;
 
@@ -126,6 +130,10 @@ export function GetUpdateSettings():Promise<app.UpdateSettings>;
 
 export function GetVaultStatus():Promise<crypto.Status>;
 
+export function GetWebConsoleSettings():Promise<mcp.WebConsoleSettings>;
+
+export function GetWebConsoleStatus():Promise<mcp.WebConsoleStatus>;
+
 export function ImportConfigBackup():Promise<string>;
 
 export function ImportSkillsFromFile(arg1:boolean):Promise<mcp.SkillImportResult>;
@@ -188,6 +196,10 @@ export function ListVaultGuardedMethods():Promise<Array<string>>;
 
 export function ListVaultItems(arg1:string):Promise<Array<Record<string, any>>>;
 
+export function ListWebUserSessions(arg1:string):Promise<Array<mcp.WebSessionView>>;
+
+export function ListWebUsers():Promise<Array<mcp.WebUserView>>;
+
 export function LockVault():Promise<void>;
 
 export function MarkMCPNotificationsRead(arg1:Array<string>):Promise<void>;
@@ -239,6 +251,8 @@ export function RetryVaultInit():Promise<void>;
 export function RevealSensitiveItem(arg1:string):Promise<string>;
 
 export function RevokeMCPToken(arg1:string):Promise<void>;
+
+export function RevokeWebUserSessions(arg1:string):Promise<void>;
 
 export function RunPipeline(arg1:string):Promise<mcp.PipelineRun>;
 
@@ -312,6 +326,8 @@ export function TestS3Storage(arg1:string):Promise<Record<string, any>>;
 
 export function TestServerConnection(arg1:string):Promise<Record<string, any>>;
 
+export function TestWebUserWebhook(arg1:string):Promise<void>;
+
 export function ToggleWindowMaximised():Promise<void>;
 
 export function TrustHostKey(arg1:string,arg2:number,arg3:string,arg4:boolean):Promise<void>;
@@ -323,6 +339,10 @@ export function UnlockVault(arg1:string):Promise<void>;
 export function UnreadMCPNotificationCount():Promise<number>;
 
 export function UpdateMCPToken(arg1:mcp.UpdateTokenOpts):Promise<mcp.Token>;
+
+export function UpdateWebConsoleSettings(arg1:mcp.WebConsoleSettings):Promise<mcp.WebConsoleSettings>;
+
+export function UpdateWebUser(arg1:string,arg2:string,arg3:string,arg4:string,arg5:boolean,arg6:boolean,arg7:boolean,arg8:boolean):Promise<mcp.WebUserView>;
 
 export function ValidateMCPRegex(arg1:string):Promise<void>;
 

@@ -16,6 +16,14 @@
 - API Key 必须加密落盘；对话审计只记 model 与 baseURL **主机名**（不记完整 Key）。
 - 实现入口：`mcp/builtin_ai.go`、`mcp/openai_compat.go`、`mcp/builtin_agent.go`；界面「内置 AI」。
 
+## 远程审核（Web 控制台）
+
+- 桌面进程仍是**唯一执行与凭据平面**；Web 只做人审与只读态势，**不**解密 Vault、不直接 SSH/连库。
+- 与 MCP Agent 通道分离：独立端口与会话，**禁止**用 MCP Bearer Token 登录 Web。
+- 能力：多用户账号密码 + WebAuthn；审批队列（含同类批量）；流水线人工卡点；只读态势/审计摘要；待办时 **Webhook** 推送到用户配置的通知地址（文案写「通知地址」，不绑某一家推送服务）；SSE 实时推送；Web 自助改通知/改密与会话吊销。本机锁定时 Web 可看队列，放行/卡点须桌面解锁。
+- 公网暴露由用户自备反向代理（见 `docs/07-web-console.md` Nginx 示例）；产品可绑本机或局域网。审计来源记为「远程审核」。
+- 实现入口：`mcp/web_*.go`、`mcp/webstatic/`；桌面「远程审核」设置页。
+
 ## 用户可见文案（产品中性 · 强制）
 
 界面、Tooltip、Toast、对话框、空态、页头说明、表单标签、输入框 placeholder、帮助说明等**用户可见文案**：

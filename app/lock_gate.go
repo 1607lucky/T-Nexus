@@ -64,6 +64,12 @@ var vaultGuardedMethods = []string{
 	"DisableVaultMasterPassword",
 	"SetVaultIdleLockMinutes",
 	"TrustHostKey",
+	"UpdateWebConsoleSettings",
+	"CreateWebUser",
+	"UpdateWebUser",
+	"DeleteWebUser",
+	"TestWebUserWebhook",
+	"RevokeWebUserSessions",
 }
 
 // ListVaultGuardedMethods 供前端 safeInvoke 对齐

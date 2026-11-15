@@ -178,6 +178,12 @@ func (a *AuditLog) Query(limit int) []AuditEntry {
 }
 
 func (a *AuditLog) QueryFilter(filter AuditFilter) []AuditEntry {
+	items, _ := a.QueryFilterWithTotal(filter)
+	return items
+}
+
+// QueryFilterWithTotal 筛选并分页，同时返回匹配总数
+func (a *AuditLog) QueryFilterWithTotal(filter AuditFilter) ([]AuditEntry, int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	limit := filter.Limit
@@ -194,18 +200,19 @@ func (a *AuditLog) QueryFilter(filter AuditFilter) []AuditEntry {
 	for i, j := 0, len(matched)-1; i < j; i, j = i+1, j-1 {
 		matched[i], matched[j] = matched[j], matched[i]
 	}
+	total := len(matched)
 	off := filter.Offset
 	if off < 0 {
 		off = 0
 	}
 	if off >= len(matched) {
-		return []AuditEntry{}
+		return []AuditEntry{}, total
 	}
 	matched = matched[off:]
 	if len(matched) > limit {
 		matched = matched[:limit]
 	}
-	return matched
+	return matched, total
 }
 
 func matchAudit(e AuditEntry, f AuditFilter) bool {
@@ -218,8 +225,16 @@ func matchAudit(e AuditEntry, f AuditFilter) bool {
 	if src := strings.TrimSpace(f.Source); src != "" && !strings.EqualFold(e.Source, src) {
 		return false
 	}
-	if d := strings.TrimSpace(f.Decision); d != "" && normalizeDecision(e.Decision) != normalizeDecision(d) {
-		return false
+	if d := strings.TrimSpace(f.Decision); d != "" {
+		dec := normalizeDecision(e.Decision)
+		want := normalizeDecision(d)
+		if want == "resolved" {
+			if dec != "approved" && dec != "denied" {
+				return false
+			}
+		} else if dec != want {
+			return false
+		}
 	}
 	if kw := strings.TrimSpace(f.Keyword); kw != "" {
 		low := strings.ToLower(kw)

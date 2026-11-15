@@ -16,7 +16,10 @@ func main() {
 	if err != nil {
 		fatal(err)
 	}
-	srcPath := filepath.Join(root, "build", "icons", "tnexus-icon-tn-01-fullbleed.png")
+	srcPath := filepath.Join(root, "build", "icons", "appicon-fullbleed.png")
+	if _, err := os.Stat(srcPath); err != None {
+		srcPath = filepath.Join(root, "build", "icons", "tnexus-icon-tn-01-fullbleed.png")
+	}
 	if _, err := os.Stat(srcPath); err != nil {
 		srcPath = filepath.Join(root, "build", "appicon.png")
 	}

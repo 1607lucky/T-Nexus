@@ -60,6 +60,11 @@
             v-show="activeView === 'appearance'"
             :active="activeView === 'appearance'"
           />
+          <WebConsoleView
+            v-if="visited.web"
+            v-show="activeView === 'web'"
+            :active="activeView === 'web'"
+          />
         </main>
       </div>
 
@@ -88,6 +93,7 @@ const S3View = defineAsyncComponent(() => import('./views/S3View.vue'))
 const VaultView = defineAsyncComponent(() => import('./views/VaultView.vue'))
 const SkillsView = defineAsyncComponent(() => import('./views/SkillsView.vue'))
 const AppearanceView = defineAsyncComponent(() => import('./views/AppearanceView.vue'))
+const WebConsoleView = defineAsyncComponent(() => import('./views/WebConsoleView.vue'))
 import VaultUnlockOverlay from './components/VaultUnlockOverlay.vue'
 import { useTheme } from './composables/useTheme'
 import { EventsOn, WindowShow, WindowUnminimise } from '../wailsjs/runtime/runtime'

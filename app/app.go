@@ -162,6 +162,10 @@ func (a *App) startMCP() {
 			settings.Enabled = false
 			_ = a.mcpSvc.UpdateSettings(settings)
 		}
+		// MCP 未自动开时，远程审核仍可独立启动
+		if err := a.mcpSvc.EnsureWebConsoleStarted(); err != nil {
+			fmt.Println("远程审核启动失败:", err)
+		}
 		return
 	}
 	if !settings.Enabled {
@@ -621,8 +625,12 @@ func (a *App) ResetVaultForgotMasterPassword() error {
 }
 
 func (a *App) emitVaultStatus() {
+	st := crypto.GetStatus()
 	if a.ctx != nil {
-		wailsRuntime.EventsEmit(a.ctx, "vault:status", crypto.GetStatus())
+		wailsRuntime.EventsEmit(a.ctx, "vault:status", st)
+	}
+	if a.mcpSvc != nil {
+		a.mcpSvc.PublishWebVaultStatus()
 	}
 }
 

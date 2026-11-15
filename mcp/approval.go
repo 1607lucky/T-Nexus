@@ -49,7 +49,9 @@ type ApprovalHub struct {
 	onTimeout func(ApprovalItem)
 	// onPending 入队后回调（内置 AI 用来推「等待审批」；带上 Request 的 ctx）
 	onPending func(ctx context.Context, item ApprovalItem)
-	timeout   time.Duration
+	// onQueued 任意入队后回调（远程审核 Webhook 等；不依赖 Request ctx）
+	onQueued func(item ApprovalItem)
+	timeout  time.Duration
 	// forward 非空时把审批转交桌面应用（stdio 侧车用）
 	forward ApprovalForwarder
 }
@@ -82,6 +84,13 @@ func (h *ApprovalHub) SetTimeoutHandler(fn func(ApprovalItem)) {
 func (h *ApprovalHub) SetPendingHandler(fn func(ctx context.Context, item ApprovalItem)) {
 	h.mu.Lock()
 	h.onPending = fn
+	h.mu.Unlock()
+}
+
+// SetQueuedHandler 任意审批入队后的通知回调（Webhook 等）
+func (h *ApprovalHub) SetQueuedHandler(fn func(item ApprovalItem)) {
+	h.mu.Lock()
+	h.onQueued = fn
 	h.mu.Unlock()
 }
 
@@ -188,6 +197,7 @@ func (h *ApprovalHub) Enqueue(req ApprovalRequest) (string, <-chan approvalDecis
 	p := &pendingApproval{item: item, expiresAt: expires, ch: make(chan approvalDecision, 1)}
 	h.pending[id] = p
 	emit := h.emit
+	onQueued := h.onQueued
 	h.mu.Unlock()
 
 	if emit != nil {
@@ -196,6 +206,9 @@ func (h *ApprovalHub) Enqueue(req ApprovalRequest) (string, <-chan approvalDecis
 		_ = json.Unmarshal(b, &m)
 		emit("approval:queued", m)
 		emit("mcp:approval", m)
+	}
+	if onQueued != nil {
+		onQueued(item)
 	}
 	return id, p.ch
 }

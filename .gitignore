@@ -8,6 +8,9 @@ T-Nexus
 t-nexus
 build/bin/
 dist/
+# 远程审核静态页需 go:embed，必须入库
+!mcp/webstatic/dist/
+!mcp/webstatic/dist/**
 
 # Frontend
 frontend/node_modules/

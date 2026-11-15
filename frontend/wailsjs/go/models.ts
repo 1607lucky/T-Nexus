@@ -2126,6 +2126,118 @@ export namespace mcp {
 	        this.deniedTools = source["deniedTools"];
 	    }
 	}
+	export class WebConsoleSettings {
+	    enabled: boolean;
+	    httpPort: number;
+	    bindLan: boolean;
+	    bindHost?: string;
+	    publicOrigin?: string;
+	    rpId?: string;
+	    requirePasskey: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebConsoleSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.httpPort = source["httpPort"];
+	        this.bindLan = source["bindLan"];
+	        this.bindHost = source["bindHost"];
+	        this.publicOrigin = source["publicOrigin"];
+	        this.rpId = source["rpId"];
+	        this.requirePasskey = source["requirePasskey"];
+	    }
+	}
+	export class WebConsoleStatus {
+	    enabled: boolean;
+	    online: boolean;
+	    url?: string;
+	    port: number;
+	    bindLan: boolean;
+	    bindHost?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebConsoleStatus(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.online = source["online"];
+	        this.url = source["url"];
+	        this.port = source["port"];
+	        this.bindLan = source["bindLan"];
+	        this.bindHost = source["bindHost"];
+	    }
+	}
+	export class WebSessionView {
+	    id: string;
+	    fingerprint: string;
+	    device?: string;
+	    createdAt: string;
+	    lastSeenAt: string;
+	    expiresAt: string;
+	    userAgent?: string;
+	    remoteIp?: string;
+	    current: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebSessionView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.fingerprint = source["fingerprint"];
+	        this.device = source["device"];
+	        this.createdAt = source["createdAt"];
+	        this.lastSeenAt = source["lastSeenAt"];
+	        this.expiresAt = source["expiresAt"];
+	        this.userAgent = source["userAgent"];
+	        this.remoteIp = source["remoteIp"];
+	        this.current = source["current"];
+	    }
+	}
+	export class WebUserView {
+	    id: string;
+	    username: string;
+	    displayName?: string;
+	    enabled: boolean;
+	    isAdmin: boolean;
+	    webhookUrl?: string;
+	    notifyFormat?: string;
+	    hasWebhookSecret: boolean;
+	    notifyOnApproval: boolean;
+	    notifyOnGate: boolean;
+	    hasWebAuthn: boolean;
+	    passkeyCount: number;
+	    createdAt: string;
+	    updatedAt: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WebUserView(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.username = source["username"];
+	        this.displayName = source["displayName"];
+	        this.enabled = source["enabled"];
+	        this.isAdmin = source["isAdmin"];
+	        this.webhookUrl = source["webhookUrl"];
+	        this.notifyFormat = source["notifyFormat"];
+	        this.hasWebhookSecret = source["hasWebhookSecret"];
+	        this.notifyOnApproval = source["notifyOnApproval"];
+	        this.notifyOnGate = source["notifyOnGate"];
+	        this.hasWebAuthn = source["hasWebAuthn"];
+	        this.passkeyCount = source["passkeyCount"];
+	        this.createdAt = source["createdAt"];
+	        this.updatedAt = source["updatedAt"];
+	    }
+	}
 
 }
 

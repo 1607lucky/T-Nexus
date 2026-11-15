@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"TNexus/crypto"
 	"TNexus/data"
 	"TNexus/version"
 
@@ -133,6 +134,21 @@ type Service struct {
 
 	// 内置 AI（OpenAI 兼容协议）运行时
 	builtinAI *builtinAIRuntime
+
+	// 远程审核 Web 控制台
+	webInit     sync.Once
+	webMu       sync.Mutex
+	webSettings WebConsoleSettings
+	webUsers    *webUserStore
+	webSessions *webSessionStore
+	webLoginFail map[string]webLoginFail
+	webHTTP     *http.Server
+	webListener net.Listener
+	webOnline   bool
+	webAuthn     *webAuthnRuntime
+	webSSE       *webSSEHub
+	webNotifyLog *notifyLogStore
+	webPush      *webPushStore
 }
 
 func newService() *Service {
@@ -188,6 +204,9 @@ func newService() *Service {
 			SessionID: sid, Gen: gen, Type: "approval",
 			Tool: item.Tool, ApprovalID: item.ID, Content: "等待审批",
 		})
+	})
+	s.approvals.SetQueuedHandler(func(item ApprovalItem) {
+		s.notifyWebApprovalQueued(item)
 	})
 	// 审计实时流：界面可按时间增量插入，不用手动刷新
 	s.audit.SetOnAppend(func(e AuditEntry) {
@@ -276,11 +295,16 @@ func (s *Service) StartHTTP() error {
 	s.startPipelineScheduler()
 	s.startAuditJanitor()
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !s.settings.Enabled {
+		s.mu.Unlock()
+		// MCP 关闭时远程审核仍可独立在线
+		if err := s.startWebConsole(); err != nil {
+			data.AppLogf("[web] 启动远程审核失败: %v", err)
+		}
 		return nil
 	}
 	if s.online {
+		s.mu.Unlock()
 		return nil
 	}
 	host := "127.0.0.1"
@@ -292,6 +316,7 @@ func (s *Service) StartHTTP() error {
 	if err != nil {
 		ln, err = net.Listen("tcp", host+":0")
 		if err != nil {
+			s.mu.Unlock()
 			return err
 		}
 		s.settings.HTTPPort = ln.Addr().(*net.TCPAddr).Port
@@ -311,6 +336,11 @@ func (s *Service) StartHTTP() error {
 	s.goBackground("qoder-migrate", s.migrateQoderConfigs)
 	s.goBackground("mcp-http", func() { _ = srv.Serve(ln) })
 	_ = s.writeRuntime()
+	s.mu.Unlock()
+	// 远程审核与 MCP 解耦：开关独立，但随枢纽启动一起拉起
+	if err := s.startWebConsole(); err != nil {
+		data.AppLogf("[web] 启动远程审核失败: %v", err)
+	}
 	return nil
 }
 
@@ -360,6 +390,23 @@ func (s *Service) CloseAllConnectionsOnLock() {
 	s.closeAllSSH()
 }
 
+// PublishWebVaultStatus 向远程审核 SSE 推送本机锁定状态（解锁/锁定后即时同步）
+func (s *Service) PublishWebVaultStatus() {
+	if s == nil {
+		return
+	}
+	s.ensureWebConsole()
+	locked := crypto.IsLocked()
+	if s.webSSE == nil {
+		s.webSSE = newWebSSEHub()
+	}
+	s.webSSE.Publish("vault:status", map[string]any{
+		"locked":      locked,
+		"vaultLocked": locked,
+		"unlocked":    !locked,
+	})
+}
+
 // Stop 停止 HTTP 与全部后台任务。可重复调用，之后可用 StartHTTP 重新启动，
 // 所以生命周期开关是「关闭-重建」而不是一次性的。
 func (s *Service) Stop() {
@@ -385,6 +432,7 @@ func (s *Service) Stop() {
 	if ln != nil {
 		_ = ln.Close()
 	}
+	s.stopWebConsole()
 	// 4. 限时等待，避免慢任务把退出流程无限拖住
 	if !s.waitBackground(3 * time.Second) {
 		data.AppLogf("[mcp] 后台任务未在 3 秒内全部退出，继续关闭")
@@ -558,8 +606,17 @@ func (s *Service) GetStatus() Status {
 }
 
 func (s *Service) SetEmitter(fn func(event string, data any)) {
-	s.emit = fn
-	s.approvals.SetEmitter(fn)
+	if s.webSSE == nil {
+		s.webSSE = newWebSSEHub()
+	}
+	wrapped := func(event string, data any) {
+		if fn != nil {
+			fn(event, data)
+		}
+		s.webSSE.Publish(event, data)
+	}
+	s.emit = wrapped
+	s.approvals.SetEmitter(wrapped)
 }
 
 func (s *Service) UpdateSettings(in Settings) error {

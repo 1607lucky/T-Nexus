@@ -74,6 +74,10 @@ export function ContinueBuiltinAIChat(arg1, arg2) {
   return window['go']['app']['App']['ContinueBuiltinAIChat'](arg1, arg2);
 }
 
+export function CreateWebUser(arg1, arg2, arg3, arg4) {
+  return window['go']['app']['App']['CreateWebUser'](arg1, arg2, arg3, arg4);
+}
+
 export function DeleteBuiltinAISession(arg1) {
   return window['go']['app']['App']['DeleteBuiltinAISession'](arg1);
 }
@@ -104,6 +108,10 @@ export function DeleteUserSkill(arg1) {
 
 export function DeleteVaultItem(arg1) {
   return window['go']['app']['App']['DeleteVaultItem'](arg1);
+}
+
+export function DeleteWebUser(arg1) {
+  return window['go']['app']['App']['DeleteWebUser'](arg1);
 }
 
 export function DisableVaultMasterPassword(arg1) {
@@ -242,6 +250,14 @@ export function GetVaultStatus() {
   return window['go']['app']['App']['GetVaultStatus']();
 }
 
+export function GetWebConsoleSettings() {
+  return window['go']['app']['App']['GetWebConsoleSettings']();
+}
+
+export function GetWebConsoleStatus() {
+  return window['go']['app']['App']['GetWebConsoleStatus']();
+}
+
 export function ImportConfigBackup() {
   return window['go']['app']['App']['ImportConfigBackup']();
 }
@@ -366,6 +382,14 @@ export function ListVaultItems(arg1) {
   return window['go']['app']['App']['ListVaultItems'](arg1);
 }
 
+export function ListWebUserSessions(arg1) {
+  return window['go']['app']['App']['ListWebUserSessions'](arg1);
+}
+
+export function ListWebUsers() {
+  return window['go']['app']['App']['ListWebUsers']();
+}
+
 export function LockVault() {
   return window['go']['app']['App']['LockVault']();
 }
@@ -468,6 +492,10 @@ export function RevealSensitiveItem(arg1) {
 
 export function RevokeMCPToken(arg1) {
   return window['go']['app']['App']['RevokeMCPToken'](arg1);
+}
+
+export function RevokeWebUserSessions(arg1) {
+  return window['go']['app']['App']['RevokeWebUserSessions'](arg1);
 }
 
 export function RunPipeline(arg1) {
@@ -614,6 +642,10 @@ export function TestServerConnection(arg1) {
   return window['go']['app']['App']['TestServerConnection'](arg1);
 }
 
+export function TestWebUserWebhook(arg1) {
+  return window['go']['app']['App']['TestWebUserWebhook'](arg1);
+}
+
 export function ToggleWindowMaximised() {
   return window['go']['app']['App']['ToggleWindowMaximised']();
 }
@@ -636,6 +668,14 @@ export function UnreadMCPNotificationCount() {
 
 export function UpdateMCPToken(arg1) {
   return window['go']['app']['App']['UpdateMCPToken'](arg1);
+}
+
+export function UpdateWebConsoleSettings(arg1) {
+  return window['go']['app']['App']['UpdateWebConsoleSettings'](arg1);
+}
+
+export function UpdateWebUser(arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8) {
+  return window['go']['app']['App']['UpdateWebUser'](arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8);
 }
 
 export function ValidateMCPRegex(arg1) {

@@ -108,9 +108,11 @@ func (s *Service) waitPipelineGate(ctx context.Context, runID string, si, ti int
 		"流水线等待人工确认："+p.Name,
 		fmt.Sprintf("阶段「%s」任务「%s」：%s", stageName, taskName, msg),
 		runID, 0, "")
+	info := s.gateInfoOf(w, p.Name)
 	if s.emit != nil {
-		s.emit("pipeline:gate", s.gateInfoOf(w, p.Name))
+		s.emit("pipeline:gate", info)
 	}
+	s.notifyWebPipelineGate(info)
 
 	timer := time.NewTimer(time.Until(expires))
 	defer timer.Stop()

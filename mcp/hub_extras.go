@@ -344,6 +344,7 @@ func (s *Service) CommandPaletteItems() []CommandPaletteItem {
 		{ID: "view-pipelines", Kind: "view", Label: "流水线", View: "pipelines"},
 		{ID: "view-approvals", Kind: "view", Label: "审批", View: "approvals"},
 		{ID: "view-audit", Kind: "view", Label: "审计", View: "audit"},
+		{ID: "view-web", Kind: "view", Label: "远程审核", View: "web"},
 		{ID: "view-appearance", Kind: "view", Label: "外观与升级", View: "appearance"},
 		{ID: "action-backup", Kind: "action", Label: "导出加密配置备份", Hint: "打开备份对话框", View: "mcp"},
 	}
