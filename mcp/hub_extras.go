@@ -345,8 +345,9 @@ func (s *Service) CommandPaletteItems() []CommandPaletteItem {
 		{ID: "view-approvals", Kind: "view", Label: "审批", View: "approvals"},
 		{ID: "view-audit", Kind: "view", Label: "审计", View: "audit"},
 		{ID: "view-web", Kind: "view", Label: "远程审核", View: "web"},
+		{ID: "view-backup", Kind: "view", Label: "备份", View: "backup"},
 		{ID: "view-appearance", Kind: "view", Label: "外观与升级", View: "appearance"},
-		{ID: "action-backup", Kind: "action", Label: "导出加密配置备份", Hint: "打开备份对话框", View: "mcp"},
+		{ID: "action-backup", Kind: "action", Label: "导出加密配置备份", Hint: "打开备份页导出", View: "backup"},
 	}
 	for _, p := range s.ListPipelines() {
 		out = append(out, CommandPaletteItem{

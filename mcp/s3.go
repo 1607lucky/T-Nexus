@@ -518,8 +518,9 @@ func s3ConnectErrorHint(st S3Storage, err error) string {
 type s3ListResult struct {
 	XMLName  xml.Name `xml:"ListBucketResult"`
 	Contents []struct {
-		Key  string `xml:"Key"`
-		Size int64  `xml:"Size"`
+		Key          string `xml:"Key"`
+		Size         int64  `xml:"Size"`
+		LastModified string `xml:"LastModified"`
 	} `xml:"Contents"`
 	IsTruncated           bool   `xml:"IsTruncated"`
 	NextContinuationToken string `xml:"NextContinuationToken"`

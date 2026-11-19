@@ -706,6 +706,7 @@ func (a *App) PurgeMCPAudit() (int, error) {
 }
 
 // ExportConfigBackup 弹出保存对话框，导出加密配置 zip（默认不含审计日志）。
+// 文件名含设置里的备份标识；标识为空时拒绝导出。
 func (a *App) ExportConfigBackup(includeAudit bool) (string, error) {
 	if err := a.requireUnlocked(); err != nil {
 		return "", err
@@ -716,9 +717,13 @@ func (a *App) ExportConfigBackup(includeAudit bool) (string, error) {
 	if a.ctx == nil {
 		return "", fmt.Errorf("应用未就绪")
 	}
+	label, err := mcp.SanitizeBackupLabel(a.mcpSvc.GetSettings().BackupLabel)
+	if err != nil {
+		return "", err
+	}
 	path, err := wailsRuntime.SaveFileDialog(a.ctx, wailsRuntime.SaveDialogOptions{
 		Title:           "导出 T-Nexus 加密配置备份",
-		DefaultFilename: fmt.Sprintf("t-nexus-backup-%s.zip", time.Now().Format("20060102")),
+		DefaultFilename: mcp.ManualBackupFilename(label),
 		Filters: []wailsRuntime.FileFilter{
 			{DisplayName: "Zip", Pattern: "*.zip"},
 		},
@@ -761,6 +766,26 @@ func (a *App) ImportConfigBackup() (string, error) {
 		return "", fmt.Errorf("已取消")
 	}
 	return a.mcpSvc.ImportConfigBackup(path)
+}
+
+// PickAutoBackupDir 选择自动备份输出目录
+func (a *App) PickAutoBackupDir() (string, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return "", err
+	}
+	if a.ctx == nil {
+		return "", fmt.Errorf("应用未就绪")
+	}
+	path, err := wailsRuntime.OpenDirectoryDialog(a.ctx, wailsRuntime.OpenDialogOptions{
+		Title: "选择自动备份目录",
+	})
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(path) == "" {
+		return "", fmt.Errorf("已取消")
+	}
+	return path, nil
 }
 
 // TestMCPProxy 用表单中的代理配置测连通（无需先保存）

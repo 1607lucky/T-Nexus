@@ -65,6 +65,13 @@
             v-show="activeView === 'web'"
             :active="activeView === 'web'"
           />
+          <BackupView
+            v-if="visited.backup"
+            v-show="activeView === 'backup'"
+            :active="activeView === 'backup'"
+            ref="backupRef"
+            @navigate="onOverviewNavigate"
+          />
         </main>
       </div>
 
@@ -94,6 +101,7 @@ const VaultView = defineAsyncComponent(() => import('./views/VaultView.vue'))
 const SkillsView = defineAsyncComponent(() => import('./views/SkillsView.vue'))
 const AppearanceView = defineAsyncComponent(() => import('./views/AppearanceView.vue'))
 const WebConsoleView = defineAsyncComponent(() => import('./views/WebConsoleView.vue'))
+const BackupView = defineAsyncComponent(() => import('./views/BackupView.vue'))
 import VaultUnlockOverlay from './components/VaultUnlockOverlay.vue'
 import { useTheme } from './composables/useTheme'
 import { EventsOn, WindowShow, WindowUnminimise } from '../wailsjs/runtime/runtime'
@@ -110,6 +118,7 @@ const mcpRef = ref(null)
 const approvalsRef = ref(null)
 const auditRef = ref(null)
 const pipelinesRef = ref(null)
+const backupRef = ref(null)
 const cmdkRef = ref(null)
 const { isDark, loadTheme, applyThemeSettings } = useTheme()
 
@@ -162,11 +171,14 @@ const onPaletteNavigate = async (target) => {
 
 const onPaletteAction = async (it) => {
   if (it?.id === 'action-backup') {
-    go('mcp')
+    go('backup')
     await new Promise((r) => setTimeout(r, 40))
     try {
       const path = await App.ExportConfigBackup(false)
-      if (path) ElNotification({ title: '备份完成', message: path, type: 'success' })
+      if (path) {
+        ElNotification({ title: '备份完成', message: path, type: 'success' })
+        backupRef.value?.refresh?.()
+      }
     } catch (e) {
       /* 取消或失败由调用方提示 */
     }

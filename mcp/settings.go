@@ -115,8 +115,26 @@ type Settings struct {
 	NotifyPipelineFail bool `yaml:"notifyPipelineFail" json:"notifyPipelineFail"`
 	// BackupRemindDays 加密配置备份提醒周期（天）；0 视为 14
 	BackupRemindDays int `yaml:"backupRemindDays,omitempty" json:"backupRemindDays"`
+	// BackupLabel 备份标识（必填），会拼进导出文件名
+	BackupLabel string `yaml:"backupLabel,omitempty" json:"backupLabel,omitempty"`
 	// LastBackupAt 上次成功导出加密备份的时间
 	LastBackupAt string `yaml:"lastBackupAt,omitempty" json:"lastBackupAt,omitempty"`
+	// AutoBackupEnabled 是否按周期自动导出加密配置备份
+	AutoBackupEnabled bool `yaml:"autoBackupEnabled,omitempty" json:"autoBackupEnabled"`
+	// AutoBackupTarget 自动备份目标：local（默认）或 s3
+	AutoBackupTarget string `yaml:"autoBackupTarget,omitempty" json:"autoBackupTarget,omitempty"`
+	// AutoBackupDir 本机自动备份输出目录（target=local）
+	AutoBackupDir string `yaml:"autoBackupDir,omitempty" json:"autoBackupDir,omitempty"`
+	// AutoBackupS3Alias 对象存储别名（target=s3，对应已登记的存储）
+	AutoBackupS3Alias string `yaml:"autoBackupS3Alias,omitempty" json:"autoBackupS3Alias,omitempty"`
+	// AutoBackupS3Prefix 对象路径前缀（target=s3），如 backups/tnexus/
+	AutoBackupS3Prefix string `yaml:"autoBackupS3Prefix,omitempty" json:"autoBackupS3Prefix,omitempty"`
+	// AutoBackupIntervalDays 自动备份间隔（天）；0 视为 7
+	AutoBackupIntervalDays int `yaml:"autoBackupIntervalDays,omitempty" json:"autoBackupIntervalDays"`
+	// AutoBackupIncludeAudit 自动备份是否附带审计日志
+	AutoBackupIncludeAudit bool `yaml:"autoBackupIncludeAudit,omitempty" json:"autoBackupIncludeAudit"`
+	// AutoBackupKeep 自动备份保留份数；0 视为 10
+	AutoBackupKeep int `yaml:"autoBackupKeep,omitempty" json:"autoBackupKeep"`
 	// LastSeenAppVersion 上次启动确认过的应用版本（迁移自检用）
 	LastSeenAppVersion string `yaml:"lastSeenAppVersion,omitempty" json:"lastSeenAppVersion,omitempty"`
 

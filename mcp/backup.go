@@ -13,6 +13,7 @@ import (
 )
 
 // 备份只打包已加密落盘的配置文件，绝不解密、不导出明文密码。
+// 不含 runtime / usage 等运行态，也不含应用更新回滚用的 .backup。
 var backupIncludeFiles = []string{
 	settingsFile,
 	tokensFile,
@@ -28,26 +29,40 @@ var backupIncludeFiles = []string{
 	sensitiveVaultFile,
 	falsePositivesFile,
 	"redaction.yaml",
+	notificationsFile,
+	webConsoleFile,
+	webUsersFile,
+	webPushFile,
+	builtinAIFile,
+	builtinAISessionsFile,
+	builtinAISessionsLegacy,
 }
 
 var backupAllowedNames = map[string]bool{
-	settingsFile:          true,
-	tokensFile:            true,
-	serversFile:           true,
-	databasesFile:         true,
-	s3File:                true,
-	pipelinesEncFile:      true,
-	pipelinesFile:         true,
-	pipelineGuardsEncFile: true,
-	pipelineGuardsFile:    true,
-	pipelineRunsEncFile:   true,
-	vaultFile:             true,
-	sensitiveVaultFile:    true,
-	falsePositivesFile:    true,
-	"redaction.yaml":      true,
-	auditFile:             true,
-	"known_hosts.json":    true,
-	"MANIFEST.txt":        true,
+	settingsFile:             true,
+	tokensFile:               true,
+	serversFile:              true,
+	databasesFile:            true,
+	s3File:                   true,
+	pipelinesEncFile:         true,
+	pipelinesFile:            true,
+	pipelineGuardsEncFile:    true,
+	pipelineGuardsFile:       true,
+	pipelineRunsEncFile:      true,
+	vaultFile:                true,
+	sensitiveVaultFile:       true,
+	falsePositivesFile:       true,
+	"redaction.yaml":         true,
+	notificationsFile:        true,
+	webConsoleFile:           true,
+	webUsersFile:             true,
+	webPushFile:              true,
+	builtinAIFile:            true,
+	builtinAISessionsFile:    true,
+	builtinAISessionsLegacy:  true,
+	auditFile:                true,
+	"known_hosts.json":       true,
+	"MANIFEST.txt":           true,
 }
 
 // ExportConfigBackup 将 mcp 配置目录中的加密 YAML 打成 zip（不含明文、不含 audit 大文件可选）。

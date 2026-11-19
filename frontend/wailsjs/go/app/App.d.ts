@@ -152,6 +152,8 @@ export function InstallSkillMarketItem(arg1:string,arg2:boolean):Promise<mcp.Ski
 
 export function IssueMCPToken(arg1:mcp.IssueOpts):Promise<mcp.IssuedToken>;
 
+export function ListAutoBackups():Promise<Array<mcp.AutoBackupFile>>;
+
 export function ListBuiltinAISessions():Promise<Array<mcp.BuiltinAISession>>;
 
 export function ListConfigChanges(arg1:number):Promise<Array<mcp.ConfigChangeEntry>>;
@@ -208,6 +210,8 @@ export function NewBuiltinAISession():Promise<mcp.BuiltinAISession>;
 
 export function OpenAutoStartSettings():Promise<void>;
 
+export function PickAutoBackupDir():Promise<string>;
+
 export function PipelineScheduleState(arg1:string):Promise<mcp.PipelineScheduleState>;
 
 export function PreflightPipeline(arg1:string,arg2:boolean):Promise<mcp.PipelinePreflight>;
@@ -253,6 +257,8 @@ export function RevealSensitiveItem(arg1:string):Promise<string>;
 export function RevokeMCPToken(arg1:string):Promise<void>;
 
 export function RevokeWebUserSessions(arg1:string):Promise<void>;
+
+export function RunAutoBackupNow():Promise<string>;
 
 export function RunPipeline(arg1:string):Promise<mcp.PipelineRun>;
 

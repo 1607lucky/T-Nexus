@@ -78,9 +78,10 @@ type Service struct {
 	// 后台 goroutine 统一登记（bgCount），退出时限时等待收尾。
 	lifeMu         sync.Mutex
 	lifeStop       chan struct{}
-	lifeOn         bool
-	auditJanitorOn bool
-	bgCount        int
+	lifeOn          bool
+	auditJanitorOn  bool
+	backupJanitorOn bool
+	bgCount         int
 	bgIdle         chan struct{}
 	stopMu         sync.Mutex
 
@@ -294,6 +295,7 @@ func (s *Service) StartHTTP() error {
 	s.ensureLife()
 	s.startPipelineScheduler()
 	s.startAuditJanitor()
+	s.startBackupJanitor()
 	s.mu.Lock()
 	if !s.settings.Enabled {
 		s.mu.Unlock()
@@ -462,6 +464,7 @@ func (s *Service) stopLife() {
 	}
 	s.lifeOn = false
 	s.auditJanitorOn = false
+	s.backupJanitorOn = false
 }
 
 // beginBackground 登记一个后台任务；生命周期已关闭时返回 false。
@@ -664,6 +667,9 @@ func (s *Service) ReloadConfigFromDisk() {
 	s.vault = loadVault()
 	s.sensitive = loadSensitiveVault()
 	s.knowledge = newKnowledge()
+	s.notifications = loadNotifications()
+	s.reloadWebConfigFromDisk()
+	s.reloadBuiltinAISessionsFromDisk()
 }
 
 func (s *Service) Snippets() ClientSnippet {

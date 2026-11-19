@@ -819,6 +819,26 @@ export namespace mcp {
 	        this.path = source["path"];
 	    }
 	}
+	export class AutoBackupFile {
+	    name: string;
+	    path: string;
+	    size: number;
+	    modTime: string;
+	    location?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AutoBackupFile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.path = source["path"];
+	        this.size = source["size"];
+	        this.modTime = source["modTime"];
+	        this.location = source["location"];
+	    }
+	}
 	export class BackupStatus {
 	    lastBackupAt?: string;
 	    remindDays: number;
@@ -1841,7 +1861,16 @@ export namespace mcp {
 	    notifyBlocked: boolean;
 	    notifyPipelineFail: boolean;
 	    backupRemindDays: number;
+	    backupLabel?: string;
 	    lastBackupAt?: string;
+	    autoBackupEnabled: boolean;
+	    autoBackupTarget?: string;
+	    autoBackupDir?: string;
+	    autoBackupS3Alias?: string;
+	    autoBackupS3Prefix?: string;
+	    autoBackupIntervalDays: number;
+	    autoBackupIncludeAudit: boolean;
+	    autoBackupKeep: number;
 	    lastSeenAppVersion?: string;
 	    outboundAllowlistDisabled: boolean;
 	    outboundHosts: string[];
@@ -1871,7 +1900,16 @@ export namespace mcp {
 	        this.notifyBlocked = source["notifyBlocked"];
 	        this.notifyPipelineFail = source["notifyPipelineFail"];
 	        this.backupRemindDays = source["backupRemindDays"];
+	        this.backupLabel = source["backupLabel"];
 	        this.lastBackupAt = source["lastBackupAt"];
+	        this.autoBackupEnabled = source["autoBackupEnabled"];
+	        this.autoBackupTarget = source["autoBackupTarget"];
+	        this.autoBackupDir = source["autoBackupDir"];
+	        this.autoBackupS3Alias = source["autoBackupS3Alias"];
+	        this.autoBackupS3Prefix = source["autoBackupS3Prefix"];
+	        this.autoBackupIntervalDays = source["autoBackupIntervalDays"];
+	        this.autoBackupIncludeAudit = source["autoBackupIncludeAudit"];
+	        this.autoBackupKeep = source["autoBackupKeep"];
 	        this.lastSeenAppVersion = source["lastSeenAppVersion"];
 	        this.outboundAllowlistDisabled = source["outboundAllowlistDisabled"];
 	        this.outboundHosts = source["outboundHosts"];

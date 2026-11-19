@@ -614,7 +614,7 @@ function go(view) {
   emit('navigate', { view })
 }
 function goBackup() {
-  emit('navigate', { view: 'mcp', tab: 'guardrails' })
+  emit('navigate', { view: 'backup' })
 }
 async function clearTimedOut() {
   try {

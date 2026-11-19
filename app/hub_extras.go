@@ -86,6 +86,25 @@ func (a *App) GetBackupStatus() mcp.BackupStatus {
 	return a.mcpSvc.BackupStatus()
 }
 
+// RunAutoBackupNow 立即执行一次自动备份（写入已配置目录）
+func (a *App) RunAutoBackupNow() (string, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return "", err
+	}
+	if a.mcpSvc == nil {
+		return "", fmt.Errorf("MCP 未初始化")
+	}
+	return a.mcpSvc.RunAutoBackup(true)
+}
+
+// ListAutoBackups 列出自动备份目录中的文件
+func (a *App) ListAutoBackups() []mcp.AutoBackupFile {
+	if a.mcpSvc == nil {
+		return nil
+	}
+	return a.mcpSvc.ListAutoBackups()
+}
+
 // CheckMigrationHealth 升级后自检
 func (a *App) CheckMigrationHealth() mcp.MigrationHealth {
 	if a.mcpSvc == nil {

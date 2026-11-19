@@ -15,12 +15,6 @@
           <el-tooltip content="刷新" placement="top">
             <el-button circle size="small" @click="refresh"><el-icon><Refresh /></el-icon></el-button>
           </el-tooltip>
-          <el-tooltip content="导出加密配置备份" placement="top">
-            <el-button circle size="small" @click="exportBackup"><el-icon><Download /></el-icon></el-button>
-          </el-tooltip>
-          <el-tooltip content="导入加密配置备份" placement="top">
-            <el-button circle size="small" @click="importBackup"><el-icon><Upload /></el-icon></el-button>
-          </el-tooltip>
           <el-tooltip content="导出诊断包（日志/堆栈，不含凭据）" placement="top">
             <el-button circle size="small" :loading="diagLoading" @click="exportDiagnostics">
               <el-icon><Document /></el-icon>
@@ -349,16 +343,6 @@
               </div>
               <p class="setting-desc">同时运行的流水线数量上限；同一条流水线始终互斥，不会并发堆叠。</p>
             </div>
-            <div class="setting-item">
-              <div class="setting-head">
-                <span class="setting-label">备份提醒周期</span>
-                <div class="setting-control">
-                  <el-input-number v-model="settings.backupRemindDays" :min="0" :max="365" size="small" controls-position="right" @change="saveSettings" />
-                  <span class="unit">天</span>
-                </div>
-              </div>
-              <p class="setting-desc">超过该天数未导出加密配置备份时，概览会提醒。0 表示按 14 天。</p>
-            </div>
           </section>
         </el-tab-pane>
       </el-tabs>
@@ -410,7 +394,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
-import { Refresh, Download, Upload, Delete, Document } from '@element-plus/icons-vue'
+import { Refresh, Delete, Document } from '@element-plus/icons-vue'
 import * as App from '@/api/app'
 import { formatTime } from '../utils/formatTime'
 
@@ -429,7 +413,6 @@ const settings = reactive({
   dailyCallQuota: 0,
   approvalRememberMins: 0,
   pipelineMaxConcurrent: 3,
-  backupRemindDays: 14,
   // 前端已无通知入口，这两个字段仅随设置原样往返，避免保存时把后端通知开关置零
   notifyBlocked: true,
   notifyPipelineFail: true,
@@ -545,7 +528,6 @@ async function saveSettings() {
     dailyCallQuota: Number(settings.dailyCallQuota) || 0,
     approvalRememberMins: Number(settings.approvalRememberMins) || 0,
     pipelineMaxConcurrent: Number(settings.pipelineMaxConcurrent) || 1,
-    backupRemindDays: Number(settings.backupRemindDays) || 0,
     notifyBlocked: !!settings.notifyBlocked,
     notifyPipelineFail: !!settings.notifyPipelineFail,
   })
@@ -633,16 +615,6 @@ async function issueToken() {
   ElMessage.success('已签发')
 }
 
-async function exportBackup() {
-  try {
-    const path = await App.ExportConfigBackup(false)
-    if (path) ElMessage.success(`已导出：${path}`)
-  } catch (e) {
-    if (String(e?.message || e).includes('取消')) return
-    ElMessage.error(friendlyError(e, '导出失败'))
-  }
-}
-
 const diagLoading = ref(false)
 
 async function exportDiagnostics() {
@@ -654,26 +626,6 @@ async function exportDiagnostics() {
     ElMessage.error(friendlyError(e, '导出诊断包失败'))
   } finally {
     diagLoading.value = false
-  }
-}
-
-async function importBackup() {
-  try {
-    await ElMessageBox.confirm(
-      '将用备份覆盖当前 MCP 配置（服务器/库/Token/设置等）。导入前会把现有目录另存为 mcp.pre-import-*。',
-      '导入配置备份',
-      { type: 'warning', confirmButtonText: '选择 zip 并导入', cancelButtonText: '取消' },
-    )
-  } catch {
-    return
-  }
-  try {
-    const bak = await App.ImportConfigBackup()
-    await refresh()
-    ElMessage.success(bak ? `已导入；原配置备份在：${bak}` : '已导入')
-  } catch (e) {
-    if (String(e?.message || e).includes('取消')) return
-    ElMessage.error(friendlyError(e, '导入失败'))
   }
 }
 

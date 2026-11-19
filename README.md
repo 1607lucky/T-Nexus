@@ -165,7 +165,7 @@ go fmt ./... && go vet ./...       # 格式化 & 静态检查
 | 服务器 MCP（SSH 只读/执行/SFTP/Vault） | ✅ |
 | 数据库 MCP（MySQL / PostgreSQL / Redis / SQLite） | ✅ |
 | Skills：`evaluate_skills` + `get_skill` + 用户技能 CRUD | ✅ |
-| 加密配置备份导出 / 导入 | ✅ |
+| 加密配置备份导出 / 导入 / 本机自动备份 | ✅ |
 | SSH 出站代理（HTTP / SOCKS5） | ✅ |
 
 详见 [docs/06-roadmap.md](docs/06-roadmap.md)。

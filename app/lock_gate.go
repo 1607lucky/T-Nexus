@@ -42,6 +42,8 @@ var vaultGuardedMethods = []string{
 	"ExportSkillMarkdown",
 	"ExportConfigBackup",
 	"ImportConfigBackup",
+	"PickAutoBackupDir",
+	"RunAutoBackupNow",
 	"TestMCPProxy",
 	"SaveBuiltinAISettings",
 	"TestBuiltinAI",

@@ -25,7 +25,7 @@ const FALLBACK_GUARDED = [
   'SaveMCPCustomDangerPatterns', 'AddMCPOutboundHost',
   'SaveUserSkill', 'DeleteUserSkill', 'SetUserSkillEnabled',
   'ImportSkillsFromFile', 'ImportSkillsFromFolder', 'ExportSkillsZip', 'ExportSkillMarkdown',
-  'ExportConfigBackup', 'ImportConfigBackup', 'TestMCPProxy',
+  'ExportConfigBackup', 'ImportConfigBackup', 'PickAutoBackupDir', 'RunAutoBackupNow', 'TestMCPProxy',
   'SaveBuiltinAISettings', 'TestBuiltinAI', 'NewBuiltinAISession',
   'DeleteBuiltinAISession', 'DeleteBuiltinAISessions',
   'StartBuiltinAIChat', 'StartBuiltinAIChatNow',

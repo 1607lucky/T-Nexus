@@ -294,6 +294,10 @@ export function IssueMCPToken(arg1) {
   return window['go']['app']['App']['IssueMCPToken'](arg1);
 }
 
+export function ListAutoBackups() {
+  return window['go']['app']['App']['ListAutoBackups']();
+}
+
 export function ListBuiltinAISessions() {
   return window['go']['app']['App']['ListBuiltinAISessions']();
 }
@@ -406,6 +410,10 @@ export function OpenAutoStartSettings() {
   return window['go']['app']['App']['OpenAutoStartSettings']();
 }
 
+export function PickAutoBackupDir() {
+  return window['go']['app']['App']['PickAutoBackupDir']();
+}
+
 export function PipelineScheduleState(arg1) {
   return window['go']['app']['App']['PipelineScheduleState'](arg1);
 }
@@ -496,6 +504,10 @@ export function RevokeMCPToken(arg1) {
 
 export function RevokeWebUserSessions(arg1) {
   return window['go']['app']['App']['RevokeWebUserSessions'](arg1);
+}
+
+export function RunAutoBackupNow() {
+  return window['go']['app']['App']['RunAutoBackupNow']();
 }
 
 export function RunPipeline(arg1) {

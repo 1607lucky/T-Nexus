@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,21 +41,7 @@ func (s *Service) ensureWebPush() {
 	if s.webPush != nil {
 		return
 	}
-	st := &webPushStore{}
-	root, err := homeDir()
-	if err == nil {
-		b, err := os.ReadFile(join(root, webPushFile))
-		if err == nil && len(b) > 0 {
-			_ = yaml.Unmarshal(b, st)
-		}
-	}
-	if strings.TrimSpace(st.PublicKey) == "" || strings.TrimSpace(st.PrivateKey) == "" {
-		priv, pub, err := webpush.GenerateVAPIDKeys()
-		if err == nil {
-			st.PublicKey = pub
-			st.PrivateKey = priv
-		}
-	}
+	st := loadWebPushStore()
 	s.webPush = st
 	s.persistWebPush(st)
 }
