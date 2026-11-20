@@ -40,7 +40,12 @@
           </el-table-column>
           <el-table-column label="操作" width="180" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" @click.stop="testRow(row.alias)">测连</el-button>
+              <el-button
+                link
+                type="primary"
+                :loading="testingAlias === row.alias"
+                @click.stop="testRow(row.alias)"
+              >测连</el-button>
               <el-button link type="primary" @click.stop="openPerms(row)">权限</el-button>
               <el-button link type="danger" @click.stop="remove(row.alias)">删除</el-button>
             </template>
@@ -80,7 +85,14 @@
             <el-input v-model="form.user" />
           </el-form-item>
           <el-form-item v-if="form.engine !== 'sqlite'" :label="passwordLabel">
-            <el-input v-model="form.password" type="password" show-password />
+            <el-input
+              v-model="form.password"
+              type="password"
+              show-password
+              :placeholder="form.hasPassword ? '已保存' : (form.engine === 'redis' ? '可空' : '')"
+              @focus="onSecretFocus(form, 'password')"
+              @blur="onSecretBlur(form, 'password', form.hasPassword)"
+            />
           </el-form-item>
           <el-form-item :label="dbLabel" :required="form.engine === 'sqlite'">
             <el-input v-model="form.database" :placeholder="dbPlaceholder" />
@@ -115,7 +127,12 @@
         </el-form-item>
       </el-form>
       <template #footer>
-        <el-button size="small" :disabled="!form.alias" :loading="testing" @click="testConn">测连</el-button>
+        <el-button
+          size="small"
+          :disabled="!form.alias"
+          :loading="!!testingAlias && testingAlias === form.alias"
+          @click="testConn"
+        >测连</el-button>
         <el-button @click="dialogOpen = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
@@ -197,6 +214,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
+import { displaySecret, secretForSave, onSecretFocus, onSecretBlur } from '../utils/secretMask'
 import { useSelection } from '../composables/useSelection'
 import { usePolicyTemplate } from '../composables/usePolicyTemplate'
 import { useCrudDialog } from '../composables/useCrudDialog'
@@ -241,7 +259,7 @@ const redisValues = redisPermOptions.map((p) => p.value)
 const sqlAllValues = [...dmlValues, ...ddlValues]
 
 const items = ref([])
-const testing = ref(false)
+const testingAlias = ref('')
 const saving = ref(false)
 const permOpen = ref(false)
 const permSaving = ref(false)
@@ -288,7 +306,7 @@ const { dialogOpen, editing, originalAlias, form, resetForm, openCreate, openEdi
     aiPolicy: row.aiPolicy || 'disabled',
     aiAllowlistText: allowlistToText(row.aiAllowlist),
     hasPassword: !!row.hasPassword,
-    password: '',
+    password: displaySecret(!!row.hasPassword),
   }),
 })
 const permForm = reactive({
@@ -312,7 +330,7 @@ const dbLabel = computed(() => {
   return '数据库'
 })
 const passwordLabel = computed(() => {
-  if (form.hasPassword) return '密码（留空保留）'
+  if (form.hasPassword) return '密码（已保存）'
   return form.engine === 'redis' ? '密码（可空）' : '密码'
 })
 const policyHint = computed(() => {
@@ -438,7 +456,7 @@ function payload() {
     host: form.host.trim(),
     port: form.port || defaultPort(form.engine),
     user: form.user.trim(),
-    password: form.password || '',
+    password: secretForSave(form.password),
     database: form.database?.trim() || '',
     sslMode: form.sslMode || 'disable',
     aiPolicy: policy,
@@ -520,7 +538,7 @@ async function testConn() {
 }
 
 async function testRow(alias) {
-  testing.value = true
+  testingAlias.value = alias
   try {
     const res = await App.TestDatabaseConnection(alias)
     if (res?.ok) {
@@ -531,7 +549,7 @@ async function testRow(alias) {
   } catch (e) {
     ElMessage.error(friendlyError(e, '测连失败'))
   } finally {
-    testing.value = false
+    testingAlias.value = ''
   }
 }
 

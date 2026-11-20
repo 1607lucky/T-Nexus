@@ -134,6 +134,7 @@ type ListInstalledArgs struct {
 }
 
 type SaveCredentialArgs struct {
+	VaultID         *string           `json:"vaultId,omitempty" jsonschema:"可选：更新已有凭据时传 list_installed_services 返回的 id；留空则新建。"`
 	Server          string            `json:"server" jsonschema:"目标服务器别名；空表示各机共用凭据。"`
 	Kind            string            `json:"kind"`
 	Label           string            `json:"label"`

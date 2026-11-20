@@ -400,6 +400,10 @@ async function confirmExport() {
   exporting.value = true
   try {
     await saveSettings()
+    const st = await App.GetVaultStatus()
+    if (st && !(st.hasMasterPassword || st.mode === 'master')) {
+      ElMessage.warning('未启用主密码：请妥善保管备份文件（持有文件即可恢复凭据）')
+    }
     const path = await App.ExportConfigBackup(!!includeAudit.value)
     exportDlg.value = false
     if (path) ElMessage.success(`已导出：${path}`)
@@ -418,7 +422,7 @@ async function confirmExport() {
 async function importBackup() {
   try {
     await ElMessageBox.confirm(
-      '将覆盖当前配置；导入前会另存为 mcp.pre-import-*。',
+      '将覆盖当前配置（导入前另存为 mcp.pre-import-*）。若备份启用了主密码，导入后需用该密码解锁。',
       '导入配置备份',
       { type: 'warning', confirmButtonText: '选择 zip', cancelButtonText: '取消' },
     )
@@ -427,9 +431,19 @@ async function importBackup() {
   }
   importing.value = true
   try {
-    const bak = await App.ImportConfigBackup()
+    const res = (await App.ImportConfigBackup()) || {}
     await refresh()
-    ElMessage.success(bak ? `已导入；原配置：${bak}` : '已导入')
+    if (res.warning) {
+      ElMessage.warning(res.warning)
+    } else if (res.needsUnlock) {
+      ElMessage.success(
+        res.preImportBackup
+          ? `已导入，请输入备份时的主密码解锁。原配置：${res.preImportBackup}`
+          : '已导入，请输入备份时的主密码解锁',
+      )
+    } else {
+      ElMessage.success(res.preImportBackup ? `已导入；原配置：${res.preImportBackup}` : '已导入')
+    }
   } catch (e) {
     if (String(e?.message || e).includes('取消')) return
     ElMessage.error(friendlyError(e, '导入失败'))

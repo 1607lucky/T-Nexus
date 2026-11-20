@@ -41,7 +41,12 @@
           </el-table-column>
           <el-table-column label="操作" width="200" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" @click.stop="testRow(row.alias)">测连</el-button>
+              <el-button
+                link
+                type="primary"
+                :loading="testingAlias === row.alias"
+                @click.stop="testRow(row.alias)"
+              >测连</el-button>
               <el-button link type="primary" @click.stop="openPolicy(row)">策略</el-button>
               <el-button link type="danger" @click.stop="remove(row.alias)">删除</el-button>
             </template>
@@ -72,8 +77,15 @@
           <el-form-item label="用户" required>
             <el-input v-model="form.user" />
           </el-form-item>
-          <el-form-item :label="form.hasPassword ? '密码（留空保留）' : '密码'">
-            <el-input v-model="form.password" type="password" show-password />
+          <el-form-item :label="form.hasPassword ? '密码（已保存）' : '密码'">
+            <el-input
+              v-model="form.password"
+              type="password"
+              show-password
+              :placeholder="form.hasPassword ? '已保存' : ''"
+              @focus="onSecretFocus(form, 'password')"
+              @blur="onSecretBlur(form, 'password', form.hasPassword)"
+            />
           </el-form-item>
           <el-form-item label="私钥路径" class="full-row">
             <div class="path-pick">
@@ -82,8 +94,15 @@
               <el-button v-if="form.keyFile" size="small" text @click="form.keyFile = ''">清除</el-button>
             </div>
           </el-form-item>
-          <el-form-item label="私钥口令">
-            <el-input v-model="form.keyPassphrase" type="password" show-password placeholder="可选" />
+          <el-form-item :label="form.hasKeyPassphrase ? '私钥口令（已保存）' : '私钥口令'">
+            <el-input
+              v-model="form.keyPassphrase"
+              type="password"
+              show-password
+              :placeholder="form.hasKeyPassphrase ? '已保存' : '可选'"
+              @focus="onSecretFocus(form, 'keyPassphrase')"
+              @blur="onSecretBlur(form, 'keyPassphrase', form.hasKeyPassphrase)"
+            />
           </el-form-item>
           <el-form-item label="AI 策略">
             <el-select v-model="form.aiPolicy" style="width:100%">
@@ -124,8 +143,15 @@
             <el-form-item label="代理用户">
               <el-input v-model="form.proxyUser" placeholder="可选" />
             </el-form-item>
-            <el-form-item :label="form.proxyHasPassword ? '代理密码（留空保留）' : '代理密码'">
-              <el-input v-model="form.proxyPassword" type="password" show-password placeholder="可选" />
+            <el-form-item :label="form.proxyHasPassword ? '代理密码（已保存）' : '代理密码'">
+              <el-input
+                v-model="form.proxyPassword"
+                type="password"
+                show-password
+                :placeholder="form.proxyHasPassword ? '已保存' : '可选'"
+                @focus="onSecretFocus(form, 'proxyPassword')"
+                @blur="onSecretBlur(form, 'proxyPassword', form.proxyHasPassword)"
+              />
             </el-form-item>
           </template>
         </div>
@@ -137,7 +163,12 @@
           :loading="proxyTesting"
           @click="testProxy"
         >测代理</el-button>
-        <el-button size="small" :disabled="!form.alias" :loading="testing" @click="testConn">测连</el-button>
+        <el-button
+          size="small"
+          :disabled="!form.alias"
+          :loading="!!testingAlias && testingAlias === form.alias"
+          @click="testConn"
+        >测连</el-button>
         <el-button @click="dialogOpen = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
@@ -264,6 +295,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
+import { displaySecret, secretForSave, onSecretFocus, onSecretBlur } from '../utils/secretMask'
 import { useSelection } from '../composables/useSelection'
 import { usePolicyTemplate } from '../composables/usePolicyTemplate'
 import { useCrudDialog } from '../composables/useCrudDialog'
@@ -293,7 +325,7 @@ function policyShort(v) {
   const map = { disabled: '禁止', readonly: '只读', approval: '审批', allowlist: '白名单', trusted: '信任' }
   return map[v] || v || '禁止'
 }
-const testing = ref(false)
+const testingAlias = ref('')
 const saving = ref(false)
 const proxyTesting = ref(false)
 const policyOpen = ref(false)
@@ -353,6 +385,7 @@ function blankForm() {
     aiAllowSudo: false,
     aiAllowlistText: '',
     hasPassword: false,
+    hasKeyPassphrase: false,
     proxyMode: 'none',
     proxyType: 'http',
     proxyHost: '',
@@ -367,6 +400,9 @@ const { dialogOpen, editing, originalAlias, form, resetForm, openCreate, openEdi
   blankForm,
   fromRow: (row) => {
     const p = row.proxy || {}
+    const hasPassword = !!row.hasPassword
+    const hasKeyPassphrase = !!row.hasKeyPassphrase
+    const proxyHasPassword = !!p.hasPassword
     return {
       alias: row.alias || '',
       host: row.host || '',
@@ -376,16 +412,17 @@ const { dialogOpen, editing, originalAlias, form, resetForm, openCreate, openEdi
       aiPolicy: row.aiPolicy || 'disabled',
       aiAllowSudo: !!row.aiAllowSudo,
       aiAllowlistText: allowlistToText(row.aiAllowlist),
-      hasPassword: !!row.hasPassword,
-      password: '',
-      keyPassphrase: '',
+      hasPassword,
+      hasKeyPassphrase,
+      password: displaySecret(hasPassword),
+      keyPassphrase: displaySecret(hasKeyPassphrase),
       proxyMode: p.mode === 'manual' ? 'manual' : 'none',
       proxyType: p.type === 'socks' ? 'socks' : 'http',
       proxyHost: p.host || '',
       proxyPort: p.port || 7890,
       proxyUser: p.user || '',
-      proxyPassword: '',
-      proxyHasPassword: !!p.hasPassword,
+      proxyPassword: displaySecret(proxyHasPassword),
+      proxyHasPassword,
     }
   },
 })
@@ -397,7 +434,7 @@ function proxyPayload() {
     host: form.proxyHost || '',
     port: Number(form.proxyPort) || 0,
     user: form.proxyUser || '',
-    password: form.proxyPassword || '',
+    password: secretForSave(form.proxyPassword),
   }
 }
 
@@ -409,9 +446,9 @@ function serverPayload(extra = {}) {
     host: form.host.trim(),
     port: form.port || 22,
     user: form.user.trim(),
-    password: form.password || '',
+    password: secretForSave(form.password),
     keyFile: form.keyFile || '',
-    keyPassphrase: form.keyPassphrase || '',
+    keyPassphrase: secretForSave(form.keyPassphrase),
     aiPolicy: policy,
     aiAllowSudo: !!form.aiAllowSudo,
     aiAllowlist: policy === 'allowlist' ? textToAllowlist(form.aiAllowlistText) : [],
@@ -525,36 +562,18 @@ async function testConn() {
 }
 
 async function testRow(alias) {
-  testing.value = true
+  testingAlias.value = alias
   try {
-    const res = await App.TestServerConnection(alias)
+    let res = await App.TestServerConnection(alias)
+    // 测连路径自动永久信任未知主机密钥，不再弹确认框
     if (res?.needsTrust) {
-      try {
-        await ElMessageBox.confirm(
-          `主机 ${res.host}:${res.port}\n指纹：${res.fingerprint}\n\n是否永久信任该 Host Key？`,
-          '未知主机密钥',
-          { confirmButtonText: '永久信任并重试', cancelButtonText: '取消', type: 'warning' },
-        )
-      } catch {
-        ElMessage.info('已取消信任')
+      await App.TrustHostKey(res.host, res.port || 22, res.fingerprint, true)
+      ElMessage.info('已信任主机密钥，正在重试')
+      res = await App.TestServerConnection(alias)
+      if (res?.needsTrust) {
+        ElMessage.error('信任后仍未通过主机密钥校验')
         return
       }
-      try {
-        await App.TrustHostKey(res.host, res.port || 22, res.fingerprint, true)
-        const res2 = await App.TestServerConnection(alias)
-        if (res2?.needsTrust) {
-          ElMessage.error('信任后仍未通过 Host Key 校验')
-          return
-        }
-        if (res2?.ok === false) {
-          ElMessage.error(friendlyError(res2?.error, '测连失败'))
-          return
-        }
-        ElMessage.success(`测连成功${res2?.os ? ' · OS=' + res2.os : ''}`)
-      } catch (e) {
-        ElMessage.error(friendlyError(e, '测连失败'))
-      }
-      return
     }
     if (res?.ok === false) {
       ElMessage.error(friendlyError(res?.error, '测连失败'))
@@ -564,7 +583,7 @@ async function testRow(alias) {
   } catch (e) {
     ElMessage.error(friendlyError(e, '测连失败'))
   } finally {
-    testing.value = false
+    testingAlias.value = ''
   }
 }
 

@@ -130,15 +130,29 @@ func (v *Vault) Save(item VaultItem) (VaultItem, error) {
 	defer v.mu.Unlock()
 	replaced := false
 	for i, it := range v.items {
-		if it.ID == item.ID {
-			// 若新 Secrets 为空则保留旧密文
-			if len(item.Secrets) == 0 {
-				item.Secrets = it.Secrets
-			}
-			v.items[i] = item
-			replaced = true
-			break
+		if it.ID != item.ID {
+			continue
 		}
+		// 更新：保留创建时间与安装路径；密文按字段合并（空 Secrets=全保留，部分字段覆盖）
+		item.CreatedAt = it.CreatedAt
+		if strings.TrimSpace(item.InstallPath) == "" {
+			item.InstallPath = it.InstallPath
+		}
+		if len(item.Secrets) == 0 {
+			item.Secrets = it.Secrets
+		} else if len(it.Secrets) > 0 {
+			merged := make(map[string]string, len(it.Secrets)+len(item.Secrets))
+			for k, val := range it.Secrets {
+				merged[k] = val
+			}
+			for k, val := range item.Secrets {
+				merged[k] = val
+			}
+			item.Secrets = merged
+		}
+		v.items[i] = item
+		replaced = true
+		break
 	}
 	if !replaced {
 		v.items = append(v.items, item)

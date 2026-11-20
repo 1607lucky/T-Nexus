@@ -134,7 +134,7 @@ export function GetWebConsoleSettings():Promise<mcp.WebConsoleSettings>;
 
 export function GetWebConsoleStatus():Promise<mcp.WebConsoleStatus>;
 
-export function ImportConfigBackup():Promise<string>;
+export function ImportConfigBackup():Promise<mcp.ImportBackupResult>;
 
 export function ImportSkillsFromFile(arg1:boolean):Promise<mcp.SkillImportResult>;
 

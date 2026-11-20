@@ -119,8 +119,16 @@
         <el-form-item label="显示名">
           <el-input v-model="dlg.displayName" />
         </el-form-item>
-        <el-form-item :label="dlg.mode === 'create' ? '密码' : '新密码（留空不改）'">
-          <el-input v-model="dlg.password" type="password" show-password autocomplete="new-password" />
+        <el-form-item :label="dlg.mode === 'create' ? '密码' : '密码（已保存）'">
+          <el-input
+            v-model="dlg.password"
+            type="password"
+            show-password
+            autocomplete="new-password"
+            :placeholder="dlg.mode === 'edit' ? '已保存' : ''"
+            @focus="onSecretFocus(dlg, 'password')"
+            @blur="onSecretBlur(dlg, 'password', dlg.mode === 'edit')"
+          />
         </el-form-item>
         <el-form-item label="通知地址">
           <el-input v-model="dlg.webhookUrl" placeholder="https://…" />
@@ -148,6 +156,7 @@ import { Refresh } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import * as App from '@/api/app'
 import { friendlyError } from '../utils/errorMessage'
+import { displaySecret, secretForSave, onSecretFocus, onSecretBlur } from '../utils/secretMask'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 
@@ -236,7 +245,7 @@ function openCreate() {
 function openEdit(u) {
   Object.assign(dlg, {
     visible: true, mode: 'edit', id: u.id, username: u.username,
-    displayName: u.displayName || '', password: '', webhookUrl: u.webhookUrl || '',
+    displayName: u.displayName || '', password: displaySecret(true), webhookUrl: u.webhookUrl || '',
     enabled: !!u.enabled, isAdmin: !!u.isAdmin,
     notifyOnApproval: !!u.notifyOnApproval, notifyOnGate: !!u.notifyOnGate, saving: false,
   })
@@ -245,8 +254,9 @@ function openEdit(u) {
 async function saveUser() {
   dlg.saving = true
   try {
+    const password = secretForSave(dlg.password)
     if (dlg.mode === 'create') {
-      await App.CreateWebUser(dlg.username, dlg.password, dlg.displayName, dlg.isAdmin)
+      await App.CreateWebUser(dlg.username, password, dlg.displayName, dlg.isAdmin)
       if (dlg.webhookUrl || !dlg.notifyOnApproval || !dlg.notifyOnGate) {
         const list = await App.ListWebUsers()
         const u = (list || []).find((x) => x.username === dlg.username.trim())
@@ -259,7 +269,7 @@ async function saveUser() {
       }
     } else {
       await App.UpdateWebUser(
-        dlg.id, dlg.displayName, dlg.password, dlg.webhookUrl,
+        dlg.id, dlg.displayName, password, dlg.webhookUrl,
         dlg.enabled, dlg.isAdmin, dlg.notifyOnApproval, dlg.notifyOnGate,
       )
     }

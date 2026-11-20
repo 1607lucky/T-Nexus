@@ -38,8 +38,9 @@
               <el-table-column label="创建" width="170">
                 <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
               </el-table-column>
-              <el-table-column label="操作" width="80" fixed="right">
+              <el-table-column label="操作" width="120" fixed="right">
                 <template #default="{ row }">
+                  <el-button link type="primary" @click="openEdit(row)">修改</el-button>
                   <el-button link type="danger" @click="remove(row.id)">删除</el-button>
                 </template>
               </el-table-column>
@@ -82,13 +83,16 @@
 
     <el-dialog
       v-model="dialogOpen"
-      title="登记服务凭据"
+      :title="form.id ? '修改服务凭据' : '登记服务凭据'"
       width="480px"
       append-to-body
       destroy-on-close
       @closed="resetForm"
     >
       <el-form label-position="top" size="small">
+        <el-form-item v-if="form.id" label="ID">
+          <el-input :model-value="form.id" disabled />
+        </el-form-item>
         <el-form-item label="服务器">
           <el-select
             v-model="form.server"
@@ -116,8 +120,15 @@
         <el-form-item label="字段名">
           <el-input v-model="form.field" placeholder="password / token" />
         </el-form-item>
-        <el-form-item label="敏感值" required>
-          <el-input v-model="form.value" type="password" show-password placeholder="不会回显到列表" />
+        <el-form-item :label="form.hasSecret ? '敏感值（已保存）' : '敏感值'" :required="!form.id">
+          <el-input
+            v-model="form.value"
+            type="password"
+            show-password
+            :placeholder="form.hasSecret ? '已保存' : '不会回显到列表'"
+            @focus="onSecretFocus(form, 'value')"
+            @blur="onSecretBlur(form, 'value', form.hasSecret)"
+          />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.notes" type="textarea" :rows="2" placeholder="用途、到期提醒等" />
@@ -179,6 +190,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
+import { displaySecret, secretForSave, onSecretFocus, onSecretBlur } from '../utils/secretMask'
 import * as App from '@/api/app'
 import { formatTime } from '../utils/formatTime'
 
@@ -199,7 +211,7 @@ const vaultStatus = ref(null)
 const vaultInitError = computed(() => String(vaultStatus.value?.initError || ''))
 
 function blankForm() {
-  return { server: '', label: '', kind: 'credential', field: 'password', value: '', notes: '' }
+  return { id: '', server: '', label: '', kind: 'credential', field: 'password', value: '', notes: '', hasSecret: false }
 }
 const form = reactive(blankForm())
 const promoteForm = reactive({ id: '', server: '', label: '', kind: 'credential', field: 'password' })
@@ -241,26 +253,51 @@ function openCreate() {
   dialogOpen.value = true
 }
 
+function openEdit(row) {
+  const fields = Array.isArray(row?.secretFields) ? row.secretFields : []
+  const field = fields[0] || (String(row?.kind || '').toLowerCase().includes('token') ? 'token' : 'password')
+  const hasSecret = fields.length > 0
+  Object.assign(form, {
+    id: row?.id || '',
+    server: row?.serverAlias || '',
+    label: row?.label || '',
+    kind: row?.kind || 'credential',
+    field,
+    value: displaySecret(hasSecret),
+    notes: row?.notes || '',
+    hasSecret,
+  })
+  dialogOpen.value = true
+}
+
 async function save() {
-  if (!form.label?.trim() || !form.value?.trim()) {
-    ElMessage.warning('请填写标签与敏感值')
+  const editing = !!form.id?.trim()
+  if (!form.label?.trim()) {
+    ElMessage.warning('请填写标签')
+    return
+  }
+  const value = secretForSave(form.value)
+  if (!editing && !value) {
+    ElMessage.warning('请填写敏感值')
     return
   }
   saving.value = true
   try {
-    const res = await App.SaveVaultItem({
+    const payload = {
       server: form.server?.trim() || '',
       label: form.label.trim(),
       kind: form.kind?.trim() || 'credential',
       field: form.field?.trim() || 'password',
-      value: form.value,
+      value,
       notes: form.notes || '',
-    })
-    ElMessage.success(`已登记 ${res?.id || ''}`)
+    }
+    if (editing) payload.id = form.id.trim()
+    const res = await App.SaveVaultItem(payload)
+    ElMessage.success(editing ? `已更新 ${res?.id || ''}` : `已登记 ${res?.id || ''}`)
     dialogOpen.value = false
     await load()
   } catch (e) {
-    ElMessage.error(friendlyError(e, '登记失败'))
+    ElMessage.error(friendlyError(e, editing ? '更新失败' : '登记失败'))
   } finally {
     saving.value = false
   }

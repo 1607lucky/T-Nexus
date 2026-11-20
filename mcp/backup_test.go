@@ -96,7 +96,8 @@ func TestRunAutoBackupPrune(t *testing.T) {
 		if _, err := s.RunAutoBackup(true); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(10 * time.Millisecond)
+		// 文件名精确到秒，需跨秒才不会互相覆盖
+		time.Sleep(1100 * time.Millisecond)
 	}
 	list := s.ListAutoBackups()
 	if len(list) != 2 {
@@ -158,6 +159,111 @@ func TestValidateAutoBackupTargetS3(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("label required")
+	}
+}
+
+func TestImportBasicBackupOntoFreshMachine(t *testing.T) {
+	dirA := t.TempDir()
+	t.Setenv("TNEXUS_CONFIG_HOME", dirA)
+	t.Setenv("TNEXUS_FORCE_FILE_KEYRING", "1")
+	crypto.SetConfigHomeFunc(func() string { return dirA })
+	if err := crypto.InitVault(); err != nil {
+		t.Fatal(err)
+	}
+	sA := New()
+	if err := sA.SaveServer(Server{
+		Alias: "web1", Host: "10.0.0.1", User: "root", Port: 22,
+		Password: "basic-secret", AIPolicy: PolicyApproval,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	zipPath := filepath.Join(dirA, "basic.zip")
+	if _, err := sA.ExportConfigBackup(zipPath, false); err != nil {
+		t.Fatal(err)
+	}
+
+	dirB := t.TempDir()
+	t.Setenv("TNEXUS_CONFIG_HOME", dirB)
+	crypto.SetConfigHomeFunc(func() string { return dirB })
+	if err := crypto.InitVault(); err != nil {
+		t.Fatal(err)
+	}
+	sB := New()
+	if _, err := sB.ImportConfigBackup(zipPath); err != nil {
+		t.Fatal(err)
+	}
+	st := crypto.GetStatus()
+	if st.HasMasterPassword || !st.Unlocked {
+		t.Fatalf("basic import should stay unlocked: %+v", st)
+	}
+	srv, err := sB.serverByAlias("web1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred, err := srv.toCred()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cred.Password != "basic-secret" {
+		t.Fatalf("password: %q", cred.Password)
+	}
+}
+
+func TestImportMasterBackupOntoBasicRequiresUnlock(t *testing.T) {
+	crypto.SetKDFCostForTest(8, 1)
+	dirA := t.TempDir()
+	t.Setenv("TNEXUS_CONFIG_HOME", dirA)
+	t.Setenv("TNEXUS_FORCE_FILE_KEYRING", "1")
+	crypto.SetConfigHomeFunc(func() string { return dirA })
+	if err := crypto.InitVault(); err != nil {
+		t.Fatal(err)
+	}
+	sA := New()
+	if err := sA.SaveServer(Server{
+		Alias: "web1", Host: "10.0.0.1", User: "root", Port: 22,
+		Password: "super-secret-pass", AIPolicy: PolicyApproval,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := crypto.SetMasterPassword("restore-pass", "restore-pass"); err != nil {
+		t.Fatal(err)
+	}
+	zipPath := filepath.Join(dirA, "portable.zip")
+	if _, err := sA.ExportConfigBackup(zipPath, false); err != nil {
+		t.Fatal(err)
+	}
+
+	dirB := t.TempDir()
+	t.Setenv("TNEXUS_CONFIG_HOME", dirB)
+	crypto.SetConfigHomeFunc(func() string { return dirB })
+	if err := crypto.InitVault(); err != nil {
+		t.Fatal(err)
+	}
+	stB := crypto.GetStatus()
+	if stB.HasMasterPassword || !stB.Unlocked {
+		t.Fatalf("machine B should start basic unlocked: %+v", stB)
+	}
+	sB := New()
+	if _, err := sB.ImportConfigBackup(zipPath); err != nil {
+		t.Fatal(err)
+	}
+	stAfter := crypto.GetStatus()
+	if !stAfter.HasMasterPassword || stAfter.Unlocked {
+		t.Fatalf("after import should lock with master: %+v", stAfter)
+	}
+	if err := crypto.Unlock("restore-pass"); err != nil {
+		t.Fatal(err)
+	}
+	srv, err := sB.serverByAlias("web1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cred, err := srv.toCred()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cred.Password != "super-secret-pass" {
+		t.Fatalf("password after unlock: %q", cred.Password)
 	}
 }
 

@@ -61,6 +61,10 @@ func (s *Service) handleSaveCredential(_ context.Context, a SaveCredentialArgs) 
 			return nil, err
 		}
 	}
+	vaultID := ""
+	if a.VaultID != nil {
+		vaultID = strings.TrimSpace(*a.VaultID)
+	}
 	pub := map[string]string{}
 	sec := map[string]string{}
 	for k, v := range a.Fields {
@@ -77,10 +81,20 @@ func (s *Service) handleSaveCredential(_ context.Context, a SaveCredentialArgs) 
 		}
 		sec[k] = val
 	}
-	if len(sec) == 0 && len(a.FieldsFromVault) == 0 {
+	updating := vaultID != ""
+	if !updating && len(sec) == 0 && len(a.FieldsFromVault) == 0 {
 		return nil, wrapErr("[denied]", "至少提供一个敏感字段（fields 标为 secret 或 fieldsFromVault）")
 	}
+	var existing VaultItem
+	if updating {
+		var ok bool
+		existing, _, ok = s.vault.Find(vaultID)
+		if !ok {
+			return nil, wrapErr("[notfound]", "未找到凭据 "+vaultID)
+		}
+	}
 	item := VaultItem{
+		ID:          vaultID,
 		ServerAlias: server,
 		Kind:        a.Kind,
 		Label:       a.Label,
@@ -98,6 +112,13 @@ func (s *Service) handleSaveCredential(_ context.Context, a SaveCredentialArgs) 
 	}
 	if a.Notes != nil {
 		item.Notes = *a.Notes
+	} else if updating {
+		item.Notes = existing.Notes
+	}
+	if updating && len(pub) == 0 && len(existing.Public) > 0 {
+		for k, v := range existing.Public {
+			item.Public[k] = v
+		}
 	}
 	saved, err := s.vault.Save(item)
 	if err != nil {
@@ -178,13 +199,14 @@ func (s *Service) handleWriteFromVault(ctx context.Context, a WriteFromVaultArgs
 	}, nil
 }
 
-// SaveInstalledOpts UI：手动登记服务凭据
+// SaveInstalledOpts UI：手动登记或更新服务凭据
 type SaveInstalledOpts struct {
+	ID     string            `json:"id,omitempty"` // 有值则更新已有条目
 	Server string            `json:"server"`
 	Kind   string            `json:"kind"`
 	Label  string            `json:"label"`
 	Field  string            `json:"field"`
-	Value  string            `json:"value"`
+	Value  string            `json:"value"` // 更新时可留空，表示保留原密文
 	Notes  string            `json:"notes,omitempty"`
 	Public map[string]string `json:"public,omitempty"`
 }
@@ -193,6 +215,7 @@ func (s *Service) SaveInstalledManual(opts SaveInstalledOpts) (map[string]any, e
 	if s.vault == nil {
 		return nil, fmt.Errorf("凭据库未初始化")
 	}
+	id := strings.TrimSpace(opts.ID)
 	server := strings.TrimSpace(opts.Server)
 	if server != "" {
 		if _, err := s.serverByAlias(server); err != nil {
@@ -215,21 +238,45 @@ func (s *Service) SaveInstalledManual(opts SaveInstalledOpts) (map[string]any, e
 			field = "password"
 		}
 	}
-	if strings.TrimSpace(opts.Value) == "" {
-		return nil, fmt.Errorf("敏感值不能为空")
-	}
+	value := strings.TrimSpace(opts.Value)
 	pub := map[string]string{}
 	for k, v := range opts.Public {
 		pub[k] = v
 	}
-	saved, err := s.vault.Save(VaultItem{
+	item := VaultItem{
+		ID:          id,
 		ServerAlias: server,
 		Kind:        kind,
 		Label:       label,
 		Notes:       opts.Notes,
 		Public:      pub,
-		Secrets:     map[string]string{field: opts.Value},
-	})
+	}
+	if id != "" {
+		existing, _, ok := s.vault.Find(id)
+		if !ok {
+			return nil, wrapErr("[notfound]", "未找到凭据 "+id)
+		}
+		if item.Public == nil {
+			item.Public = map[string]string{}
+		}
+		// 未传 public 时保留原公开字段
+		if len(opts.Public) == 0 && len(existing.Public) > 0 {
+			for k, v := range existing.Public {
+				item.Public[k] = v
+			}
+		}
+		item.InstallPath = existing.InstallPath
+		item.CreatedAt = existing.CreatedAt
+		if value != "" {
+			item.Secrets = map[string]string{field: opts.Value}
+		}
+	} else {
+		if value == "" {
+			return nil, fmt.Errorf("敏感值不能为空")
+		}
+		item.Secrets = map[string]string{field: opts.Value}
+	}
+	saved, err := s.vault.Save(item)
 	if err != nil {
 		return nil, err
 	}

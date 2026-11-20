@@ -16,7 +16,7 @@ var toolTitles = map[string]string{
 	"save_skill":               "保存技能",
 	"delete_skill":             "删除技能",
 	"list_installed_services":  "列出服务凭据",
-	"save_credential":          "登记服务凭据",
+	"save_credential":          "登记或更新服务凭据",
 	"delete_installed_service": "删除服务凭据",
 	"write_from_vault":         "凭据写入远端",
 	"install_with_secret":      "带密安装",

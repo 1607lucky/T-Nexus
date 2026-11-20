@@ -53,7 +53,7 @@
           </button>
           <div v-if="forgotOpen" class="vu-forgot">
             <p class="vu-hint">
-              无恢复机制：重置会删除全部已保存的服务器 / 数据库密码与凭据库密文（连接列表与审计记录保留），之后需重新填写凭据。
+              无恢复机制：将清空全部已保存密码与密钥（服务器 / 数据库 / 对象存储 / 凭据库 / 助手接口等），连接列表与审计保留；之后需重填密文或导入备份。
             </p>
             <button type="button" class="vu-danger-link" @click="toReset">继续重置凭据库</button>
           </div>
@@ -64,7 +64,7 @@
         <h2 class="vu-title">重置凭据库</h2>
         <div class="vu-warn">
           <el-icon><WarningFilled /></el-icon>
-          <p>将永久删除全部已保存密码与凭据库密文。此操作不需要旧主密码，且无法撤销。</p>
+          <p>将清空全部密文并关闭主密码，列表与别名保留。不需要旧主密码，且无法撤销。</p>
         </div>
 
         <form class="vu-form vu-form--danger" @submit.prevent="doReset">

@@ -27,7 +27,12 @@
           </el-table-column>
           <el-table-column label="操作" width="186" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" @click.stop="testRow(row.alias)">测连</el-button>
+              <el-button
+                link
+                type="primary"
+                :loading="testingAlias === row.alias"
+                @click.stop="testRow(row.alias)"
+              >测连</el-button>
               <el-button link type="primary" @click.stop="openLink(row)">链接</el-button>
               <el-button link type="danger" @click.stop="remove(row.alias)">删除</el-button>
             </template>
@@ -91,8 +96,15 @@
           <el-form-item label="AccessKeyId" required>
             <el-input v-model="form.accessKeyId" placeholder="访问密钥 ID" />
           </el-form-item>
-          <el-form-item :label="form.hasSecretKey ? 'SecretKey（留空保留）' : 'SecretKey'" :required="!form.hasSecretKey">
-            <el-input v-model="form.secretKey" type="password" show-password placeholder="加密保存，不再回显" />
+          <el-form-item :label="form.hasSecretKey ? 'SecretKey（已保存）' : 'SecretKey'" :required="!form.hasSecretKey">
+            <el-input
+              v-model="form.secretKey"
+              type="password"
+              show-password
+              :placeholder="form.hasSecretKey ? '已保存' : '加密保存'"
+              @focus="onSecretFocus(form, 'secretKey')"
+              @blur="onSecretBlur(form, 'secretKey', form.hasSecretKey)"
+            />
           </el-form-item>
           <el-form-item class="full-row">
             <template #label>
@@ -137,7 +149,12 @@
         </div>
       </el-form>
       <template #footer>
-        <el-button size="small" :disabled="!form.alias || !form.endpoint" :loading="testing" @click="testForm">测连</el-button>
+        <el-button
+          size="small"
+          :disabled="!form.alias || !form.endpoint"
+          :loading="!!testingAlias && testingAlias === form.alias"
+          @click="testForm"
+        >测连</el-button>
         <el-button @click="dialogOpen = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
@@ -194,6 +211,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
+import { displaySecret, secretForSave, onSecretFocus, onSecretBlur } from '../utils/secretMask'
 import * as App from '@/api/app'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
@@ -201,7 +219,7 @@ const items = ref([])
 const dialogOpen = ref(false)
 const editing = ref(false)
 const saving = ref(false)
-const testing = ref(false)
+const testingAlias = ref('')
 const originalAlias = ref('')
 
 // Endpoint 只填主机（可带协议），协议最终由 UseSSL 决定
@@ -317,6 +335,7 @@ function openCreate() {
 }
 
 function openEdit(row) {
+  const hasSecretKey = !!row.hasSecretKey
   Object.assign(form, blankForm(), {
     alias: row.alias || '',
     vendor: row.vendor || 'custom',
@@ -324,12 +343,12 @@ function openEdit(row) {
     region: row.region || '',
     bucket: row.bucket || '',
     accessKeyId: row.accessKeyId || '',
-    secretKey: '',
+    secretKey: displaySecret(hasSecretKey),
     pathStyle: !!row.pathStyle,
     bucketInEndpoint: !!row.bucketInEndpoint,
     useSSL: row.useSSL !== false,
     name: row.name || '',
-    hasSecretKey: !!row.hasSecretKey,
+    hasSecretKey,
   })
   applyVendorPreset(form.vendor, false)
   editing.value = true
@@ -346,7 +365,7 @@ function payload() {
     region: form.region.trim(),
     bucket: form.bucket.trim(),
     accessKeyId: form.accessKeyId.trim(),
-    secretKey: form.secretKey || '',
+    secretKey: secretForSave(form.secretKey),
     pathStyle: !!form.pathStyle,
     bucketInEndpoint: !!form.bucketInEndpoint,
     useSSL: !!form.useSSL,
@@ -362,7 +381,7 @@ function validateForm() {
   if (!form.bucketInEndpoint && !form.bucket.trim()) {
     return '请填写 Bucket，或勾选「Endpoint 已绑定 Bucket」'
   }
-  if (!form.hasSecretKey && !form.secretKey) {
+  if (!form.hasSecretKey && !secretForSave(form.secretKey)) {
     return '请填写 SecretKey'
   }
   return ''
@@ -394,20 +413,19 @@ async function testForm() {
     ElMessage.warning(issue)
     return
   }
-  testing.value = true
+  const alias = form.alias.trim()
+  testingAlias.value = alias
   try {
     await App.SaveS3Storage(payload())
-    const alias = form.alias.trim()
     editing.value = true
     originalAlias.value = alias
     form.hasSecretKey = true
-    form.secretKey = ''
+    form.secretKey = displaySecret(true)
     await load()
     await testRow(alias)
   } catch (e) {
     ElMessage.error(friendlyError(e, '测连失败'))
-  } finally {
-    testing.value = false
+    testingAlias.value = ''
   }
 }
 
@@ -440,6 +458,7 @@ async function applyBucketInEndpoint(alias) {
 }
 
 async function testRow(alias) {
+  testingAlias.value = alias
   try {
     const res = await App.TestS3Storage(alias)
     if (res?.ok === false) {
@@ -472,6 +491,8 @@ async function testRow(alias) {
     ElMessage.success(`连接成功 · ${res?.bucket || ''}（${res?.costMs || 0} ms）`)
   } catch (e) {
     ElMessage.error(friendlyError(e, '测连失败'))
+  } finally {
+    testingAlias.value = ''
   }
 }
 

@@ -44,6 +44,33 @@ func dbConnFingerprint(rec Database, pass string) string {
 	}, "\x00")
 }
 
+// dbMissingPasswordErr MySQL/Postgres 未存密码时禁止静默空口令去连，
+// 否则会落到引擎侧「Access denied … (using password: NO)」这种误导文案。
+// 本机地址仍允许无密码（常见于本地信任）。
+func dbMissingPasswordErr(rec Database, pass string) error {
+	if strings.TrimSpace(pass) != "" {
+		return nil
+	}
+	engine := normalizeEngine(rec.Engine)
+	if engine != "mysql" && engine != "postgres" {
+		return nil
+	}
+	host := strings.TrimSpace(strings.ToLower(rec.Host))
+	switch host {
+	case "", "127.0.0.1", "localhost", "::1":
+		return nil
+	}
+	return wrapErr("[denied]", "该数据库尚未设置密码，请先编辑并填写密码后再连接")
+}
+
+func formatSQLDialErr(pass string, err error) string {
+	msg := sanitizeDBErr(err)
+	if strings.TrimSpace(pass) == "" && strings.Contains(msg, "using password: NO") {
+		return "未设置密码，服务器拒绝连接。请先编辑并填写密码"
+	}
+	return msg
+}
+
 func (s *Service) ensureDBMaps() {
 	s.dbMu.Lock()
 	defer s.dbMu.Unlock()
@@ -69,6 +96,9 @@ func (s *Service) acquireSQL(ctx context.Context, alias string) (*sql.DB, Databa
 	}
 	pass, err := s.decryptDBPassword(rec)
 	if err != nil {
+		return nil, Database{}, err
+	}
+	if err := dbMissingPasswordErr(rec, pass); err != nil {
 		return nil, Database{}, err
 	}
 	fp := dbConnFingerprint(rec, pass)
@@ -164,7 +194,7 @@ func (s *Service) dialSQL(ctx context.Context, rec Database, pass, engine string
 	defer cancel()
 	if err := db.PingContext(pingCtx); err != nil {
 		_ = db.Close()
-		return nil, wrapErr("[denied]", "数据库连通失败: "+sanitizeDBErr(err))
+		return nil, wrapErr("[denied]", "数据库连通失败: "+formatSQLDialErr(pass, err))
 	}
 	return db, nil
 }

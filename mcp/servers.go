@@ -34,9 +34,10 @@ type Server struct {
 	Tags             []string      `yaml:"tags,omitempty" json:"tags,omitempty"`
 	Proxy            ProxySettings `yaml:"proxy,omitempty" json:"proxy"`
 	// Password 仅表单入参，不落盘
-	Password      string `yaml:"-" json:"password,omitempty"`
-	KeyPassphrase string `yaml:"-" json:"keyPassphrase,omitempty"`
-	HasPassword   bool   `yaml:"-" json:"hasPassword"`
+	Password          string `yaml:"-" json:"password,omitempty"`
+	KeyPassphrase     string `yaml:"-" json:"keyPassphrase,omitempty"`
+	HasPassword       bool   `yaml:"-" json:"hasPassword"`
+	HasKeyPassphrase  bool   `yaml:"-" json:"hasKeyPassphrase"`
 	// PreviousAlias 编辑时改名：旧别名，空表示按 Alias 新建或覆盖
 	PreviousAlias string `yaml:"-" json:"previousAlias,omitempty"`
 }
@@ -68,6 +69,7 @@ func publicServer(srv Server) Server {
 	out.Password = ""
 	out.KeyPassphrase = ""
 	out.HasPassword = srv.EncryptedPass != ""
+	out.HasKeyPassphrase = srv.EncryptedKeyPass != ""
 	out.Proxy = srv.Proxy.publicView()
 	return out
 }

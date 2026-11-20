@@ -1,11 +1,14 @@
 package mcp
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
 	"strings"
 	"time"
+
+	"TNexus/data"
 
 	"github.com/google/uuid"
 	"gopkg.in/yaml.v3"
@@ -152,11 +155,18 @@ func (s *Service) ListPipelines() []Pipeline {
 func (s *Service) listPipelineRecords() []Pipeline {
 	migrateSecureFileIfNeeded(pipelinesEncFile, pipelinesFile)
 	b, err := readSecureFile(pipelinesEncFile, pipelinesFile)
-	if err != nil || len(b) == 0 {
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			data.AppLogf("[pipeline] 读取流水线定义失败: %v", err)
+		}
+		return nil
+	}
+	if len(b) == 0 {
 		return nil
 	}
 	var f pipelinesFileData
 	if yaml.Unmarshal(b, &f) != nil {
+		data.AppLogf("[pipeline] 解析流水线定义失败")
 		return nil
 	}
 	return f.Pipelines

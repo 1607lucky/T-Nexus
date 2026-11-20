@@ -76,14 +76,14 @@ type Service struct {
 
 	// 后台任务生命周期：Stop 关闭开关，StartHTTP 负责重建。
 	// 后台 goroutine 统一登记（bgCount），退出时限时等待收尾。
-	lifeMu         sync.Mutex
-	lifeStop       chan struct{}
+	lifeMu          sync.Mutex
+	lifeStop        chan struct{}
 	lifeOn          bool
 	auditJanitorOn  bool
 	backupJanitorOn bool
 	bgCount         int
-	bgIdle         chan struct{}
-	stopMu         sync.Mutex
+	bgIdle          chan struct{}
+	stopMu          sync.Mutex
 
 	sshMu    sync.Mutex
 	ownedSSH map[string]*ssh.Client
@@ -137,15 +137,15 @@ type Service struct {
 	builtinAI *builtinAIRuntime
 
 	// 远程审核 Web 控制台
-	webInit     sync.Once
-	webMu       sync.Mutex
-	webSettings WebConsoleSettings
-	webUsers    *webUserStore
-	webSessions *webSessionStore
+	webInit      sync.Once
+	webMu        sync.Mutex
+	webSettings  WebConsoleSettings
+	webUsers     *webUserStore
+	webSessions  *webSessionStore
 	webLoginFail map[string]webLoginFail
-	webHTTP     *http.Server
-	webListener net.Listener
-	webOnline   bool
+	webHTTP      *http.Server
+	webListener  net.Listener
+	webOnline    bool
 	webAuthn     *webAuthnRuntime
 	webSSE       *webSSEHub
 	webNotifyLog *notifyLogStore
@@ -670,6 +670,34 @@ func (s *Service) ReloadConfigFromDisk() {
 	s.notifications = loadNotifications()
 	s.reloadWebConfigFromDisk()
 	s.reloadBuiltinAISessionsFromDisk()
+	s.reloadPipelineStateAfterImport()
+}
+
+// reloadPipelineStateAfterImport 丢掉内存里的运行/卡点/审批快照，按需从新磁盘文件重载。
+func (s *Service) reloadPipelineStateAfterImport() {
+	s.ensurePipelineRunMaps()
+	s.pipelineRunMu.Lock()
+	for id, cancel := range s.pipelineCancels {
+		if cancel != nil {
+			cancel()
+		}
+		delete(s.pipelineCancels, id)
+	}
+	s.pipelineRuns = map[string]*PipelineRun{}
+	s.pipelineRunsHydrated = false
+	s.pipelineRunMu.Unlock()
+
+	s.pipelineGateMu.Lock()
+	s.pipelineGates = map[string]*pipelineGateWait{}
+	s.pipelineGateMu.Unlock()
+
+	s.pipelineApprovalMu.Lock()
+	s.approvedRuns = map[string]approvedPipelineRun{}
+	s.pipelineApprovalMu.Unlock()
+
+	if !crypto.IsLocked() {
+		s.loadPipelineRuns()
+	}
 }
 
 func (s *Service) Snippets() ClientSnippet {

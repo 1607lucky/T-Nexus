@@ -343,7 +343,7 @@ func (s *Service) registerTools() {
 		}, nil, s.handleListInstalledServices)
 
 	addTool(s, "save_credential",
-		"登记服务凭据。敏感值优先 fieldsFromVault（AI 不见明文）；或 fields + secretFields。",
+		"登记或更新服务凭据。传 vaultId 则更新已有条目（敏感字段可只改部分，未传的密文保留）；新建须提供敏感字段。优先 fieldsFromVault（AI 不见明文）；或 fields + secretFields。",
 		func(a SaveCredentialArgs) string { return a.Server },
 		func(a SaveCredentialArgs) string { return a.Kind + " " + a.Label }, s.handleSaveCredential)
 

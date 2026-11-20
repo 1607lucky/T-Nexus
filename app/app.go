@@ -610,7 +610,7 @@ func (a *App) VaultTouchActivity() {
 	crypto.TouchActivity()
 }
 
-// ResetVaultForgotMasterPassword 忘记主密码：清空全部凭据密文，换新 DEK，关闭主密码（无需旧密码）
+// ResetVaultForgotMasterPassword 忘记主密码：清空全部凭据密文（保留列表），换新 DEK，关闭主密码（无需旧密码）
 func (a *App) ResetVaultForgotMasterPassword() error {
 	if a.mcpSvc != nil {
 		if err := a.mcpSvc.WipeAllCredentialSecrets(); err != nil {
@@ -619,6 +619,9 @@ func (a *App) ResetVaultForgotMasterPassword() error {
 	}
 	if err := crypto.ResetForgotMasterPassword(); err != nil {
 		return err
+	}
+	if a.mcpSvc != nil {
+		a.mcpSvc.ReloadConfigFromDisk()
 	}
 	a.emitVaultStatus()
 	return nil
@@ -742,16 +745,17 @@ func (a *App) ExportConfigBackup(includeAudit bool) (string, error) {
 	return out, nil
 }
 
-// ImportConfigBackup 选择 zip 恢复加密配置；返回本机预导入备份目录路径。
-func (a *App) ImportConfigBackup() (string, error) {
+// ImportConfigBackup 选择 zip 恢复加密配置。
+func (a *App) ImportConfigBackup() (mcp.ImportBackupResult, error) {
+	var empty mcp.ImportBackupResult
 	if err := a.requireUnlocked(); err != nil {
-		return "", err
+		return empty, err
 	}
 	if a.mcpSvc == nil {
-		return "", fmt.Errorf("MCP 未初始化")
+		return empty, fmt.Errorf("MCP 未初始化")
 	}
 	if a.ctx == nil {
-		return "", fmt.Errorf("应用未就绪")
+		return empty, fmt.Errorf("应用未就绪")
 	}
 	path, err := wailsRuntime.OpenFileDialog(a.ctx, wailsRuntime.OpenDialogOptions{
 		Title: "导入 T-Nexus 加密配置备份",
@@ -760,12 +764,17 @@ func (a *App) ImportConfigBackup() (string, error) {
 		},
 	})
 	if err != nil {
-		return "", err
+		return empty, err
 	}
 	if strings.TrimSpace(path) == "" {
-		return "", fmt.Errorf("已取消")
+		return empty, fmt.Errorf("已取消")
 	}
-	return a.mcpSvc.ImportConfigBackup(path)
+	res, err := a.mcpSvc.ImportConfigBackup(path)
+	if err != nil {
+		return empty, err
+	}
+	a.emitVaultStatus()
+	return res, nil
 }
 
 // PickAutoBackupDir 选择自动备份输出目录

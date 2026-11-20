@@ -1169,6 +1169,24 @@ export namespace mcp {
 	        this.version = source["version"];
 	    }
 	}
+	export class ImportBackupResult {
+	    preImportBackup: string;
+	    vaultKeyRestored: boolean;
+	    needsUnlock: boolean;
+	    warning: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImportBackupResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.preImportBackup = source["preImportBackup"];
+	        this.vaultKeyRestored = source["vaultKeyRestored"];
+	        this.needsUnlock = source["needsUnlock"];
+	        this.warning = source["warning"];
+	    }
+	}
 	export class InstallOpts {
 	    tokenName: string;
 	    servers: string[];
@@ -1745,6 +1763,7 @@ export namespace mcp {
 	    }
 	}
 	export class SaveInstalledOpts {
+	    id?: string;
 	    server: string;
 	    kind: string;
 	    label: string;
@@ -1759,6 +1778,7 @@ export namespace mcp {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
 	        this.server = source["server"];
 	        this.kind = source["kind"];
 	        this.label = source["label"];
@@ -1800,6 +1820,7 @@ export namespace mcp {
 	    password?: string;
 	    keyPassphrase?: string;
 	    hasPassword: boolean;
+	    hasKeyPassphrase: boolean;
 	    previousAlias?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -1823,6 +1844,7 @@ export namespace mcp {
 	        this.password = source["password"];
 	        this.keyPassphrase = source["keyPassphrase"];
 	        this.hasPassword = source["hasPassword"];
+	        this.hasKeyPassphrase = source["hasKeyPassphrase"];
 	        this.previousAlias = source["previousAlias"];
 	    }
 	
