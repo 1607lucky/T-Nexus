@@ -1057,7 +1057,7 @@ defineExpose({ refresh: loadAll })
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-3);
-  margin-top: var(--sp-3);
+  margin-bottom: var(--sp-3);
 }
 .ov-asset {
   display: flex;
