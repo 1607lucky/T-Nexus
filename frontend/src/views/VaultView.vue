@@ -50,17 +50,34 @@
 
         <el-tab-pane label="出口脱敏捕获" name="capture">
           <section class="app-card">
-            <p class="hint">MCP 出口命中脱敏规则时被动入库（加密）；可查看 / 转服务凭据 / 标假阳性，并可跳转到对应审计记录。</p>
-            <el-table :data="sensitiveItems" size="small" empty-text="暂无捕获">
+            <p class="hint">MCP 出口命中脱敏规则时被动入库（加密、同值去重）；标假阳性后同值不再入库。可查看 / 转服务凭据 / 跳转审计。</p>
+            <div class="capture-toolbar">
+              <el-radio-group v-model="sensitiveFilter" size="small">
+                <el-radio-button value="active">激活 {{ sensitiveCounts.active }}</el-radio-button>
+                <el-radio-button value="expired">已过期 {{ sensitiveCounts.expired }}</el-radio-button>
+                <el-radio-button value="discarded">假阳性 {{ sensitiveCounts.discarded }}</el-radio-button>
+                <el-radio-button value="all">全部 {{ sensitiveCounts.all }}</el-radio-button>
+              </el-radio-group>
+            </div>
+            <el-table :data="filteredSensitiveItems" size="small" empty-text="暂无捕获">
               <el-table-column prop="id" label="ID" width="110" />
-              <el-table-column prop="rule" label="规则" width="160" show-overflow-tooltip />
-              <el-table-column prop="kind" label="类型" width="100" />
+              <el-table-column prop="rule" label="规则" width="140" show-overflow-tooltip />
+              <el-table-column prop="kind" label="类型" width="90" />
               <el-table-column prop="server" label="服务器" width="100">
                 <template #default="{ row }">{{ row.server || '—' }}</template>
               </el-table-column>
-              <el-table-column prop="status" label="状态" width="90" />
-              <el-table-column label="捕获" width="170">
+              <el-table-column label="状态" width="90">
+                <template #default="{ row }">
+                  <el-tag size="small" :type="sensitiveStatusTag(row.status)" effect="plain">
+                    {{ sensitiveStatusLabel(row.status) }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="捕获" width="150">
                 <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
+              </el-table-column>
+              <el-table-column label="到期" width="150">
+                <template #default="{ row }">{{ formatTime(row.expiresAt) }}</template>
               </el-table-column>
               <el-table-column label="操作" width="260" fixed="right">
                 <template #default="{ row }">
@@ -72,7 +89,12 @@
                     :disabled="!row.auditId && !row.id"
                     @click="gotoAudit(row)"
                   >审计</el-button>
-                  <el-button link type="danger" @click="discardSensitive(row.id)">假阳性</el-button>
+                  <el-button
+                    v-if="row.status !== 'discarded' && row.status !== 'expired'"
+                    link
+                    type="danger"
+                    @click="discardSensitive(row.id)"
+                  >假阳性</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -200,6 +222,7 @@ const emit = defineEmits(['goto-audit'])
 const activeTab = ref('service')
 const items = ref([])
 const sensitiveItems = ref([])
+const sensitiveFilter = ref('active')
 const serverAliases = ref([])
 const dialogOpen = ref(false)
 const promoteOpen = ref(false)
@@ -324,10 +347,48 @@ async function revealSensitive(id) {
   }
 }
 
+const sensitiveCounts = computed(() => {
+  const list = sensitiveItems.value || []
+  let active = 0
+  let expired = 0
+  let discarded = 0
+  for (const it of list) {
+    const st = String(it?.status || 'active')
+    if (st === 'expired') expired++
+    else if (st === 'discarded') discarded++
+    else active++
+  }
+  return { active, expired, discarded, all: list.length }
+})
+
+const filteredSensitiveItems = computed(() => {
+  const list = sensitiveItems.value || []
+  const f = sensitiveFilter.value
+  if (f === 'all') return list
+  return list.filter((it) => {
+    const st = String(it?.status || 'active')
+    if (f === 'active') return st === 'active' || st === ''
+    return st === f
+  })
+})
+
 async function discardSensitive(id) {
-  await App.DiscardSensitiveItem(id)
-  ElMessage.success('已标假阳性')
-  await load()
+  try {
+    await ElMessageBox.confirm(
+      '确认标为假阳性？将清空明文，且同值之后不再入库（出口仍会脱敏）。',
+      '假阳性',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await App.DiscardSensitiveItem(id)
+    ElMessage.success('已标假阳性')
+    await load()
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '操作失败'))
+  }
 }
 
 function openPromote(row) {
@@ -366,10 +427,38 @@ async function doPromote() {
   }
 }
 
+function sensitiveStatusLabel(status) {
+  switch (String(status || '').trim()) {
+    case 'active': return '激活'
+    case 'expired': return '已过期'
+    case 'discarded': return '假阳性'
+    default: return status || '—'
+  }
+}
+
+function sensitiveStatusTag(status) {
+  switch (String(status || '').trim()) {
+    case 'active': return 'success'
+    case 'expired': return 'info'
+    case 'discarded': return 'warning'
+    default: return 'info'
+  }
+}
+
 async function purgeSensitive() {
-  const n = await App.PurgeSensitiveItems()
-  ElMessage.success(`已清理过期 ${n} 条`)
-  await load()
+  try {
+    await ElMessageBox.confirm('将删除所有「已过期」捕获记录（明文早已清空，仅清理列表）。确认继续？', '清理过期', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    const n = await App.PurgeSensitiveItems()
+    if (n > 0) ElMessage.success(`已清理过期 ${n} 条`)
+    else ElMessage.info('没有可清理的过期项')
+    await load()
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '清理失败'))
+  }
 }
 
 function gotoAudit(row) {
@@ -418,4 +507,5 @@ watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 .vault-tabs :deep(.el-tabs__header) { margin: 0 0 12px; }
 .vault-tabs :deep(.el-tabs__content) { flex: 1; overflow: auto; }
 .vault-tabs :deep(.el-tab-pane) { height: 100%; }
+.capture-toolbar { margin-bottom: 10px; }
 </style>

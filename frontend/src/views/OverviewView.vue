@@ -135,6 +135,25 @@
         </StatCard>
       </div>
 
+      <div class="ov-assets tn-stagger">
+        <button v-for="a in assets" :key="a.id" type="button" class="ov-asset" @click="go(a.view)">
+          <span class="ov-asset-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path v-for="(d, i) in a.paths" :key="i" :d="d" />
+            </svg>
+          </span>
+          <span class="ov-asset-body">
+            <span class="ov-asset-value">
+              <AnimatedNumber :value="a.count" />
+            </span>
+            <span class="ov-asset-label">{{ a.label }}</span>
+          </span>
+          <svg class="ov-asset-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </button>
+      </div>
+
       <div class="ov-cols">
         <section class="app-card ov-trend">
           <div class="section-head">
@@ -353,25 +372,6 @@
           <span class="app-empty-desc">MCP 客户端发起调用后，这里会显示放行、拒绝与拦截明细。</span>
         </div>
       </section>
-
-      <div class="ov-assets tn-stagger">
-        <button v-for="a in assets" :key="a.id" type="button" class="ov-asset" @click="go(a.view)">
-          <span class="ov-asset-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path v-for="(d, i) in a.paths" :key="i" :d="d" />
-            </svg>
-          </span>
-          <span class="ov-asset-body">
-            <span class="ov-asset-value">
-              <AnimatedNumber :value="a.count" />
-            </span>
-            <span class="ov-asset-label">{{ a.label }}</span>
-          </span>
-          <svg class="ov-asset-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 6l6 6-6 6" />
-          </svg>
-        </button>
-      </div>
     </div>
   </div>
 </template>

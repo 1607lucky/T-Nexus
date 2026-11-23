@@ -7,7 +7,7 @@
 | 桌面壳 | **Go 1.23+ + Wails v2** | 本机进程、系统托盘/窗口、原生审批弹窗 |
 | UI | **Vue 3 + Element Plus** | 凭证、策略、审批、审计；**不内嵌交互终端** |
 | 持久化 | YAML / JSON（`~/.t-nexus/`） | 结构同时打 `yaml` + `json` tag |
-| 加密 | AES-GCM | 敏感字段加密落盘；后续可升级为 OS Keychain 派生主密钥 |
+| 加密 | AES-GCM + 系统钥匙串 | 敏感字段加密落盘；主密钥由 OS 钥匙串保管（不可用时落盘兜底，恢复后自动迁回） |
 | 远程 | `golang.org/x/crypto/ssh` + SFTP | SSH/SFTP 会话与执行 |
 | 数据库 | 官方/社区 Go driver | MySQL / PostgreSQL / Redis / SQLite |
 | Agent 出口 | **MCP Server**（`go-sdk`；Cursor→HTTP，CLI→stdio） | Streamable HTTP + stdio |

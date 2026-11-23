@@ -343,6 +343,24 @@
               </div>
               <p class="setting-desc">同时运行的流水线数量上限；同一条流水线始终互斥，不会并发堆叠。</p>
             </div>
+            <div class="setting-item">
+              <div class="setting-head">
+                <span class="setting-label">脱敏捕获保留</span>
+                <div class="setting-control">
+                  <el-input-number
+                    v-model="settings.redactionTTLDays"
+                    :min="1"
+                    :max="365"
+                    :step="1"
+                    size="small"
+                    controls-position="right"
+                    @change="saveSettings"
+                  />
+                  <span class="unit">天</span>
+                </div>
+              </div>
+              <p class="setting-desc">出口脱敏命中后加密保留天数，到期清空明文；可在凭据库「出口脱敏捕获」里提前清理。</p>
+            </div>
           </section>
         </el-tab-pane>
       </el-tabs>
@@ -413,6 +431,7 @@ const settings = reactive({
   dailyCallQuota: 0,
   approvalRememberMins: 0,
   pipelineMaxConcurrent: 3,
+  redactionTTLDays: 30,
   // 前端已无通知入口，这两个字段仅随设置原样往返，避免保存时把后端通知开关置零
   notifyBlocked: true,
   notifyPipelineFail: true,
@@ -528,6 +547,7 @@ async function saveSettings() {
     dailyCallQuota: Number(settings.dailyCallQuota) || 0,
     approvalRememberMins: Number(settings.approvalRememberMins) || 0,
     pipelineMaxConcurrent: Number(settings.pipelineMaxConcurrent) || 1,
+    redactionTTLDays: Number(settings.redactionTTLDays) || 30,
     notifyBlocked: !!settings.notifyBlocked,
     notifyPipelineFail: !!settings.notifyPipelineFail,
   })

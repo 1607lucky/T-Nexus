@@ -511,7 +511,7 @@ func (a *App) PurgeSensitiveItems() (int, error) {
 	if a.mcpSvc == nil {
 		return 0, nil
 	}
-	return a.mcpSvc.ExpireSensitiveVault()
+	return a.mcpSvc.PurgeSensitiveVault()
 }
 
 func (a *App) PromoteSensitiveItem(opts mcp.PromoteSensitiveOpts) (map[string]any, error) {

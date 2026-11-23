@@ -454,6 +454,14 @@ func (s *Service) ExpireSensitiveVault() (int, error) {
 	return s.sensitive.ExpireDue(time.Now())
 }
 
+// PurgeSensitiveVault 清理列表中的过期捕获（先到期标记，再删除 expired 行）
+func (s *Service) PurgeSensitiveVault() (int, error) {
+	if s.sensitive == nil {
+		return 0, nil
+	}
+	return s.sensitive.PurgeExpired(time.Now())
+}
+
 func (s *Service) RevealSensitive(id string) (string, error) {
 	if s.sensitive == nil {
 		return "", fmt.Errorf("敏感库未初始化")

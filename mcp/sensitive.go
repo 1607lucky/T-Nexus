@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -112,6 +113,29 @@ func hashSensitivePlain(plain string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func loadFalsePositiveHashes() map[string]struct{} {
+	out := map[string]struct{}{}
+	root, err := homeDir()
+	if err != nil {
+		return out
+	}
+	b, err := os.ReadFile(join(root, falsePositivesFile))
+	if err != nil {
+		return out
+	}
+	var doc falsePositivesDoc
+	if yaml.Unmarshal(b, &doc) != nil {
+		return out
+	}
+	for _, it := range doc.Items {
+		h := strings.TrimSpace(it.Hash)
+		if h != "" {
+			out[h] = struct{}{}
+		}
+	}
+	return out
+}
+
 func (v *SensitiveVault) Capture(plain, rule, kind, server string, ttlDays int) (SensitiveEntry, error) {
 	plain = strings.TrimSpace(plain)
 	plain = strings.Trim(plain, `"'`)
@@ -120,6 +144,44 @@ func (v *SensitiveVault) Capture(plain, rule, kind, server string, ttlDays int) 
 	}
 	if ttlDays <= 0 {
 		ttlDays = 30
+	}
+	h := hashSensitivePlain(plain)
+	// 标过假阳性的同值不再入库（仍脱敏出口，只是不重复打扰人）
+	if _, skip := loadFalsePositiveHashes()[h]; skip {
+		return SensitiveEntry{}, fmt.Errorf("false positive")
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	_, _ = v.expireDueLocked(time.Now())
+	server = strings.TrimSpace(server)
+	var reuse *SensitiveEntry
+	for i := range v.items {
+		it := &v.items[i]
+		if it.Hash != h {
+			continue
+		}
+		st := it.Status
+		if st == "" {
+			st = SensitiveStatusActive
+		}
+		// 库内已标假阳性的同值同样跳过
+		if st == SensitiveStatusDiscarded {
+			return SensitiveEntry{}, fmt.Errorf("false positive")
+		}
+		if reuse == nil && st == SensitiveStatusActive && len(it.Secrets) > 0 {
+			reuse = it
+		}
+	}
+	if reuse != nil {
+		changed := false
+		if reuse.Server == "" && server != "" {
+			reuse.Server = server
+			changed = true
+		}
+		if changed {
+			_ = v.saveLocked()
+		}
+		return *reuse, nil
 	}
 	enc, err := encryptMap(map[string]string{"value": plain})
 	if err != nil {
@@ -131,15 +193,13 @@ func (v *SensitiveVault) Capture(plain, rule, kind, server string, ttlDays int) 
 		Rule:      rule,
 		Kind:      kind,
 		Label:     rule,
-		Server:    strings.TrimSpace(server),
+		Server:    server,
 		Status:    SensitiveStatusActive,
-		Hash:      hashSensitivePlain(plain),
+		Hash:      h,
 		Secrets:   enc,
 		CreatedAt: now.Format(time.RFC3339),
 		ExpiresAt: now.Add(time.Duration(ttlDays) * 24 * time.Hour).Format(time.RFC3339),
 	}
-	v.mu.Lock()
-	defer v.mu.Unlock()
 	v.items = append(v.items, ent)
 	if err := v.saveLocked(); err != nil {
 		v.items = v.items[:len(v.items)-1]
@@ -304,30 +364,93 @@ func (v *SensitiveVault) expireDueLocked(now time.Time) (int, error) {
 	return n, v.saveLocked()
 }
 
+// PurgeExpired 先把到期项标为 expired，再删除所有已过期条目（明文本就已清空，仅清列表噪音）。
+func (v *SensitiveVault) PurgeExpired(now time.Time) (int, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if _, err := v.expireDueLocked(now); err != nil {
+		return 0, err
+	}
+	kept := v.items[:0]
+	removed := 0
+	for _, it := range v.items {
+		st := it.Status
+		if st == "" {
+			st = SensitiveStatusActive
+		}
+		if st == SensitiveStatusExpired {
+			removed++
+			continue
+		}
+		kept = append(kept, it)
+	}
+	if removed == 0 {
+		return 0, nil
+	}
+	v.items = kept
+	if err := v.saveLocked(); err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
+func sensitiveStatusRank(status string) int {
+	switch status {
+	case SensitiveStatusActive, "":
+		return 0
+	case SensitiveStatusExpired:
+		return 1
+	case SensitiveStatusDiscarded:
+		return 2
+	default:
+		return 3
+	}
+}
+
 func (v *SensitiveVault) ListMeta() []map[string]any {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	_, _ = v.expireDueLocked(time.Now())
-	out := make([]map[string]any, 0, len(v.items))
+	type row struct {
+		m   map[string]any
+		rank int
+		created time.Time
+	}
+	rows := make([]row, 0, len(v.items))
 	for _, it := range v.items {
 		status := it.Status
 		if status == "" {
 			status = SensitiveStatusActive
 		}
-		out = append(out, map[string]any{
-			"id":        it.ID,
-			"rule":      it.Rule,
-			"kind":      it.Kind,
-			"label":     it.Label,
-			"server":    it.Server,
-			"auditId":   it.AuditID,
-			"status":    status,
-			"hash":      it.Hash,
-			"hasValue":  len(it.Secrets) > 0,
-			"createdAt": it.CreatedAt,
-			"expiresAt": it.ExpiresAt,
-			"expiredAt": it.ExpiredAt,
+		created, _ := parseEntryTime(it.CreatedAt)
+		rows = append(rows, row{
+			rank: sensitiveStatusRank(status),
+			created: created,
+			m: map[string]any{
+				"id":        it.ID,
+				"rule":      it.Rule,
+				"kind":      it.Kind,
+				"label":     it.Label,
+				"server":    it.Server,
+				"auditId":   it.AuditID,
+				"status":    status,
+				"hash":      it.Hash,
+				"hasValue":  len(it.Secrets) > 0,
+				"createdAt": it.CreatedAt,
+				"expiresAt": it.ExpiresAt,
+				"expiredAt": it.ExpiredAt,
+			},
 		})
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].rank != rows[j].rank {
+			return rows[i].rank < rows[j].rank
+		}
+		return rows[i].created.After(rows[j].created)
+	})
+	out := make([]map[string]any, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.m)
 	}
 	return out
 }

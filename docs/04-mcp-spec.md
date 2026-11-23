@@ -163,8 +163,8 @@ Token 不可见目标 → `[denied]`（如「该 Token 不可见服务器 xxx」
 
 工具风险分类（`toolKinds`）：
 
-- **meta**：`list_servers`、`get_skill`、`evaluate_skills`、`recall_experience`、`list_installed_services`…  
-- **readonly**：`system_info`、`disk_usage`、`port_check`、`service_status`、`tail_log`、`sftp_list`、`sftp_read`、`cert_list`…  
+- **meta**：`list_servers`、`get_skill`、`evaluate_skills`、`list_installed_services`…  
+- **readonly**：`system_info`、`disk_usage`、`port_check`、`service_status`、`tail_log`、`sftp_list`、`sftp_read`…  
 - **mutating**：`ssh_exec*`、`sftp_write`/`upload`、Vault/安装类…  
 
 ### 3.1 发现与只读
@@ -177,7 +177,6 @@ Token 不可见目标 → `[denied]`（如「该 Token 不可见服务器 xxx」
 | `port_check` | 端口 | readonly |
 | `service_status` | 服务状态 | readonly |
 | `tail_log` | 日志尾 | readonly |
-| `cert_list` | 证书列表 | readonly |
 | `sftp_list` / `sftp_read` | 列目录 / 读小文件 | readonly |
 
 ### 3.2 执行与写入
@@ -253,7 +252,6 @@ SQLite：`database` 字段为本地文件路径；结构探查走 `sqlite_master
 | 工具 | kind |
 |------|------|
 | `evaluate_skills` / `get_skill` | meta |
-| `recall_experience`（可选） | meta |
 
 详见 [05-skills.md](05-skills.md)。用户 Skills 目录：`~/.t-nexus/mcp/skills-user/`。
 
