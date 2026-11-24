@@ -4,7 +4,7 @@
       <div class="head-row">
         <div>
           <h2 class="hub-main-title">内置 AI</h2>
-          <p class="page-desc">本机对话助手 · 工具调用走策略与审批 · 密钥与会话加密落盘</p>
+          <p class="page-desc">本机对话助手 · 工具走策略与审批 · 密钥加密落盘</p>
         </div>
         <div class="head-actions">
           <span v-if="quotaLabel" class="ai-quota-chip">{{ quotaLabel }}</span>
@@ -160,7 +160,7 @@
               <el-button size="small" plain :disabled="!activeId" @click="goSettings">模型</el-button>
             </div>
             <div v-if="!settings.enabled" class="ai-banner">
-              尚未启用。请先到「模型设置」配置接口并开启。
+              尚未启用。请先到「模型设置」配置接口并开启。外部编辑器仍走「MCP 接入」。
               <el-button link type="primary" @click="panel = 'settings'">去设置</el-button>
             </div>
             <div v-else-if="activeSession?.truncated" class="ai-banner warn">

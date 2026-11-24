@@ -4,7 +4,7 @@
       <div class="head-row">
         <div>
           <h2 class="hub-main-title">数据库</h2>
-          <p class="page-desc">登记别名与连接；密码加密落盘。AI 只用 db 别名，MCP 永不回传明文</p>
+          <p class="page-desc">别名 + 连接加密落盘 · AI 只认库别名</p>
         </div>
         <div class="head-actions">
           <el-button size="small" :disabled="!selectedAliases.length" @click="tplOpen = true">策略模板 ({{ selectedAliases.length }})</el-button>
@@ -287,7 +287,7 @@ function blankForm() {
     password: '',
     database: '',
     sslMode: 'disable',
-    aiPolicy: 'disabled',
+    aiPolicy: 'approval',
     aiAllowlistText: '',
     hasPassword: false,
   }
@@ -303,7 +303,7 @@ const { dialogOpen, editing, originalAlias, form, resetForm, openCreate, openEdi
     user: row.user || '',
     database: row.database || '',
     sslMode: row.sslMode || 'disable',
-    aiPolicy: row.aiPolicy || 'disabled',
+    aiPolicy: row.aiPolicy || 'approval',
     aiAllowlistText: allowlistToText(row.aiAllowlist),
     hasPassword: !!row.hasPassword,
     password: displaySecret(!!row.hasPassword),
@@ -443,7 +443,7 @@ function existingPerms(alias) {
 }
 
 function payload() {
-  const policy = form.aiPolicy || 'disabled'
+  const policy = form.aiPolicy || 'approval'
   const alias = form.alias.trim()
   const lookupAlias = editing.value ? (originalAlias.value || alias) : alias
   const allowed = form.engine === 'redis' ? new Set(redisValues) : new Set(sqlAllValues)
@@ -514,7 +514,7 @@ async function savePerms() {
       password: '',
       database: row.database || '',
       sslMode: row.sslMode || 'disable',
-      aiPolicy: row.aiPolicy || 'disabled',
+      aiPolicy: row.aiPolicy || 'approval',
       aiAllowlist: row.aiAllowlist || [],
       aiPermissions: perms,
     })

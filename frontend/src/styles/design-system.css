@@ -143,8 +143,10 @@ html.dark {
   --shadow-lg: 0 28px 70px oklch(0% 0 0 / 0.62);
   --shadow-pop: 0 16px 40px oklch(0% 0 0 / 0.5), 0 2px 8px oklch(0% 0 0 / 0.35);
   --inner-highlight: inset 0 1px 0 oklch(100% 0 0 / 0.045);
-  --card-border: var(--hairline);
-  --card-shadow: var(--inner-highlight);
+  /* 暗色下抬高卡片边与底，避免表格/卡片融进背景 */
+  --card-border: color-mix(in oklch, var(--border-strong) 72%, transparent);
+  --card-shadow: var(--inner-highlight), 0 1px 0 oklch(100% 0 0 / 0.03);
+  --hairline: color-mix(in oklch, var(--border) 88%, transparent);
 }
 
 /* --- 旧命名桥接：业务样式统一使用 --app-* --- */
@@ -324,10 +326,7 @@ html.is-mac-hidden-titlebar .app-topbar { padding-left: max(14px, var(--mac-traf
 }
 .view.active { display: flex; }
 
-/* 页面切换：淡入 + 轻微上移（由 App.vue 触发 class） */
-main.page-anim .view.active > * {
-  animation: tn-page-in var(--dur) var(--ease-out) both;
-}
+/* 页面切换动画：暂不在常驻 v-show 子树上挂 fill-mode:both（WKWebView 易卡透明） */
 @keyframes tn-page-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
@@ -714,12 +713,21 @@ main.page-anim .view.active > * {
 /* ==========================================================================
    长列表性能
    ========================================================================== */
-.page-scroll,
+/* 注意：勿对 .page-scroll 用 content-visibility:auto。
+   页面用 v-show 常驻时，父级曾 display:none，WKWebView（桌面壳）切回可见后
+   常把整块内容当成「跳过绘制」，表现为除概览外其它页空白。 */
 .tn-scroll {
   content-visibility: auto;
   contain-intrinsic-size: auto 520px;
 }
 .app-card { contain: layout style; }
+
+/* 主区多页 v-show 并存：可见页吃满高度，避免切页后高度塌成 0 */
+main.view > .view-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
 
 /* ==========================================================================
    响应式

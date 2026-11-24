@@ -35,7 +35,8 @@ func PrepareSave(in Record, list []Record) (SavePlan, error) {
 		in.Port = 22
 	}
 	if in.AIPolicy == "" {
-		in.AIPolicy = policy.Disabled
+		// 新产品默认：改动需人审，避免「登记即禁用」或误开信任
+		in.AIPolicy = policy.Approval
 	}
 	in.AIPolicy = policy.Normalize(in.AIPolicy)
 

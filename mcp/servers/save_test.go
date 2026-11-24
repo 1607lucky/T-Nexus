@@ -13,6 +13,9 @@ func TestPrepareSave_NewAndRename(t *testing.T) {
 	if plan.Record.Alias != "web" || plan.Record.Port != 22 {
 		t.Fatalf("%+v", plan.Record)
 	}
+	if plan.Record.AIPolicy != "approval" {
+		t.Fatalf("default policy=%q", plan.Record.AIPolicy)
+	}
 	if plan.Renamed || len(plan.List) != 1 {
 		t.Fatalf("plan=%+v", plan)
 	}

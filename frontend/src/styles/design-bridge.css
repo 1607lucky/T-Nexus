@@ -223,6 +223,10 @@ html.dark {
 }
 .el-table::before,
 .el-table__inner-wrapper::before { display: none; }
+html.dark .el-table {
+  --el-table-border-color: color-mix(in oklch, var(--border-strong) 55%, transparent);
+  --el-table-header-bg-color: color-mix(in oklch, var(--surface-2) 80%, transparent);
+}
 .el-table th.el-table__cell {
   background: transparent;
   font-size: var(--fs-micro);

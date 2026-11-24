@@ -88,7 +88,7 @@
 | 备份/导出 | 加密配置 zip 导出/导入（含远程审核等）、提醒、本机自动备份、独立备份页 | ✅ |
 | 多引擎 | Redis、SQLite（同 `db_*` 工具面） | ✅ |
 | SSH 出站代理 | HTTP CONNECT / SOCKS5（设置页） | ✅ |
-| 后续迁移 | `deploy_*` / `web_*` / runbook | 按需延后 |
+| 后续迁移 | `deploy_*` / `web_*` / runbook | 按需延后；发布类场景先用流水线模板 + 人工卡点 |
 | mcp 拆包 | 域逻辑进子包、`Service` 作门面；见 [08-engineering.md](08-engineering.md) | ✅ |
 
 ---

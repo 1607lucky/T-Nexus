@@ -36,7 +36,9 @@
           type="button"
           class="sb-item"
           :class="{ active: activeView === item.id }"
+          :data-label="item.label"
           :title="expanded ? undefined : item.label"
+          :aria-label="item.label"
           :aria-current="activeView === item.id ? 'page' : undefined"
           @click="$emit('change-view', item.id)"
         >
@@ -56,7 +58,9 @@
         type="button"
         class="sb-item"
         :class="{ active: activeView === 'appearance' }"
+        data-label="设置"
         title="设置"
+        aria-label="设置"
         @click="$emit('change-view', 'appearance')"
       >
         <span class="sb-icon">
@@ -67,7 +71,14 @@
         </span>
         <span class="sb-label">设置</span>
       </button>
-      <button type="button" class="sb-item" :title="isDark ? '切换到浅色' : '切换到深色'" @click="toggleTheme">
+      <button
+        type="button"
+        class="sb-item"
+        :data-label="isDark ? '浅色模式' : '深色模式'"
+        :title="isDark ? '切换到浅色' : '切换到深色'"
+        :aria-label="isDark ? '切换到浅色' : '切换到深色'"
+        @click="toggleTheme"
+      >
         <span class="sb-icon">
           <svg v-if="isDark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z" />
@@ -380,6 +391,26 @@ function toggleTheme() {
   width: 2px;
   border-radius: 0 2px 2px 0;
   background: var(--accent);
+}
+/* 收起态悬停浮出中文名，降低只看图标的认知成本 */
+.sidebar:not(.expanded) .sb-item:hover::after,
+.sidebar:not(.expanded) .sb-item:focus-visible::after {
+  content: attr(data-label);
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 40;
+  padding: 5px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  box-shadow: var(--shadow-md);
+  pointer-events: none;
 }
 .sb-icon {
   width: 18px;

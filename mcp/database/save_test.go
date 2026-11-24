@@ -12,7 +12,7 @@ func TestPrepareSave_MySQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Record.Port != 3306 || plan.Record.AIPolicy == "" {
+	if plan.Record.Port != 3306 || plan.Record.AIPolicy != "approval" {
 		t.Fatalf("%+v", plan.Record)
 	}
 }

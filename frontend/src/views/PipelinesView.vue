@@ -6,7 +6,7 @@
         <div class="head-row">
           <div>
             <h2 class="hub-main-title">流水线</h2>
-            <p class="page-desc">阶段串行、阶段内任务并行；支持本机脚本与远程服务器任务，AI 可经 MCP 读写与触发</p>
+            <p class="page-desc">编排多步任务 · 可加人工卡点 · AI 触发走同一套审批</p>
           </div>
           <div class="head-actions">
             <el-tooltip
@@ -23,6 +23,11 @@
                 />
               </div>
             </el-tooltip>
+            <el-button
+              v-if="listTab === 'pipelines' && pipelines.length"
+              size="small"
+              @click="tplOpen = true"
+            >从模板新建</el-button>
             <el-button
               v-if="listTab === 'pipelines'"
               size="small"
@@ -82,10 +87,29 @@
                 </el-input>
                 <span class="pl-hint">{{ filteredPipelines.length }} / {{ pipelines.length }} 条</span>
               </div>
+              <div v-if="!pipelines.length" class="pl-empty-tpl">
+                <p class="pl-empty-title">还没有流水线</p>
+                <p class="pl-empty-desc">从模板快速开始，或空白新建后自己编排阶段。</p>
+                <div class="pl-tpl-grid">
+                  <button
+                    v-for="t in pipelineTemplates"
+                    :key="t.id"
+                    type="button"
+                    class="pl-tpl-card"
+                    :disabled="tplCreating"
+                    @click="createFromTemplate(t)"
+                  >
+                    <strong>{{ t.name }}</strong>
+                    <span>{{ t.desc }}</span>
+                  </button>
+                </div>
+                <el-button size="small" type="primary" plain @click="createPipeline">空白新建</el-button>
+              </div>
               <el-table
+                v-else
                 :data="filteredPipelines"
                 size="small"
-                empty-text="暂无流水线，点击右上角「新建流水线」开始"
+                empty-text="没有符合筛选的流水线"
                 @row-click="openRow"
               >
                 <el-table-column label="名称" min-width="200">
@@ -237,10 +261,67 @@
                     </span>
                   </template>
                 </el-table-column>
+                <el-table-column label="" width="88" fixed="right">
+                  <template #default="{ row }">
+                    <el-button
+                      v-if="row.status === 'failed' || row.status === 'cancelled'"
+                      text
+                      size="small"
+                      type="warning"
+                      @click.stop="openReview(row)"
+                    >复盘</el-button>
+                  </template>
+                </el-table-column>
               </el-table>
             </section>
           </el-tab-pane>
         </el-tabs>
+
+        <el-dialog v-model="tplOpen" title="从模板新建" width="560px" destroy-on-close>
+          <div class="pl-tpl-grid pl-tpl-grid--dialog">
+            <button
+              v-for="t in pipelineTemplates"
+              :key="t.id"
+              type="button"
+              class="pl-tpl-card"
+              :disabled="tplCreating"
+              @click="createFromTemplate(t)"
+            >
+              <strong>{{ t.name }}</strong>
+              <span>{{ t.desc }}</span>
+            </button>
+          </div>
+        </el-dialog>
+
+        <el-drawer v-model="reviewOpen" title="失败复盘" size="420px" destroy-on-close>
+          <div v-if="reviewLoading" class="pl-review-loading">加载中…</div>
+          <div v-else-if="reviewRun" class="pl-review">
+            <p class="pl-review-headline">
+              <el-tag size="small" :type="statusMeta(reviewRun.status).type">{{ statusMeta(reviewRun.status).label }}</el-tag>
+              <span>{{ reviewRun.pipelineName || reviewRun.pipelineId }}</span>
+            </p>
+            <p v-if="reviewRun.error" class="pl-review-err">{{ friendlyError(reviewRun.error) }}</p>
+            <dl class="pl-review-dl">
+              <div><dt>运行</dt><dd class="pl-mono">#{{ String(reviewRun.id || '').slice(-8) }}</dd></div>
+              <div><dt>来源</dt><dd>{{ triggerLabel(reviewRun.trigger) }}</dd></div>
+              <div><dt>开始</dt><dd>{{ fmtTime(reviewRun.startedAt) }}</dd></div>
+              <div><dt>结束</dt><dd>{{ fmtTime(reviewRun.finishedAt) }}</dd></div>
+            </dl>
+            <h4 class="pl-review-h">失败任务</h4>
+            <ul v-if="reviewFailedTasks.length" class="pl-review-tasks">
+              <li v-for="(t, i) in reviewFailedTasks" :key="i">
+                <strong>{{ t.stage }} / {{ t.name }}</strong>
+                <span v-if="t.exitCode != null">退出码 {{ t.exitCode }}</span>
+                <pre v-if="t.tail">{{ t.tail }}</pre>
+              </li>
+            </ul>
+            <p v-else class="pl-muted">未解析到具体任务输出，可打开定义对照错误信息。</p>
+            <div class="pl-review-actions">
+              <el-button size="small" @click="openDefinitionFromReview">打开定义</el-button>
+              <el-button size="small" type="primary" :loading="reviewRerunning" @click="rerunFromReview">再跑一次</el-button>
+            </div>
+          </div>
+        </el-drawer>
       </div>
     </template>
 
@@ -704,6 +785,7 @@ import {
   toEditorModel,
   toSavePayload,
 } from '../utils/pipelineModel'
+import { PIPELINE_TEMPLATES, templateToPipeline } from '../pipeline/templates'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 
@@ -1401,6 +1483,93 @@ function createPipeline() {
   selected.value = { kind: 'pipeline' }
   inspectorOpen.value = true
   mode.value = 'edit'
+}
+
+const pipelineTemplates = PIPELINE_TEMPLATES
+const tplOpen = ref(false)
+const tplCreating = ref(false)
+const reviewOpen = ref(false)
+const reviewLoading = ref(false)
+const reviewRerunning = ref(false)
+const reviewRun = ref(null)
+
+const reviewFailedTasks = computed(() => {
+  const run = reviewRun.value
+  if (!run?.stages) return []
+  const out = []
+  for (const st of run.stages) {
+    for (const t of st.tasks || []) {
+      if (t.status !== 'failed' && t.status !== 'cancelled') continue
+      const raw = String(t.output || t.error || t.stderr || '')
+      const lines = raw.trim().split('\n')
+      const tail = lines.slice(-12).join('\n')
+      out.push({
+        stage: st.name || '',
+        name: t.name || '',
+        exitCode: t.exitCode,
+        tail,
+      })
+    }
+  }
+  return out
+})
+
+async function createFromTemplate(tpl) {
+  if (!tpl || tplCreating.value) return
+  tplCreating.value = true
+  try {
+    const draft = toEditorModel(templateToPipeline(tpl))
+    const saved = await App.SavePipeline(toSavePayload(draft))
+    tplOpen.value = false
+    ElMessage.success(`已从模板创建「${saved.name || tpl.name}」`)
+    await load()
+    await selectPipeline(saved.id, true)
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '从模板创建失败'))
+  } finally {
+    tplCreating.value = false
+  }
+}
+
+async function openReview(row) {
+  reviewOpen.value = true
+  reviewLoading.value = true
+  reviewRun.value = null
+  try {
+    reviewRun.value = await App.GetPipelineRun(row.id)
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '读取运行失败'))
+    reviewOpen.value = false
+  } finally {
+    reviewLoading.value = false
+  }
+}
+
+async function openDefinitionFromReview() {
+  const id = reviewRun.value?.pipelineId
+  if (!id) return
+  reviewOpen.value = false
+  await selectPipeline(id, true)
+}
+
+async function rerunFromReview() {
+  const id = reviewRun.value?.pipelineId
+  if (!id) return
+  reviewRerunning.value = true
+  try {
+    const run = await App.RunPipeline(id)
+    reviewOpen.value = false
+    ElMessage.success('已重新触发运行')
+    await selectPipeline(id, true)
+    currentRun.value = run
+    consoleOpen.value = true
+    if (run.status === 'running' || run.status === 'waiting' || run.status === 'pending') startPolling()
+    await reloadHistory()
+  } catch (e) {
+    ElMessage.error(friendlyError(e, '再跑失败'))
+  } finally {
+    reviewRerunning.value = false
+  }
 }
 
 // 保存前体检：变量名 / 任务环境变量格式有问题时，直接定位到对应输入框
@@ -2189,6 +2358,105 @@ defineExpose({ openTarget })
   flex-wrap: wrap;
   line-height: 1.6;
 }
+.pl-empty-tpl {
+  padding: 28px 20px 32px;
+  text-align: center;
+}
+.pl-empty-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.pl-empty-desc {
+  margin: 6px 0 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pl-tpl-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+.pl-tpl-grid--dialog {
+  margin: 0;
+}
+.pl-tpl-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--hairline, var(--app-border));
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+  text-align: left;
+}
+.pl-tpl-card:hover:not(:disabled) {
+  border-color: color-mix(in oklch, var(--accent) 45%, var(--app-border));
+}
+.pl-tpl-card:disabled { opacity: 0.6; cursor: wait; }
+.pl-tpl-card strong { font-size: 13px; font-weight: 650; }
+.pl-tpl-card span { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.pl-review-loading { padding: 24px; color: var(--muted); }
+.pl-review-headline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pl-review-err {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in oklch, var(--danger) 10%, transparent);
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.pl-review-dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+}
+.pl-review-dl div { display: flex; flex-direction: column; gap: 2px; }
+.pl-review-dl dt { font-size: 11px; color: var(--muted); }
+.pl-review-dl dd { margin: 0; font-size: 12px; }
+.pl-review-h {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.pl-review-tasks {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pl-review-tasks li {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline, var(--app-border));
+}
+.pl-review-tasks strong { display: block; font-size: 12px; margin-bottom: 4px; }
+.pl-review-tasks span { font-size: 11px; color: var(--muted); }
+.pl-review-tasks pre {
+  margin: 8px 0 0;
+  max-height: 160px;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.pl-review-actions { display: flex; gap: 8px; }
 .pl-list-toolbar {
   display: flex;
   align-items: center;

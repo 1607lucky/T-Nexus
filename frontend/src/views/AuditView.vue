@@ -2,7 +2,7 @@
   <div class="view-page">
     <header class="page-head">
       <h2 class="hub-main-title">审计</h2>
-      <p class="page-desc">MCP 调用记录（已脱敏），最新在前</p>
+      <p class="page-desc">调用放行与拦截记录 · 已脱敏 · 最新在前</p>
     </header>
     <div class="page-scroll">
       <div class="toolbar">
@@ -51,8 +51,9 @@
               @click="setStatDays(d)"
             >{{ d === 0 ? '全部' : `近 ${d} 天` }}</button>
           </div>
-          <span class="hint">按决策与工具聚合，统计范围跟随上方天数</span>
+          <span class="hint">{{ governanceHeadline }}</span>
         </div>
+        <p class="gov-brief">{{ governanceBrief }}</p>
         <div class="stat-grid">
           <div class="stat-tile">
             <span class="stat-k">总调用</span>
@@ -101,7 +102,7 @@
             <div class="stat-panel-head"><b>拒绝原因</b><span class="hint">Top 5</span></div>
             <div v-if="stats.topReasons.length" class="bar-list">
               <div v-for="b in stats.topReasons.slice(0, 5)" :key="b.key" class="bar-row">
-                <span class="bar-k" :title="b.key">{{ b.key }}</span>
+                <span class="bar-k" :title="b.key">{{ shortReason(b.key) }}</span>
                 <span class="bar-track"><i class="bar-fill deny" :style="{ width: barWidth(b.count, maxReasonCount) }" /></span>
                 <span class="bar-v">{{ b.count }}</span>
               </div>
@@ -238,6 +239,32 @@ const maxReasonCount = computed(() => Math.max(1, ...(stats.value.topReasons || 
 // 趋势只展示最近 14 天，全量范围的图会挤成一条线
 const trendDays = computed(() => (stats.value.byDay || []).slice(-14))
 const maxDayCount = computed(() => Math.max(1, ...trendDays.value.map((d) => Number(d.count) || 0)))
+const governanceHeadline = computed(() => {
+  const d = Number(stats.value.days) || 0
+  return d > 0 ? `近 ${d} 天聚合 · 给人交差用` : '全部历史聚合 · 给人交差用'
+})
+function shortReason(s, max = 36) {
+  const t = String(s || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (t.length <= max) return t
+  return `${t.slice(0, Math.max(0, max - 1))}…`
+}
+
+const governanceBrief = computed(() => {
+  const a = Number(stats.value.auto) || 0
+  const p = Number(stats.value.approved) || 0
+  const den = Number(stats.value.denied) || 0
+  const b = Number(stats.value.blocked) || 0
+  const total = Number(stats.value.total) || 0
+  if (!total) return '所选范围内暂无调用。'
+  const reason = (stats.value.topReasons || [])[0]?.key
+  const tool = (stats.value.byTool || [])[0]?.key
+  const parts = [`共 ${total} 次：自动 ${a} · 人审放行 ${p} · 拒绝 ${den} · 拦截 ${b}`]
+  if (tool) parts.push(`最常用 ${tool}`)
+  if (reason) parts.push(`主要拒因「${shortReason(reason, 28)}」`)
+  return parts.join(' · ')
+})
 
 const pct = (v) => {
   const t = Number(stats.value.total) || 0
@@ -591,6 +618,12 @@ defineExpose({ load, focusEntry })
   gap: 10px;
 }
 .stat-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gov-brief {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg, var(--app-text));
+}
 .stat-tabs { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--hairline); border-radius: var(--r-md); }
 .stat-tab {
   border: 0;

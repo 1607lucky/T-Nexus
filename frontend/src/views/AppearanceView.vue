@@ -2,10 +2,19 @@
   <div class="view-page">
     <header class="page-head">
       <h2 class="hub-main-title">设置</h2>
-      <p class="page-desc">外观、凭据库、窗口与升级</p>
+      <p class="page-desc">外观与本机偏好 · 远程审核 / 备份在侧栏</p>
+      <nav class="settings-jump" aria-label="设置分组">
+        <button
+          v-for="j in settingsJump"
+          :key="j.id"
+          type="button"
+          class="settings-jump-chip"
+          @click="scrollToSection(j.id)"
+        >{{ j.label }}</button>
+      </nav>
     </header>
-    <div class="page-scroll">
-      <section class="settings-block">
+    <div class="page-scroll" ref="scrollRef">
+      <section id="settings-appearance" class="settings-block">
         <h3 class="section-title">外观</h3>
         <div class="app-card">
           <div class="setting-item">
@@ -62,7 +71,7 @@
         </div>
       </section>
 
-      <section class="settings-block">
+      <section id="settings-vault" class="settings-block">
         <h3 class="section-title">凭据库安全</h3>
         <div class="app-card">
           <div class="setting-item">
@@ -111,7 +120,7 @@
         </div>
       </section>
 
-      <section class="settings-block">
+      <section id="settings-startup" class="settings-block">
         <h3 class="section-title">启动</h3>
         <div class="app-card">
           <div class="setting-item">
@@ -143,7 +152,7 @@
         </div>
       </section>
 
-      <section class="settings-block">
+      <section id="settings-window" class="settings-block">
         <h3 class="section-title">窗口</h3>
         <div class="app-card">
           <div class="setting-item">
@@ -161,7 +170,7 @@
         </div>
       </section>
 
-      <section class="settings-block">
+      <section id="settings-update" class="settings-block">
         <h3 class="section-title">应用升级</h3>
         <div class="app-card">
           <div class="setting-item">
@@ -236,7 +245,7 @@
 
 
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
 import { useTheme } from '../composables/useTheme'
@@ -248,6 +257,23 @@ const props = defineProps({ active: { type: Boolean, default: false } })
 const { isDark, loadTheme, saveTheme, themeMode, uiAccent, uiFontFamily, uiFontSize } = useTheme()
 const accents = UI_ACCENTS
 const fonts = UI_FONTS
+
+const scrollRef = ref(null)
+const settingsJump = [
+  { id: 'settings-appearance', label: '外观' },
+  { id: 'settings-vault', label: '凭据库' },
+  { id: 'settings-startup', label: '启动' },
+  { id: 'settings-window', label: '窗口' },
+  { id: 'settings-update', label: '升级' },
+]
+
+function scrollToSection(id) {
+  nextTick(() => {
+    const root = scrollRef.value
+    const el = root?.querySelector?.(`#${id}`) || document.getElementById(id)
+    el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+  })
+}
 
 const form = reactive({
   mode: 'light',
@@ -659,6 +685,29 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 22px;
+}
+.settings-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.settings-jump-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  color: var(--fg-2);
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.settings-jump-chip:hover {
+  border-color: color-mix(in oklch, var(--accent) 40%, var(--hairline));
+  color: var(--accent);
+  background: color-mix(in oklch, var(--accent) 10%, transparent);
 }
 .settings-block {
   display: flex;

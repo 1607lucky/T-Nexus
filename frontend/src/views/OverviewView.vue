@@ -33,14 +33,46 @@
         </div>
       </div>
 
+      <section v-if="showSetup" class="app-card ov-setup">
+        <div class="section-head">
+          <div>
+            <h3 class="block-label">开始使用</h3>
+            <p class="section-hint">约 5 分钟：登记资产 → 确认策略 → 接入 → 试一次只读</p>
+          </div>
+          <button type="button" class="ov-link" @click="dismissSetup">稍后再说</button>
+        </div>
+        <ol class="ov-setup-list">
+          <li v-for="step in setupSteps" :key="step.id" class="ov-setup-item" :class="{ done: step.done }">
+            <span class="ov-setup-mark" aria-hidden="true">{{ step.done ? '✓' : step.n }}</span>
+            <div class="ov-setup-body">
+              <strong>{{ step.title }}</strong>
+              <p>{{ step.hint }}</p>
+            </div>
+            <button v-if="!step.done && step.nav" type="button" class="btn btn-sm btn-soft" @click="go(step.nav)">
+              {{ step.cta }}
+            </button>
+          </li>
+        </ol>
+      </section>
+
+      <section v-if="urgentApproval" class="ov-urgent" :class="{ danger: urgentApproval.isDanger }">
+        <div class="ov-urgent-text">
+          <strong>最紧急待审</strong>
+          <span :title="urgentApproval.summary">{{ urgentApproval.summary }}</span>
+        </div>
+        <span class="ov-urgent-meta">{{ urgentApproval.leftText }}</span>
+        <button type="button" class="btn btn-sm btn-soft" @click="openApproval(urgentApproval)">去处理</button>
+        <button type="button" class="btn btn-sm btn-ghost" @click="go('approvals')">全部</button>
+      </section>
+
       <section class="app-card ov-today">
         <div class="section-head">
           <div>
             <h3 class="block-label">今日动作</h3>
-            <p class="section-hint">{{ digest.date || '今天' }} · 审批 / 流水线 / 调用</p>
+            <p class="section-hint">{{ digest.date || '今天' }} · 先看待办，再扫结果</p>
           </div>
         </div>
-        <div class="ov-today-grid">
+        <div class="ov-today-grid" :class="{ 'ov-today-grid--duty': focusDuty }">
           <button type="button" class="ov-today-cell" @click="go('approvals')">
             <strong>{{ digest.approvalsPending || 0 }}</strong>
             <span>待审批</span>
@@ -57,18 +89,19 @@
             <strong>{{ digest.pipelineFailed || 0 }}</strong>
             <span>流水线失败</span>
           </button>
-          <div class="ov-today-cell">
+          <div v-if="!focusDuty" class="ov-today-cell">
             <strong>{{ digest.mcpCalls || 0 }}</strong>
             <span>MCP 调用</span>
           </div>
-          <button type="button" class="ov-today-cell" @click="go('audit')">
+          <button v-if="!focusDuty" type="button" class="ov-today-cell" @click="go('audit')">
             <strong>{{ digest.configChanges || 0 }}</strong>
             <span>配置变更</span>
           </button>
         </div>
       </section>
 
-      <div class="ov-kpis tn-stagger">
+      <!-- 有待审时收起重复 KPI，把注意力留给紧急条与今日动作 -->
+      <div v-if="!focusDuty" class="ov-kpis tn-stagger">
         <StatCard
           label="MCP 工具"
           :value="status.toolCount || 0"
@@ -135,7 +168,7 @@
         </StatCard>
       </div>
 
-      <div class="ov-assets tn-stagger">
+      <div v-if="!focusDuty" class="ov-assets tn-stagger">
         <button v-for="a in assets" :key="a.id" type="button" class="ov-asset" @click="go(a.view)">
           <span class="ov-asset-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -154,8 +187,38 @@
         </button>
       </div>
 
+      <section class="app-card ov-gov" :class="{ 'ov-gov--compact': focusDuty }">
+        <div class="section-head">
+          <div>
+            <h3 class="block-label">近 7 日治理</h3>
+            <p class="section-hint">{{ governanceHeadline }}</p>
+          </div>
+          <button type="button" class="ov-link" @click="go('audit')">审计详情</button>
+        </div>
+        <div v-if="!focusDuty" class="ov-gov-grid">
+          <div v-for="m in metrics" :key="m.label" class="ov-gov-cell">
+            <strong><AnimatedNumber :value="m.value" /></strong>
+            <span>{{ m.label }}</span>
+          </div>
+        </div>
+        <div class="ov-gov-tops" v-if="!focusDuty && (topTools.length || topReasons.length)">
+          <div v-if="topTools.length" class="ov-gov-col">
+            <h4>高频工具</h4>
+            <ul>
+              <li v-for="t in topTools" :key="t.key"><span :title="t.key">{{ shortText(t.key) }}</span><em>{{ t.count }}</em></li>
+            </ul>
+          </div>
+          <div v-if="topReasons.length" class="ov-gov-col">
+            <h4>主要拒因</h4>
+            <ul>
+              <li v-for="t in topReasons" :key="t.key"><span :title="t.key">{{ shortText(t.key, 42) }}</span><em>{{ t.count }}</em></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
       <div class="ov-cols">
-        <section class="app-card ov-trend">
+        <section v-if="!focusDuty" class="app-card ov-trend">
           <div class="section-head">
             <div>
               <h3 class="block-label">调用趋势</h3>
@@ -180,7 +243,7 @@
           </div>
         </section>
 
-        <section class="app-card ov-service">
+        <section class="app-card ov-service" :class="{ 'ov-service--full': focusDuty }">
           <div class="section-head">
             <div>
               <h3 class="block-label">服务状态</h3>
@@ -288,10 +351,7 @@
               <button type="button" class="ov-row ov-row--approval" :class="{ danger: a.isDanger }" @click="openApproval(a)">
                 <span class="ov-row-main">
                   <span class="ov-row-title mono">{{ a.tool }}</span>
-                  <span class="ov-row-sub">
-                    <template v-if="a.server">@{{ a.server }} · </template>
-                    {{ a.summary || a.preview || '等待确认' }}
-                  </span>
+                  <span class="ov-row-sub">{{ a.summary || a.preview || '等待确认' }}</span>
                 </span>
                 <span class="ov-left mono" :class="{ urgent: a.leftSecs < 60 }">{{ a.leftText }}</span>
               </button>
@@ -408,6 +468,9 @@ const configChanges = ref([])
 const healthIssues = ref([])
 const backupDue = ref(false)
 const backupHint = ref('')
+const clients = ref([])
+const SETUP_KEY = 'tn-setup-dismissed'
+const setupDismissed = ref(typeof localStorage !== 'undefined' && localStorage.getItem(SETUP_KEY) === '1')
 
 // 备份横幅与迁移自检去重，避免「尚未做过加密配置备份」出现两次
 const alertRows = computed(() => {
@@ -482,6 +545,94 @@ const metrics = computed(() => [
   { label: '拦截', value: Number(stats.value?.blocked) || 0 },
 ])
 
+const topTools = computed(() => (stats.value?.byTool || []).slice(0, 3))
+const topReasons = computed(() => (stats.value?.topReasons || []).slice(0, 3))
+const focusDuty = computed(() => (approvals.value?.length || 0) > 0)
+const governanceHeadline = computed(() => {
+  const a = Number(stats.value?.auto) || 0
+  const p = Number(stats.value?.approved) || 0
+  const d = Number(stats.value?.denied) || 0
+  const b = Number(stats.value?.blocked) || 0
+  const total = Number(stats.value?.total) || a + p + d + b
+  if (!total) return '近 7 日暂无调用记录'
+  return `共 ${total} 次：自动 ${a} · 人审放行 ${p} · 拒绝 ${d} · 拦截 ${b}`
+})
+
+function shortText(s, max = 28) {
+  const t = String(s || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (t.length <= max) return t
+  return `${t.slice(0, Math.max(0, max - 1))}…`
+}
+
+const setupSteps = computed(() => {
+  const hasAsset = (servers.value?.length || 0) + (databases.value?.length || 0) > 0
+  const linked = (clients.value || []).some((c) => c.linked) || (status.value?.tokenCount || 0) > 0
+  const tried =
+    (Number(digest.value?.mcpCalls) || 0) > 0 ||
+    (Number(stats.value?.total) || 0) > 0 ||
+    (auditRows.value || []).some((e) => ['nexus_ping', 'list_servers', 'list_databases'].includes(e.tool))
+  return [
+    {
+      id: 'asset',
+      n: 1,
+      done: hasAsset,
+      title: '登记一台服务器或数据库',
+      hint: '只用别名对外；密码留在本机加密库。',
+      nav: 'servers',
+      cta: '去登记',
+    },
+    {
+      id: 'policy',
+      n: 2,
+      done: hasAsset,
+      title: '确认 AI 策略（推荐：审批）',
+      hint: '新建资产默认「改动需人审」；可按机改为只读或信任。',
+      nav: 'servers',
+      cta: '看策略',
+    },
+    {
+      id: 'link',
+      n: 3,
+      done: linked,
+      title: '接入编辑器或签发令牌',
+      hint: '一键写入本机客户端配置，或签发作用域 Token。',
+      nav: 'mcp',
+      cta: '去接入',
+    },
+    {
+      id: 'ping',
+      n: 4,
+      done: tried,
+      title: '试一次只读调用',
+      hint: '在编辑器里调用探测或列服务器，确认链路通。',
+      nav: 'mcp',
+      cta: '看接入',
+    },
+  ]
+})
+const setupAllDone = computed(() => setupSteps.value.every((s) => s.done))
+const showSetup = computed(() => loaded.value && !setupDismissed.value && !setupAllDone.value)
+
+function dismissSetup() {
+  setupDismissed.value = true
+  try {
+    localStorage.setItem(SETUP_KEY, '1')
+  } catch {
+    /* ignore */
+  }
+}
+
+function impactSummary(a) {
+  const tool = a.toolDesc || a.tool || '工具'
+  const target = a.server || a.target || ''
+  const intent = String(a.intent || '').trim().split('\n')[0]
+  const why = intent || a.reason || (a.isDanger ? '高风险操作' : '待确认')
+  const miss = !String(a.intent || '').trim() ? ' · 缺 intent' : ''
+  return [tool, target, why].filter(Boolean).join(' · ') + miss
+}
+
 // 审批倒计时用本地时钟重算，避免服务端剩余秒数过期
 const nowTick = ref(Date.now())
 let tickTimer = 0
@@ -497,8 +648,28 @@ const approvalRows = computed(() => {
       ...a,
       leftSecs,
       leftText: leftSecs > 0 ? `${m}:${s}` : '过期',
+      summary: impactSummary(a),
     }
   })
+})
+
+const urgentApproval = computed(() => {
+  nowTick.value
+  const list = (approvals.value || [])
+    .map((a) => {
+      const end = Date.parse(a.expiresAt || '')
+      const leftSecs = Number.isFinite(end) ? Math.max(0, Math.round((end - nowTick.value) / 1000)) : Number.MAX_SAFE_INTEGER
+      return { ...a, leftSecs, summary: impactSummary(a) }
+    })
+    .sort((x, y) => x.leftSecs - y.leftSecs)
+  const top = list[0]
+  if (!top) return null
+  const m = Math.floor(top.leftSecs / 60)
+  const s = String(top.leftSecs % 60).padStart(2, '0')
+  return {
+    ...top,
+    leftText: top.leftSecs > 0 ? `剩余 ${m}:${s}` : '已到期',
+  }
 })
 
 const RUN_META = {
@@ -586,6 +757,7 @@ async function loadAll() {
     App.ListConfigChanges(8),
     App.CheckMigrationHealth(),
     App.GetBackupStatus(),
+    App.ListMCPClients(),
   ])
   status.value = pick(results[0], {}) || {}
   stats.value = pick(results[1], {}) || {}
@@ -605,6 +777,7 @@ async function loadAll() {
   const backup = pick(results[14], {}) || {}
   backupDue.value = !!backup.due
   backupHint.value = backup.hint || ''
+  clients.value = pick(results[15], []) || []
   nowTick.value = Date.now()
   loaded.value = true
   loading.value = false
@@ -714,6 +887,124 @@ defineExpose({ refresh: loadAll })
 .spinning { animation: ov-spin 0.9s linear infinite; }
 @keyframes ov-spin { to { transform: rotate(360deg); } }
 
+.ov-setup { margin-bottom: var(--sp-3); }
+.ov-setup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ov-setup-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--hairline, var(--app-border));
+}
+.ov-setup-item:last-child { border-bottom: 0; }
+.ov-setup-mark {
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 650;
+  border: 1px solid var(--app-border);
+  color: var(--muted);
+}
+.ov-setup-item.done .ov-setup-mark {
+  border-color: color-mix(in oklch, var(--accent) 45%, var(--app-border));
+  color: var(--accent);
+  background: color-mix(in oklch, var(--accent) 12%, transparent);
+}
+.ov-setup-body { flex: 1; min-width: 0; }
+.ov-setup-body strong { display: block; font-size: 13px; font-weight: 600; }
+.ov-setup-body p { margin: 2px 0 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.ov-setup-item.done .ov-setup-body strong { color: var(--muted); }
+
+.ov-urgent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--sp-3);
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklch, var(--warning, #c90) 40%, var(--app-border));
+  background: color-mix(in oklch, var(--warning, #c90) 10%, transparent);
+  text-align: left;
+  width: 100%;
+  color: inherit;
+}
+.ov-urgent.danger {
+  border-color: color-mix(in oklch, var(--danger) 42%, var(--app-border));
+  background: color-mix(in oklch, var(--danger) 10%, transparent);
+}
+.ov-urgent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ov-urgent-text strong { font-size: 12px; color: var(--muted); font-weight: 600; }
+.ov-urgent-text span {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-urgent-meta {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--warning, #b78103);
+}
+.ov-urgent.danger .ov-urgent-meta { color: var(--danger); }
+
+.ov-gov { margin-bottom: var(--sp-3); }
+.ov-gov--compact { padding-top: 14px; padding-bottom: 14px; }
+.ov-gov--compact .section-head { margin-bottom: 0; }
+.ov-service--full { grid-column: 1 / -1; }
+.ov-gov-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.ov-gov-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline, var(--app-border));
+}
+.ov-gov-cell strong { font-size: 18px; font-variant-numeric: tabular-nums; font-weight: 650; }
+.ov-gov-cell span { font-size: 12px; color: var(--muted); }
+.ov-gov-tops {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.ov-gov-col h4 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ov-gov-col ul { list-style: none; margin: 0; padding: 0; }
+.ov-gov-col li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+.ov-gov-col li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ov-gov-col li em { font-style: normal; color: var(--muted); font-variant-numeric: tabular-nums; }
+
 .ov-alerts {
   display: flex;
   flex-direction: column;
@@ -740,6 +1031,12 @@ defineExpose({ refresh: loadAll })
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 8px;
+}
+.ov-today-grid--duty {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.ov-today-grid--duty {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .ov-today-cell {
   display: flex;
@@ -786,6 +1083,7 @@ defineExpose({ refresh: loadAll })
 }
 @media (max-width: 1100px) {
   .ov-today-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ov-today-grid--duty { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ---- 双列 ---- */

@@ -4,7 +4,7 @@
       <div class="head-row">
         <div>
           <h2 class="hub-main-title">服务器</h2>
-          <p class="page-desc">登记别名、凭证、出站代理与 AI 策略；密码加密落盘，MCP 永不回传明文</p>
+          <p class="page-desc">别名 + 凭证加密落盘 · 可配代理与 AI 策略</p>
         </div>
         <div class="head-actions">
           <el-button size="small" :disabled="!selectedAliases.length" @click="tplOpen = true">策略模板 ({{ selectedAliases.length }})</el-button>
@@ -337,7 +337,7 @@ const policyForm = reactive({
   user: '',
   keyFile: '',
   os: '',
-  aiPolicy: 'disabled',
+  aiPolicy: 'approval',
   aiAllowSudo: false,
   aiAllowlistText: '',
 })
@@ -381,7 +381,7 @@ function blankForm() {
     password: '',
     keyFile: '',
     keyPassphrase: '',
-    aiPolicy: 'disabled',
+    aiPolicy: 'approval',
     aiAllowSudo: false,
     aiAllowlistText: '',
     hasPassword: false,
@@ -409,7 +409,7 @@ const { dialogOpen, editing, originalAlias, form, resetForm, openCreate, openEdi
       port: row.port || 22,
       user: row.user || '',
       keyFile: row.keyFile || '',
-      aiPolicy: row.aiPolicy || 'disabled',
+      aiPolicy: row.aiPolicy || 'approval',
       aiAllowSudo: !!row.aiAllowSudo,
       aiAllowlistText: allowlistToText(row.aiAllowlist),
       hasPassword,
@@ -439,7 +439,7 @@ function proxyPayload() {
 }
 
 function serverPayload(extra = {}) {
-  const policy = form.aiPolicy || 'disabled'
+  const policy = form.aiPolicy || 'approval'
   return {
     alias: form.alias.trim(),
     previousAlias: editing.value ? originalAlias.value : '',
@@ -479,7 +479,7 @@ function openPolicy(row) {
     user: row.user || '',
     keyFile: row.keyFile || '',
     os: row.os || '',
-    aiPolicy: row.aiPolicy || 'disabled',
+    aiPolicy: row.aiPolicy || 'approval',
     aiAllowSudo: !!row.aiAllowSudo,
     aiAllowlistText: allowlistToText(row.aiAllowlist),
   })
@@ -489,7 +489,7 @@ function openPolicy(row) {
 async function savePolicy() {
   policySaving.value = true
   try {
-    const policy = policyForm.aiPolicy || 'disabled'
+    const policy = policyForm.aiPolicy || 'approval'
     await App.SaveServer({
       alias: policyForm.alias,
       host: policyForm.host,

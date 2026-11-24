@@ -4,7 +4,7 @@
       <div class="head-row">
         <div class="head-title">
           <h2 class="hub-main-title">MCP 接入</h2>
-          <p class="page-desc">启用本机 MCP、接入 AI 客户端、签发 Scoped Token</p>
+          <p class="page-desc">先接客户端，再按需管令牌与策略 · 与「内置 AI」可同时用</p>
         </div>
         <div class="head-status">
           <span class="status-pill" :class="{ on: status.online }">
@@ -48,12 +48,12 @@
 
       <el-tabs v-model="activeTab" class="mcp-tabs">
         <!-- 客户端接入：一键写入配置 + 手动片段 -->
-        <el-tab-pane label="客户端接入" name="clients">
+        <el-tab-pane label="一键接入" name="clients">
           <section class="app-card">
             <div class="section-bar">
               <div>
-                <h3 class="block-label" style="margin:0">一键接入 AI 客户端</h3>
-                <p class="section-hint" style="margin:4px 0 0">检测到已安装的客户端会优先推荐；接入时自动签发 scoped token 并写入配置。</p>
+                <h3 class="block-label" style="margin:0">接入编辑器</h3>
+                <p class="section-hint" style="margin:4px 0 0">优先显示本机已安装的客户端；写入配置并签发令牌。本机对话用侧栏「内置 AI」。</p>
               </div>
             </div>
             <div class="client-grid">
@@ -254,7 +254,7 @@
         </el-tab-pane>
 
         <!-- 策略与护栏：按「策略 / 限制」分卡片 -->
-        <el-tab-pane label="策略与护栏" name="guardrails">
+        <el-tab-pane label="策略与配额" name="guardrails">
           <section class="app-card">
             <h3 class="block-label">AI 全局策略</h3>
             <div class="setting-item">

@@ -4,7 +4,7 @@
       <div class="head-row">
         <div>
           <h2 class="hub-main-title">审批</h2>
-          <p class="page-desc">AI 操作待人确认 · 超时自动拒绝 · 拒绝可填批注</p>
+          <p class="page-desc">{{ dutyLine }}</p>
         </div>
         <div class="head-actions" v-if="items.length">
           <el-button size="small" type="primary" plain :disabled="!selectedIds.length" @click="batchDecide(true)">
@@ -29,6 +29,9 @@
       </div>
 
       <section v-else class="app-card">
+        <div v-if="dutyChips.length" class="duty-bar">
+          <span v-for="h in dutyChips" :key="h" class="duty-chip" :class="{ warn: h.includes('超时') || h.includes('高风险'), muted: h.includes('intent') }">{{ h }}</span>
+        </div>
         <div class="panel-head">
           <h3 class="block-label">
             待审批 <span class="count-chip">{{ filteredItems.length }}</span>
@@ -77,28 +80,19 @@
           :row-class-name="rowClass"
         >
           <el-table-column type="selection" width="40" />
-          <el-table-column label="风险" width="88">
+          <el-table-column label="风险" width="78">
             <template #default="{ row }">
               <span v-if="row.isDanger" class="badge danger">高风险</span>
               <span v-else class="badge">普通</span>
             </template>
           </el-table-column>
-          <el-table-column prop="tool" label="工具" width="120" />
-          <el-table-column label="来源" width="100" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.source || 'MCP' }}</template>
-          </el-table-column>
-          <el-table-column label="目的 intent" min-width="160" show-overflow-tooltip>
+          <el-table-column label="影响面" min-width="280" show-overflow-tooltip>
             <template #default="{ row }">
-              <span v-if="row.intent" class="intent-cell">{{ row.intent }}</span>
-              <span v-else class="intent-missing">未填写</span>
+              <span :class="{ 'intent-missing': !row.intent }">{{ impactOf(row) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="说明" min-width="120" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.toolDesc || row.reason || '—' }}</template>
-          </el-table-column>
-          <el-table-column prop="server" label="目标" width="110" show-overflow-tooltip />
-          <el-table-column label="摘要" min-width="180" show-overflow-tooltip>
-            <template #default="{ row }">{{ row.summary || row.preview }}</template>
+          <el-table-column label="来源" width="96" show-overflow-tooltip>
+            <template #default="{ row }">{{ row.source || 'MCP' }}</template>
           </el-table-column>
           <el-table-column label="剩余" width="80">
             <template #default="{ row }">
@@ -127,6 +121,7 @@
           <div><span class="mk">目标</span><code>{{ current.server || '—' }}</code></div>
           <div><span class="mk">来源</span>{{ current.source || 'MCP' }}</div>
         </div>
+        <p class="impact-line">{{ impactOf(current) }}</p>
         <div class="intent-banner" :class="{ missing: !current.intent }">
           <span class="intent-label">目的 intent</span>
           <span class="intent-text">{{ current.intent || '（未填写 — 改动型应被拒绝）' }}</span>
@@ -285,7 +280,7 @@ const hasFilter = computed(
 
 const filteredItems = computed(() => {
   const kw = filterText.value.trim().toLowerCase()
-  return (items.value || []).filter((r) => {
+  const list = (items.value || []).filter((r) => {
     if (filterRisk.value === 'danger' && !r.isDanger) return false
     if (filterRisk.value === 'nointent' && r.intent) return false
     if (filterRisk.value === 'intent' && !r.intent) return false
@@ -304,6 +299,54 @@ const filteredItems = computed(() => {
     }
     return true
   })
+  // 高风险优先，其次剩余时间短的靠前
+  nowMs.value
+  return list.slice().sort((a, b) => {
+    const da = a.isDanger ? 0 : 1
+    const db = b.isDanger ? 0 : 1
+    if (da !== db) return da - db
+    return remainOf(a) - remainOf(b)
+  })
+})
+
+function impactOf(row) {
+  const tool = row?.toolDesc || row?.tool || '工具'
+  const target = row?.server || ''
+  const intent = String(row?.intent || '')
+    .trim()
+    .split('\n')[0]
+  const why = intent || row?.reason || (row?.isDanger ? '高风险操作' : '待确认')
+  const miss = !String(row?.intent || '').trim() ? ' · 缺 intent' : ''
+  return [tool, target, why].filter(Boolean).join(' · ') + miss
+}
+
+// 页头已含条数；chips 只标关键信号，避免与 dutyLine 重复
+const dutyChips = computed(() => {
+  nowMs.value
+  const list = items.value || []
+  if (!list.length) return []
+  const soon = list.filter((r) => remainOf(r) < 120).length
+  const danger = list.filter((r) => r.isDanger).length
+  const noIntent = list.filter((r) => !String(r.intent || '').trim()).length
+  const out = []
+  if (soon) out.push(`${soon} 条将超时`)
+  if (danger) out.push(`${danger} 条高风险`)
+  if (noIntent) out.push(`${noIntent} 条缺 intent`)
+  return out
+})
+
+const dutyLine = computed(() => {
+  const list = items.value || []
+  if (!list.length) return '待人确认的操作会排在这里 · 超时自动拒绝'
+  nowMs.value
+  const soon = list.filter((r) => remainOf(r) < 120).length
+  const danger = list.filter((r) => r.isDanger).length
+  const tip = danger ? '优先看高风险' : '按剩余时间处理'
+  const parts = [`${list.length} 条待审`]
+  if (soon) parts.push(`${soon} 条将超时`)
+  if (danger) parts.push(`${danger} 条高风险`)
+  parts.push(tip)
+  return parts.join(' · ')
 })
 
 function remainOf(row) {
@@ -636,6 +679,35 @@ defineExpose({ load, focusApproval })
 <style scoped>
 .view-page { height: 100%; display: flex; flex-direction: column; min-height: 0; background: transparent; color: var(--app-text); }
 .page-scroll { flex: 1; overflow: auto; padding: var(--app-space-panel-body); }
+.duty-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.duty-chip {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline, var(--app-border));
+  color: var(--muted);
+  background: color-mix(in oklch, var(--fg) 4%, transparent);
+}
+.duty-chip.warn {
+  border-color: color-mix(in oklch, var(--warning) 40%, var(--hairline));
+  color: var(--warning);
+  background: color-mix(in oklch, var(--warning) 10%, transparent);
+}
+.duty-chip.muted {
+  border-color: color-mix(in oklch, var(--danger) 28%, var(--hairline));
+  color: var(--danger);
+}
+.impact-line {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg);
+}
 .panel-head {
   margin-bottom: 10px;
   display: flex;
