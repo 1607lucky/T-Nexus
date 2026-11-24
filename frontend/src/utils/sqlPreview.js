@@ -536,7 +536,7 @@ function breakShellOperators(src) {
   return out
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
-    .replace(/\n  \n/g, '\n')
+    .replace(/\n {2}\n/g, '\n')
     .trim()
 }
 

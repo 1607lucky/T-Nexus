@@ -8,13 +8,20 @@
 - 若某编辑器需要本地镜像（例如 Cursor 的 `.cursor/rules/*.mdc`），只允许放**简短摘要 + 指向本文件**，完整条文以 `AGENTS.md` 为准，避免多处全文拷贝后漂移。
 - 用户口头约定「写进规则 / 所有 AI 都要遵守」时：默认更新 `AGENTS.md`；需要 Cursor 常驻提醒时可同步加一条指向本文件的 alwaysApply 规则。
 
+## 工程化（摘要）
+
+- 日常自检：`make check`（对齐 CI 的 gofmt/vet/build/race + 工具文档契约 + webstatic）。
+- 开发：`./dev.sh` **不写回**版本文件；发布/打包才 `--apply`。
+- 包拆分与绑定约定见 [`docs/08-engineering.md`](docs/08-engineering.md)。
+- 前端只通过 `frontend/src/api/bindings.js` 触达 wailsjs；勿在组件里直接 import 生成目录。
+
 ## 内置 AI（OpenAI 兼容协议）
 
 - T-Nexus 支持配置 **OpenAI 兼容** 的 `baseURL` / API Key / 模型，启用后提供本机「内置 AI」对话。
 - **边界**：内置 AI 是相对外部编辑器 MCP（Cursor / Claude 等）的**增量**，不替换 HTTP/stdio 主通道；两边可同时用。
 - 工具调用走与 MCP **同一套**策略、审批、脱敏；不另造特权通道。审批/审计来源记为「内置 AI」。
 - API Key 必须加密落盘；对话审计只记 model 与 baseURL **主机名**（不记完整 Key）。
-- 实现入口：`mcp/builtin_ai.go`、`mcp/openai_compat.go`、`mcp/builtin_agent.go`；界面「内置 AI」。
+- 实现入口：`mcp/builtinai/`（设置、兼容客户端、`RunChat`/`AgentHost`）、`mcp/builtin_ai_facade.go`、`mcp/builtin_agent.go`；界面「内置 AI」。
 
 ## 远程审核（Web 控制台）
 
@@ -22,7 +29,7 @@
 - 与 MCP Agent 通道分离：独立端口与会话，**禁止**用 MCP Bearer Token 登录 Web。
 - 能力：多用户账号密码 + WebAuthn；审批队列（含同类批量）；流水线人工卡点；只读态势/审计摘要；待办时 **Webhook** 推送到用户配置的通知地址（文案写「通知地址」，不绑某一家推送服务）；SSE 实时推送；Web 自助改通知/改密与会话吊销。本机锁定时 Web 可看队列，放行/卡点须桌面解锁。
 - 公网暴露由用户自备反向代理（见 `docs/07-web-console.md` Nginx 示例）；产品可绑本机或局域网。审计来源记为「远程审核」。
-- 实现入口：`mcp/web_*.go`、`mcp/webstatic/`；桌面「远程审核」设置页。
+- 实现入口：`mcp/web/`（设置、通知、通行密钥、推送、路由与全部 HTTP handler 含 SSE）、`mcp/web_facade.go`、`mcp/web_*.go`、`mcp/webstatic/`；桌面「远程审核」设置页。SSH 池：`mcp/sshpool`（含 WithRetry）。
 
 ## 用户可见文案（产品中性 · 强制）
 

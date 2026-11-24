@@ -20,7 +20,9 @@ if [ ! -d "frontend/node_modules" ]; then
 fi
 
 # 启动开发模式
-VERSION=$(sh ./scripts/version.sh --apply)
+# 只读解析版本，不写回 wails.json / package.json（避免每次 dev 弄脏工作区）。
+# 发布/打包请走 build.sh、package-dmg.sh（它们会 --apply）。
+VERSION=$(sh ./scripts/version.sh)
 if [ -z "$VERSION" ]; then
     echo "错误: 版本号解析失败"
     exit 1

@@ -71,24 +71,24 @@ func TestPlanFromTimesStrategies(t *testing.T) {
 func TestScheduleStateMonotonicAndEnsure(t *testing.T) {
 	s, _ := newGuardTestService(t)
 	now := time.Now().Truncate(time.Second)
-	s.scheduleState.mark("p1", "0 3 * * *", "UTC", now)
-	s.scheduleState.mark("p1", "0 3 * * *", "UTC", now.Add(-time.Hour))
-	last, ok := s.scheduleState.last("p1")
+	s.scheduleState.Mark("p1", "0 3 * * *", "UTC", now)
+	s.scheduleState.Mark("p1", "0 3 * * *", "UTC", now.Add(-time.Hour))
+	last, ok := s.scheduleState.Last("p1")
 	if !ok || !last.Equal(now) {
 		t.Fatalf("时间回拨不应把基准拉回: %v", last)
 	}
 
-	s.scheduleState.ensure("p1", "0 4 * * *", "UTC", now.Add(time.Minute))
-	last, _ = s.scheduleState.last("p1")
+	s.scheduleState.Ensure("p1", "0 4 * * *", "UTC", now.Add(time.Minute))
+	last, _ = s.scheduleState.Last("p1")
 	if !last.Equal(now.Add(time.Minute)) {
 		t.Fatalf("cron 变更后基准应重置到当前时刻，实际 %v", last)
 	}
-	if note := s.scheduleState.get("p1").LastCatchUp; !strings.Contains(note, "重新计时") {
+	if note := s.scheduleState.Get("p1").LastCatchUp; !strings.Contains(note, "重新计时") {
 		t.Fatalf("cron 变更后应留下说明，实际 %q", note)
 	}
 	// 表达式没变时 ensure 不动基准
-	s.scheduleState.ensure("p1", "0 4 * * *", "UTC", now.Add(2*time.Minute))
-	if last, _ := s.scheduleState.last("p1"); !last.Equal(now.Add(time.Minute)) {
+	s.scheduleState.Ensure("p1", "0 4 * * *", "UTC", now.Add(2*time.Minute))
+	if last, _ := s.scheduleState.Last("p1"); !last.Equal(now.Add(time.Minute)) {
 		t.Fatalf("表达式未变不应重置基准，实际 %v", last)
 	}
 }
@@ -155,14 +155,14 @@ func TestSchedulerCatchUpOnStartOnce(t *testing.T) {
 	}
 
 	sc := newPipelineScheduler(s)
-	sc.reload()
+	sc.Reload()
 	// 上次处理停在 26 小时前：24 小时窗口内至少有一次 03:00
-	s.scheduleState.mark(p.ID, "0 3 * * *", "UTC", time.Now().UTC().Add(-26*time.Hour))
+	s.scheduleState.Mark(p.ID, "0 3 * * *", "UTC", time.Now().UTC().Add(-26*time.Hour))
 
-	sc.catchUpOnStart()
+	sc.CatchUpOnStart()
 	waitRunTrigger(t, s, p.ID, "catchup", 8*time.Second)
 
-	if note := s.scheduleState.get(p.ID).LastCatchUp; !strings.Contains(note, "补跑") {
+	if note := s.scheduleState.Get(p.ID).LastCatchUp; !strings.Contains(note, "补跑") {
 		t.Fatalf("补偿说明应记录补跑，实际 %q", note)
 	}
 }
@@ -176,10 +176,10 @@ func TestSchedulerCatchUpOnStartSkip(t *testing.T) {
 	}
 
 	sc := newPipelineScheduler(s)
-	sc.reload()
-	s.scheduleState.mark(p.ID, "0 3 * * *", "UTC", time.Now().UTC().Add(-26*time.Hour))
+	sc.Reload()
+	s.scheduleState.Mark(p.ID, "0 3 * * *", "UTC", time.Now().UTC().Add(-26*time.Hour))
 
-	sc.catchUpOnStart()
+	sc.CatchUpOnStart()
 	time.Sleep(300 * time.Millisecond)
 
 	if runs := s.ListPipelineRuns(p.ID, 10); len(runs) != 0 {
@@ -210,18 +210,18 @@ func TestSchedulerHandleDueCatchesSleep(t *testing.T) {
 		t.Fatalf("解析 cron 失败: %v", err)
 	}
 	sc := newPipelineScheduler(s)
-	sc.reload()
+	sc.Reload()
 	now := time.Now()
-	s.scheduleState.mark(p.ID, "* * * * *", "UTC", now.Add(-5*time.Minute))
+	s.scheduleState.Mark(p.ID, "* * * * *", "UTC", now.Add(-5*time.Minute))
 
 	entry := scheduleEntry{
-		pipelineID: p.ID,
-		name:       p.Name,
-		expr:       expr,
-		loc:        time.UTC,
-		schedule:   PipelineSchedule{Enabled: true, Cron: "* * * * *", Timezone: "UTC", CatchUp: CatchUpOnce, CatchUpWindowMins: 60},
+		PipelineID: p.ID,
+		Name:       p.Name,
+		Expr:       expr,
+		Loc:        time.UTC,
+		Schedule:   PipelineSchedule{Enabled: true, Cron: "* * * * *", Timezone: "UTC", CatchUp: CatchUpOnce, CatchUpWindowMins: 60},
 	}
-	sc.handleDue(entry, now)
+	sc.HandleDue(entry, now)
 
 	// 正常定时一次 + 策略补最近一次
 	waitRunTrigger(t, s, p.ID, "schedule", 5*time.Second)

@@ -16,75 +16,22 @@ import (
 
 	"TNexus/crypto"
 	"TNexus/data"
+	"TNexus/mcp/backup"
 )
 
 const (
-	autoBackupPrefix      = "t-nexus-auto-"
-	manualBackupPrefix    = "t-nexus-backup-"
-	defaultAutoInterval   = 7
-	defaultAutoBackupKeep = 10
-	autoBackupTargetLocal = "local"
-	autoBackupTargetS3    = "s3"
-	autoBackupS3Timeout   = 10 * time.Minute
-	backupLabelMaxRunes   = 64
+	autoBackupPrefix      = backup.AutoBackupPrefix
+	manualBackupPrefix    = backup.ManualBackupPrefix
+	defaultAutoInterval   = backup.DefaultInterval
+	defaultAutoBackupKeep = backup.DefaultKeep
+	autoBackupTargetLocal = backup.TargetLocal
+	autoBackupTargetS3    = backup.TargetS3
+	autoBackupS3Timeout   = backup.S3Timeout
 )
 
-// SanitizeBackupLabel 规范化备份标识：去空白、替换不安全字符；空值报错。
-func SanitizeBackupLabel(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", fmt.Errorf("请填写备份标识")
-	}
-	var b strings.Builder
-	n := 0
-	for _, r := range raw {
-		if n >= backupLabelMaxRunes {
-			break
-		}
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-			n++
-		case r == '-' || r == '_' || r == '.':
-			b.WriteRune(r)
-			n++
-		case r >= 0x4e00 && r <= 0x9fff: // 常用汉字，便于本机文件辨认
-			b.WriteRune(r)
-			n++
-		default:
-			if b.Len() > 0 && !strings.HasSuffix(b.String(), "-") {
-				b.WriteByte('-')
-				n++
-			}
-		}
-	}
-	out := strings.Trim(b.String(), "-._")
-	if out == "" {
-		return "", fmt.Errorf("备份标识无效")
-	}
-	return out, nil
-}
-
-// ManualBackupFilename 手动导出默认文件名
-func ManualBackupFilename(label string) string {
-	return fmt.Sprintf("%s%s-%s.zip", manualBackupPrefix, label, time.Now().Format("20060102"))
-}
-
-// AutoBackupFilename 自动备份文件名
-func AutoBackupFilename(label string) string {
-	return fmt.Sprintf("%s%s-%s.zip", autoBackupPrefix, label, time.Now().Format("20060102-150405"))
-}
-
 // AutoBackupFile 自动备份目录 / 对象前缀下的一份 zip
-type AutoBackupFile struct {
-	Name     string `json:"name"`
-	Path     string `json:"path"`
-	Size     int64  `json:"size"`
-	ModTime  string `json:"modTime"`
-	Location string `json:"location,omitempty"` // local | s3
-}
+type AutoBackupFile = backup.AutoFile
 
-// startBackupJanitor 定时检查自动备份；启动先跑一次，之后每小时看一次是否到期。
 func (s *Service) startBackupJanitor() {
 	s.lifeMu.Lock()
 	if s.backupJanitorOn || !s.lifeOn || s.lifeStop == nil {
@@ -127,67 +74,27 @@ func (s *Service) maybeRunAutoBackup() {
 	if err := validateAutoBackupTarget(st); err != nil {
 		return
 	}
-	days := st.AutoBackupIntervalDays
-	if days <= 0 {
-		days = defaultAutoInterval
-	}
-	if st.LastBackupAt != "" {
-		t, err := time.Parse(time.RFC3339, st.LastBackupAt)
-		if err == nil && time.Since(t) < time.Duration(days)*24*time.Hour {
-			return
-		}
+	if !backup.Due(st.LastBackupAt, st.AutoBackupIntervalDays, time.Now()) {
+		return
 	}
 	if _, err := s.RunAutoBackup(false); err != nil {
 		data.AppLogf("[backup] 自动备份失败: %v", err)
 	}
 }
 
-func normalizeAutoBackupTarget(v string) string {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case autoBackupTargetS3:
-		return autoBackupTargetS3
-	default:
-		return autoBackupTargetLocal
-	}
-}
-
-// normalizeAutoBackupS3Prefix 去掉首尾空白与前导 /，空值保持空；非空时保证以 / 结尾以便按目录上传。
+func normalizeAutoBackupTarget(v string) string { return backup.NormalizeTarget(v) }
 func normalizeAutoBackupS3Prefix(p string) string {
-	p = strings.TrimSpace(p)
-	p = strings.TrimPrefix(p, "/")
-	if p == "" {
-		return ""
-	}
-	if !strings.HasSuffix(p, "/") {
-		p += "/"
-	}
-	return p
+	return backup.NormalizeS3Prefix(p)
 }
 
 func validateAutoBackupTarget(st Settings) error {
-	if _, err := SanitizeBackupLabel(st.BackupLabel); err != nil {
-		return err
-	}
-	switch normalizeAutoBackupTarget(st.AutoBackupTarget) {
-	case autoBackupTargetS3:
-		if strings.TrimSpace(st.AutoBackupS3Alias) == "" {
-			return fmt.Errorf("请选择对象存储别名")
-		}
-		if normalizeAutoBackupS3Prefix(st.AutoBackupS3Prefix) == "" {
-			return fmt.Errorf("请填写对象路径前缀")
-		}
-		return nil
-	default:
-		dir := strings.TrimSpace(st.AutoBackupDir)
-		if dir == "" {
-			return fmt.Errorf("请先选择自动备份目录")
-		}
-		info, err := os.Stat(dir)
-		if err != nil || !info.IsDir() {
-			return fmt.Errorf("自动备份目录不可用")
-		}
-		return nil
-	}
+	return backup.ValidateTarget(backup.TargetSpec{
+		Label:    st.BackupLabel,
+		Target:   st.AutoBackupTarget,
+		Dir:      st.AutoBackupDir,
+		S3Alias:  st.AutoBackupS3Alias,
+		S3Prefix: st.AutoBackupS3Prefix,
+	})
 }
 
 // RunAutoBackup 按配置目标写入一份加密配置 zip（本机目录或对象存储）。
@@ -223,7 +130,7 @@ func (s *Service) RunAutoBackup(force bool) (string, error) {
 		return "", err
 	}
 	s.MarkConfigBackupDone()
-	s.pruneAutoBackupsLocal(strings.TrimSpace(st.AutoBackupDir), st.AutoBackupKeep)
+	backup.PruneLocal(strings.TrimSpace(st.AutoBackupDir), st.AutoBackupKeep)
 	return out, nil
 }
 
@@ -251,48 +158,11 @@ func (s *Service) runAutoBackupToS3(st Settings, name string) (string, error) {
 }
 
 func (s *Service) pruneAutoBackupsLocal(dir string, keep int) {
-	if keep <= 0 {
-		keep = defaultAutoBackupKeep
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	type item struct {
-		path    string
-		modTime time.Time
-	}
-	var list []item
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		name := e.Name()
-		if !strings.HasPrefix(name, autoBackupPrefix) || !strings.HasSuffix(strings.ToLower(name), ".zip") {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		list = append(list, item{path: filepath.Join(dir, name), modTime: info.ModTime()})
-	}
-	if len(list) <= keep {
-		return
-	}
-	sort.Slice(list, func(i, j int) bool {
-		return list[i].modTime.After(list[j].modTime)
-	})
-	for _, it := range list[keep:] {
-		_ = os.Remove(it.path)
-	}
+	backup.PruneLocal(dir, keep)
 }
 
 func (s *Service) pruneAutoBackupsS3(st Settings) {
 	keep := st.AutoBackupKeep
-	if keep <= 0 {
-		keep = defaultAutoBackupKeep
-	}
 	alias := strings.TrimSpace(st.AutoBackupS3Alias)
 	prefix := normalizeAutoBackupS3Prefix(st.AutoBackupS3Prefix)
 	storage, secret, err := s.s3ByAliasWithSecret(alias)
@@ -307,21 +177,7 @@ func (s *Service) pruneAutoBackupsS3(st Settings) {
 		data.AppLogf("[backup] 列出对象备份失败: %v", err)
 		return
 	}
-	var list []string
-	for _, key := range keys {
-		base := path.Base(key)
-		if !strings.HasPrefix(base, autoBackupPrefix) || !strings.HasSuffix(strings.ToLower(base), ".zip") {
-			continue
-		}
-		list = append(list, key)
-	}
-	if len(list) <= keep {
-		return
-	}
-	sort.Slice(list, func(i, j int) bool {
-		return path.Base(list[i]) > path.Base(list[j])
-	})
-	for _, key := range list[keep:] {
+	for _, key := range backup.KeysToPrune(backup.FilterAutoObjectKeys(keys), keep) {
 		if err := s.s3DeleteObject(ctx, storage, secret, key); err != nil {
 			data.AppLogf("[backup] 删除旧对象备份失败 %s: %v", key, err)
 		}
@@ -348,43 +204,11 @@ func (s *Service) ListAutoBackups() []AutoBackupFile {
 	if normalizeAutoBackupTarget(st.AutoBackupTarget) == autoBackupTargetS3 {
 		return s.listAutoBackupsS3(st)
 	}
-	return s.listAutoBackupsLocal(st)
+	return backup.ListLocal(st.AutoBackupDir)
 }
 
 func (s *Service) listAutoBackupsLocal(st Settings) []AutoBackupFile {
-	dir := strings.TrimSpace(st.AutoBackupDir)
-	if dir == "" {
-		return nil
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	var out []AutoBackupFile
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		name := e.Name()
-		if !strings.HasPrefix(name, autoBackupPrefix) || !strings.HasSuffix(strings.ToLower(name), ".zip") {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		out = append(out, AutoBackupFile{
-			Name:     name,
-			Path:     filepath.Join(dir, name),
-			Size:     info.Size(),
-			ModTime:  info.ModTime().Format(time.RFC3339),
-			Location: autoBackupTargetLocal,
-		})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		return out[i].ModTime > out[j].ModTime
-	})
-	return out
+	return backup.ListLocal(st.AutoBackupDir)
 }
 
 func (s *Service) listAutoBackupsS3(st Settings) []AutoBackupFile {
@@ -407,7 +231,7 @@ func (s *Service) listAutoBackupsS3(st Settings) []AutoBackupFile {
 	var out []AutoBackupFile
 	for _, it := range items {
 		base := path.Base(it.Key)
-		if !strings.HasPrefix(base, autoBackupPrefix) || !strings.HasSuffix(strings.ToLower(base), ".zip") {
+		if !backup.IsAutoZipName(base) {
 			continue
 		}
 		mod := it.LastModified
@@ -434,7 +258,6 @@ type s3ObjectInfo struct {
 	LastModified string
 }
 
-// s3ListObjects 列出对象（含大小与修改时间）；limit<=0 表示不限
 func (s *Service) s3ListObjects(ctx context.Context, st S3Storage, secret, prefix string, limit int) ([]s3ObjectInfo, error) {
 	out := make([]s3ObjectInfo, 0)
 	token := ""

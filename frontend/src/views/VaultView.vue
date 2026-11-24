@@ -215,6 +215,12 @@ import { friendlyError } from '../utils/errorMessage'
 import { displaySecret, secretForSave, onSecretFocus, onSecretBlur } from '../utils/secretMask'
 import * as App from '@/api/app'
 import { formatTime } from '../utils/formatTime'
+import {
+  countSensitiveByStatus,
+  filterSensitiveItems,
+  sensitiveStatusLabel,
+  sensitiveStatusTag,
+} from '../utils/sensitiveCapture'
 
 const props = defineProps({ active: { type: Boolean, default: false } })
 const emit = defineEmits(['goto-audit'])
@@ -347,30 +353,10 @@ async function revealSensitive(id) {
   }
 }
 
-const sensitiveCounts = computed(() => {
-  const list = sensitiveItems.value || []
-  let active = 0
-  let expired = 0
-  let discarded = 0
-  for (const it of list) {
-    const st = String(it?.status || 'active')
-    if (st === 'expired') expired++
-    else if (st === 'discarded') discarded++
-    else active++
-  }
-  return { active, expired, discarded, all: list.length }
-})
-
-const filteredSensitiveItems = computed(() => {
-  const list = sensitiveItems.value || []
-  const f = sensitiveFilter.value
-  if (f === 'all') return list
-  return list.filter((it) => {
-    const st = String(it?.status || 'active')
-    if (f === 'active') return st === 'active' || st === ''
-    return st === f
-  })
-})
+const sensitiveCounts = computed(() => countSensitiveByStatus(sensitiveItems.value))
+const filteredSensitiveItems = computed(() =>
+  filterSensitiveItems(sensitiveItems.value, sensitiveFilter.value),
+)
 
 async function discardSensitive(id) {
   try {
@@ -424,24 +410,6 @@ async function doPromote() {
     ElMessage.error(friendlyError(e, '转换失败'))
   } finally {
     promoting.value = false
-  }
-}
-
-function sensitiveStatusLabel(status) {
-  switch (String(status || '').trim()) {
-    case 'active': return '激活'
-    case 'expired': return '已过期'
-    case 'discarded': return '假阳性'
-    default: return status || '—'
-  }
-}
-
-function sensitiveStatusTag(status) {
-  switch (String(status || '').trim()) {
-    case 'active': return 'success'
-    case 'expired': return 'info'
-    case 'discarded': return 'warning'
-    default: return 'info'
   }
 }
 

@@ -4,9 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"strings"
 	"time"
+
+	"TNexus/mcp/toolschema"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -18,65 +19,10 @@ func toolDescription(name string) string {
 	return toolDescriptions[name]
 }
 
-// lenientInputSchema 由 Go 结构体推断入参 schema，但放开两处严格校验：
-//  1. 去掉 additionalProperties=false：允许客户端多传字段（旧版客户端缓存了旧
-//     schema 时会带已下线的字段），多出来的字段在解码时被忽略，不再直接拒绝；
-//  2. 去掉 required：缺字段时不让 SDK 抛出协议级 -32602/-32603，交给工具自己返回
-//     可读的中文错误。
-//
-// schema 本身仍然描述类型与字段说明，对 AI 客户端依旧有指导作用。
-func lenientInputSchema[In any]() *jsonschema.Schema {
-	rt := reflect.TypeFor[In]()
-	if rt.Kind() == reflect.Pointer {
-		rt = rt.Elem()
-	}
-	schema, err := jsonschema.ForType(rt, &jsonschema.ForOptions{})
-	if err != nil {
-		panic(fmt.Errorf("推断 %s 入参 schema 失败: %w", rt, err))
-	}
-	relaxSchema(schema)
-	return schema
-}
-
-// relaxSchema 递归去掉「多余字段即报错」与「必填」两类限制。
-func relaxSchema(s *jsonschema.Schema) {
-	if s == nil {
-		return
-	}
-	s.Required = nil
-	// additionalProperties=false 在 jsonschema-go 里表现为 {not:{}}，置空即「允许任意多余字段」
-	s.AdditionalProperties = nil
-	for _, p := range s.Properties {
-		relaxSchema(p)
-	}
-	relaxSchema(s.Items)
-	for _, sub := range s.ItemsArray {
-		relaxSchema(sub)
-	}
-	for _, sub := range s.PrefixItems {
-		relaxSchema(sub)
-	}
-	for _, sub := range s.AnyOf {
-		relaxSchema(sub)
-	}
-	for _, sub := range s.AllOf {
-		relaxSchema(sub)
-	}
-	for _, sub := range s.OneOf {
-		relaxSchema(sub)
-	}
-	relaxSchema(s.Not)
-}
-
-// decodeArgs 解析入参；失败时返回中文可读错误，避免客户端只看到协议层内部错误。
+func lenientInputSchema[In any]() *jsonschema.Schema { return toolschema.LenientFor[In]() }
+func relaxSchema(s *jsonschema.Schema)               { toolschema.Relax(s) }
 func decodeArgs[In any](raw json.RawMessage, in *In) error {
-	if len(raw) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(raw, in); err != nil {
-		return fmt.Errorf("入参格式不正确（请对照工具参数的 JSON 类型提交）：%v", err)
-	}
-	return nil
+	return toolschema.DecodeArgs(raw, in)
 }
 
 func addTool[In any](s *Service, name, desc string, serverOf func(In) string, previewOf func(In) string, h func(context.Context, In) (any, error)) {

@@ -79,11 +79,11 @@ func TestBuiltinAIHostAndSessionPersist(t *testing.T) {
 	t.Cleanup(s.Stop)
 	sess := s.NewBuiltinAISession()
 	s.ensureBuiltinAIRuntime()
-	s.builtinAI.mu.Lock()
-	s.builtinAI.nextGen++
-	gen := s.builtinAI.nextGen
-	s.builtinAI.gens[sess.ID] = gen
-	s.builtinAI.mu.Unlock()
+	s.builtinAI.Mu.Lock()
+	s.builtinAI.NextGen++
+	gen := s.builtinAI.NextGen
+	s.builtinAI.Gens[sess.ID] = gen
+	s.builtinAI.Mu.Unlock()
 	if _, ok := s.appendBuiltinAssistant(sess.ID, "secret-chat-body", "", nil, gen, false); !ok {
 		t.Fatal("append assistant failed")
 	}

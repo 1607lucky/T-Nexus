@@ -59,44 +59,34 @@ flowchart TB
 ### 调用链（一次改动型 MCP）
 
 1. Agent 经 HTTP Bearer 或 stdio Token 调用工具（如 `ssh_exec` / `db_exec`），改动型填 `intent`。  
-2. Token 作用域 → 速率/日配额（`ratelimit.go`）→ 全局 `aiMode` → 目标 `aiPolicy` / 黑名单。  
-3. 需审批则弹窗（默认 300s 超时拒绝）；非高危同类操作可命中限时审批记忆（`approval_memory.go`）直接放行。  
+2. Token 作用域 → 速率/日配额（`mcp/ratelimit`）→ 全局 `aiMode` → 目标 `aiPolicy` / 黑名单。  
+3. 需审批则弹窗（默认 300s 超时拒绝）；非高危同类操作可命中限时审批记忆（`mcp/approve`）直接放行。  
 4. 通过后执行；长任务按客户端 `progressToken` 推 `notifications/progress`。  
 5. 结果经 Redactor；审计落盘（无明文秘密）并实时推送到界面；拦截/审批积压/流水线失败写入通知中心。
 
 ## 3. 建议目录结构
 
-策略 / 审批 / Token / 脱敏 / 工具注册都落在 `mcp/` 包内；数据库 connector 与 SSH 可并列扩展，不必拆成过多顶层包。
+`mcp.Service` 仍是对外门面（工具注册、gate 编排、连接池副作用）；域逻辑进子包，门面委托。包边界权威说明见 [08-engineering.md](08-engineering.md)。
 
 ```text
 T-Nexus/
 ├── main.go                 # 优先处理 --mcp-stdio；再启 Wails
-├── app/
-│   ├── mcp.go              # Wails：Status/Settings/Token/Approve
-│   └── mcp_ops.go          # Wails：工具目录/审计统计/通知/用量/调度
-├── mcp/                    # ★ HTTP+stdio、gate、vault、skills、audit…
-│   ├── server.go           # Streamable HTTP、Instructions、Snippets
-│   ├── stdio.go            # RunStdio / HasStdioFlag
-│   ├── tokens.go           # scoped Token（SHA256）
-│   ├── policy.go / security.go
-│   ├── toolmeta.go         # 工具中文名 / annotations / 人侧目录
-│   ├── resources.go        # MCP Resources：技能目录与正文
-│   ├── progress.go         # 长任务 notifications/progress 上报
-│   ├── gate.go             # 档位判定 + 限流 + 审批记忆
-│   ├── approval_memory.go  # 限时审批记忆
-│   ├── ratelimit.go        # 每分钟速率 + 日配额
-│   ├── notify.go           # 应用内通知（铃铛 + 抽屉）
-│   ├── tools_*.go          # ssh / sftp / vault / db / pipeline
-│   ├── pipeline_schedule.go# cron 定时调度（仅人可设）
-│   ├── clients.go / cursor.go
-│   └── dir.go              # ~/.t-nexus/mcp/
+├── app/                    # Wails 绑定；vaultguard 锁定闸
+├── mcp/                    # ★ Service 门面 + tools_*.go / server.go
+│   ├── approve/ audit/ token/ sensitive/ vault/
+│   ├── policy/ gate/ security/ ratelimit/ notify/ settings/
+│   ├── servers/ database/ s3/ sshpool/ proxysettings/
+│   ├── pipeline/ knowledge/ backup/ clients/ guidance/
+│   ├── builtinai/ web/ webstatic/ storekit/ paging/
+│   ├── toolschema/ mcpserver/
+│   └── *_facade.go         # 类型别名与编排委托
 ├── crypto/
-├── connector/              # 可选：从 mcp 调用的 SSH/DB 执行层（或暂留 mcp 内）
+├── connector/              # SSH / DB 执行层（由 mcp 拨号与策略调用）
 │   ├── ssh/
 │   └── db/
 ├── define/
 ├── data/
-├── frontend/src/           # McpAccessView、McpApprovalDialog、凭证/库管理（无 xterm）
+├── frontend/src/
 └── docs/
 ```
 

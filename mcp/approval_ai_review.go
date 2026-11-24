@@ -96,11 +96,11 @@ func (s *Service) CancelApprovalAIReview(approvalID string) {
 		return
 	}
 	s.ensureBuiltinAIRuntime()
-	s.builtinAI.mu.Lock()
-	cancel := s.builtinAI.reviewCancels[approvalID]
-	delete(s.builtinAI.reviewCancels, approvalID)
-	delete(s.builtinAI.reviewGens, approvalID)
-	s.builtinAI.mu.Unlock()
+	s.builtinAI.Mu.Lock()
+	cancel := s.builtinAI.ReviewCancels[approvalID]
+	delete(s.builtinAI.ReviewCancels, approvalID)
+	delete(s.builtinAI.ReviewGens, approvalID)
+	s.builtinAI.Mu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
@@ -145,12 +145,12 @@ func (s *Service) StartApprovalAIReview(approvalID string) error {
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
-	s.builtinAI.mu.Lock()
-	s.builtinAI.nextGen++
-	gen := s.builtinAI.nextGen
-	s.builtinAI.reviewGens[approvalID] = gen
-	s.builtinAI.reviewCancels[approvalID] = cancel
-	s.builtinAI.mu.Unlock()
+	s.builtinAI.Mu.Lock()
+	s.builtinAI.NextGen++
+	gen := s.builtinAI.NextGen
+	s.builtinAI.ReviewGens[approvalID] = gen
+	s.builtinAI.ReviewCancels[approvalID] = cancel
+	s.builtinAI.Mu.Unlock()
 
 	recent := s.ApprovalContext(item.Server, 8)
 	userPrompt := s.buildApprovalAIUserPrompt(item, recent)
@@ -158,19 +158,19 @@ func (s *Service) StartApprovalAIReview(approvalID string) error {
 	go func() {
 		defer func() {
 			s.ensureBuiltinAIRuntime()
-			s.builtinAI.mu.Lock()
-			if s.builtinAI.reviewGens[approvalID] == gen {
-				delete(s.builtinAI.reviewCancels, approvalID)
-				delete(s.builtinAI.reviewGens, approvalID)
+			s.builtinAI.Mu.Lock()
+			if s.builtinAI.ReviewGens[approvalID] == gen {
+				delete(s.builtinAI.ReviewCancels, approvalID)
+				delete(s.builtinAI.ReviewGens, approvalID)
 			}
-			s.builtinAI.mu.Unlock()
+			s.builtinAI.Mu.Unlock()
 			cancel()
 		}()
 
 		stillMine := func() bool {
-			s.builtinAI.mu.Lock()
-			ok := s.builtinAI.reviewGens[approvalID] == gen
-			s.builtinAI.mu.Unlock()
+			s.builtinAI.Mu.Lock()
+			ok := s.builtinAI.ReviewGens[approvalID] == gen
+			s.builtinAI.Mu.Unlock()
 			return ok
 		}
 		emit := func(ev ApprovalAIReviewEvent) {

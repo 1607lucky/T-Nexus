@@ -12,20 +12,8 @@ import (
 )
 
 func (s *Service) withSSHRetry(alias string, fn func(*ssh.Client) error) error {
-	cli, err := s.acquireSSH(alias)
-	if err != nil {
-		return err
-	}
-	err = fn(cli)
-	if err != nil && isConnErr(err) {
-		s.dropOwnedSSH(alias)
-		cli, err2 := s.acquireSSH(alias)
-		if err2 != nil {
-			return err2
-		}
-		return fn(cli)
-	}
-	return err
+	s.ensureSSHPool()
+	return s.sshPool.WithRetry(nil, alias, fn)
 }
 
 func (s *Service) handleSftpList(_ context.Context, a SftpListArgs) (any, error) {

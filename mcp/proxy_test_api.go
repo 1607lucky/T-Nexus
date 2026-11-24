@@ -22,7 +22,7 @@ func (s *Service) TestProxyConfig(p ProxySettings, testURL string) error {
 		return nil
 	}
 	if strings.TrimSpace(p.Password) == "" && p.EncryptedPassword != "" {
-		cfg = netproxy.Normalize(p.toRuntime())
+		cfg = netproxy.Normalize(p.ToRuntime())
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()

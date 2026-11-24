@@ -91,17 +91,17 @@ func (s *Service) wipeWebWebhookSecrets() error {
 		return nil
 	}
 	changed := false
-	for i := range s.webUsers.users {
-		if strings.TrimSpace(s.webUsers.users[i].WebhookSecretEnc) == "" {
+	for i := range s.webUsers.Users {
+		if strings.TrimSpace(s.webUsers.Users[i].WebhookSecretEnc) == "" {
 			continue
 		}
-		s.webUsers.users[i].WebhookSecretEnc = ""
+		s.webUsers.Users[i].WebhookSecretEnc = ""
 		changed = true
 	}
 	if !changed {
 		return nil
 	}
-	return s.webUsers.saveLocked()
+	return s.webUsers.SaveLocked()
 }
 
 func (s *Service) discardOpaqueSecureBlobs() {

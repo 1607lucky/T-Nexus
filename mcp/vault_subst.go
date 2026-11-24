@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"TNexus/mcp/pipeline"
 )
 
 var vaultPlaceholderRe = regexp.MustCompile(`\{\{vault:([A-Za-z0-9_-]+)(?:\.([A-Za-z0-9_]+))?\}\}`)
@@ -50,12 +52,5 @@ func (s *Service) SubstituteVaultPlaceholders(text string) (out string, used []s
 }
 
 func forceRedactPlains(text string, plains []string) string {
-	out := text
-	for _, p := range plains {
-		if p == "" {
-			continue
-		}
-		out = strings.ReplaceAll(out, p, "[REDACTED:vault]")
-	}
-	return out
+	return pipeline.ForceRedactPlains(text, plains)
 }

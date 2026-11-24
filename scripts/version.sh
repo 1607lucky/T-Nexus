@@ -4,8 +4,8 @@
 # 解析顺序：APP_VERSION 环境变量 > 最近的 git tag > wails.json 的 info.productVersion > 0.0.0-dev
 #
 # 用法：
-#   VERSION=$(sh scripts/version.sh)           只输出版本号（不含 v）
-#   VERSION=$(sh scripts/version.sh --apply)   取值并把 wails.json / 前端 package 版本同步过去
+#   VERSION=$(sh scripts/version.sh)           只输出版本号（不含 v）；dev.sh 用这个，避免弄脏工作区
+#   VERSION=$(sh scripts/version.sh --apply)   取值并把 wails.json / 前端 package 版本同步过去（仅 build/发布）
 set -e
 
 root=$(cd "$(dirname "$0")/.." && pwd)

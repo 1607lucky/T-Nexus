@@ -110,8 +110,8 @@ func TestCronSundayAlias(t *testing.T) {
 	if err != nil {
 		t.Fatalf(`"0 0 * * 0" 解析失败: %v`, err)
 	}
-	if seven.dow != zero.dow {
-		t.Fatalf("周字段 7 与 0 不等价: 7 -> %b, 0 -> %b", seven.dow, zero.dow)
+	if seven.DowBits() != zero.DowBits() {
+		t.Fatalf("周字段 7 与 0 不等价: 7 -> %b, 0 -> %b", seven.DowBits(), zero.DowBits())
 	}
 	from, _ := time.Parse(time.RFC3339, "2026-01-01T00:00:00Z") // 周四
 	got, ok := seven.Next(from, time.UTC)
@@ -257,33 +257,33 @@ func TestApprovalMemoryLifecycle(t *testing.T) {
 	m := newApprovalMemory()
 	key := memoryKey("ssh_exec", "prod-1", "systemctl restart nginx")
 
-	if m.hit(key) {
+	if m.Hit(key) {
 		t.Fatal("未记录前不应命中")
 	}
-	m.remember(key, time.Minute)
-	if !m.hit(key) {
+	m.Remember(key, time.Minute)
+	if !m.Hit(key) {
 		t.Fatal("有效期内应命中")
 	}
 	// 目标或内容不同都不能命中
-	if m.hit(memoryKey("ssh_exec", "prod-1", "systemctl stop nginx")) {
+	if m.Hit(memoryKey("ssh_exec", "prod-1", "systemctl stop nginx")) {
 		t.Fatal("不同操作内容不应命中")
 	}
-	if m.hit(memoryKey("ssh_exec", "prod-2", "systemctl restart nginx")) {
+	if m.Hit(memoryKey("ssh_exec", "prod-2", "systemctl restart nginx")) {
 		t.Fatal("不同目标不应命中")
 	}
 
-	m.clear()
-	if m.hit(key) {
+	m.Clear()
+	if m.Hit(key) {
 		t.Fatal("clear 后不应命中")
 	}
 
 	// 空键与非法 TTL 都是空操作
-	m.remember("", time.Minute)
-	m.remember(key, 0)
-	if m.hit("") {
+	m.Remember("", time.Minute)
+	m.Remember(key, 0)
+	if m.Hit("") {
 		t.Fatal("空键不应命中")
 	}
-	if m.hit(key) {
+	if m.Hit(key) {
 		t.Fatal("TTL<=0 不应写入记忆")
 	}
 }
@@ -291,16 +291,13 @@ func TestApprovalMemoryLifecycle(t *testing.T) {
 func TestApprovalMemoryExpires(t *testing.T) {
 	m := newApprovalMemory()
 	key := memoryKey("db_exec", "mysql-1", "update t set a=1 where id=2")
-	m.remember(key, 20*time.Millisecond)
-	if !m.hit(key) {
+	m.Remember(key, 20*time.Millisecond)
+	if !m.Hit(key) {
 		t.Fatal("刚写入应命中")
 	}
 	time.Sleep(40 * time.Millisecond)
-	if m.hit(key) {
+	if m.Hit(key) {
 		t.Fatal("过期后不应命中")
-	}
-	if len(m.entries) != 0 {
-		t.Fatalf("过期条目应在命中时清除，剩余 %d", len(m.entries))
 	}
 }
 

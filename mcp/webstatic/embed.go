@@ -51,4 +51,3 @@ func serveIndex(w http.ResponseWriter, sub fs.FS) {
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(b)
 }
-

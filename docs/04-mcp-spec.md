@@ -163,14 +163,15 @@ Token 不可见目标 → `[denied]`（如「该 Token 不可见服务器 xxx」
 
 工具风险分类（`toolKinds`）：
 
-- **meta**：`list_servers`、`get_skill`、`evaluate_skills`、`list_installed_services`…  
-- **readonly**：`system_info`、`disk_usage`、`port_check`、`service_status`、`tail_log`、`sftp_list`、`sftp_read`…  
-- **mutating**：`ssh_exec*`、`sftp_write`/`upload`、Vault/安装类…  
+- **meta**：`nexus_ping`、`list_servers`、`get_skill`、`evaluate_skills`、`save_skill`、`delete_skill`、`list_installed_services`、流水线只读类…  
+- **readonly**：`system_info`、`disk_usage`、`port_check`、`service_status`、`tail_log`、`sftp_list`、`sftp_read`、`db_slow_queries`、`db_index_advice`…  
+- **mutating**：`ssh_exec*`、`sftp_write`/`upload`、Vault/安装类、流水线改动类、`demo_mutate`…  
 
 ### 3.1 发现与只读
 
 | 工具 | 作用 | kind |
 |------|------|------|
+| `nexus_ping` | 探测 MCP 在线 | meta |
 | `list_servers` | 列 alias、os 等（受 Token + 单机 `aiPolicy!=disabled` 过滤） | meta |
 | `system_info` | 系统概要 | readonly |
 | `disk_usage` | 磁盘 | readonly |
@@ -221,6 +222,8 @@ Token 不可见目标 → `[denied]`（如「该 Token 不可见服务器 xxx」
 | `db_schemas` / `db_tables` / `db_describe` | 结构摸底 | readonly |
 | `db_query` | 只读 SQL（SELECT/WITH/EXPLAIN…） | readonly |
 | `db_explain` | 执行计划 | readonly |
+| `db_slow_queries` | 慢查询样本（引擎支持时） | readonly |
+| `db_index_advice` | 索引建议（只读分析） | readonly |
 | `db_exec` | DML / 显式写 | mutating |
 
 参数草案：
@@ -252,8 +255,33 @@ SQLite：`database` 字段为本地文件路径；结构探查走 `sqlite_master
 | 工具 | kind |
 |------|------|
 | `evaluate_skills` / `get_skill` | meta |
+| `save_skill` / `delete_skill` | mutating |
 
 详见 [05-skills.md](05-skills.md)。用户 Skills 目录：`~/.t-nexus/mcp/skills-user/`。
+
+---
+
+## 5.1 流水线
+
+| 工具 | 作用 | kind |
+|------|------|------|
+| `list_pipelines` / `get_pipeline` | 列定义 / 取 YAML 与元数据 | meta |
+| `list_pipeline_runs` / `get_pipeline_run` | 运行历史 / 单次详情 | meta |
+| `preflight_pipeline` | 运行前检查 | readonly |
+| `save_pipeline` / `delete_pipeline` | 保存（结构化或 yaml）/ 删除 | mutating |
+| `run_pipeline` | 启动运行（改动型需 intent；`allowAIRun` 仅人可开） | mutating |
+| `cancel_pipeline_run` | 取消运行（止损，免审批） | mutating |
+
+`schedule` / `allowAIRun` 只能由人在界面设置；见 §6.5。
+
+---
+
+## 5.2 对象存储与示范
+
+| 工具 | 作用 | kind |
+|------|------|------|
+| `s3_presign` | 预签名 URL（上传/下载/探测） | mutating |
+| `demo_mutate` | 示范改动工具（走审批） | mutating |
 
 ---
 

@@ -4,117 +4,28 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
-	"gopkg.in/yaml.v3"
+	"TNexus/mcp/pipeline"
 )
-
-// 流水线完整性基线：定义与基线均加密落盘（pipelines.enc / pipeline_guards.enc）。
-// 平台每次保存都会把「定义指纹 + 是否允许 AI 运行」写进单独的基线文件；
-// 读取时比对指纹，不一致就标记为「平台外改动」，必须人在界面确认后才重新可信。
-//
-// 基线与定义分开存：即便有人拿到密文或旧明文副本改内容，指纹对不上就会被检出；
-// AllowAIRun 以基线为准，文件里的同名字段不能单独生效。
-const (
-	pipelineGuardsFile    = "pipeline_guards.yaml" // 旧明文
-	pipelineGuardsEncFile = "pipeline_guards.enc"
-)
-
-// pipelineGuardEntry 单条流水线的完整性基线
-type pipelineGuardEntry struct {
-	// Hash 平台最后一次保存时的定义指纹（不含 createdAt/updatedAt）
-	Hash string `yaml:"hash" json:"hash"`
-	// AllowAIRun 平台侧记录的 AI 运行授权；yaml 里的同名字段不再单独生效
-	AllowAIRun bool `yaml:"allowAIRun" json:"allowAIRun"`
-	// ConfirmedAt 最近一次人工确认/平台保存的时间
-	ConfirmedAt string `yaml:"confirmedAt,omitempty" json:"confirmedAt,omitempty"`
-}
-
-// pipelineGuardsData 基线文件结构
-type pipelineGuardsData struct {
-	Version   int                           `yaml:"version"`
-	Pipelines map[string]pipelineGuardEntry `yaml:"pipelines"`
-}
-
-// guardRecordMu 串行化基线文件的读改写，避免并发保存互相覆盖
-var guardRecordMu sync.Mutex
-
-// guardWarned 已经提示过「平台外改动」的流水线（id|hash），避免每次读列表都刷审计
-var (
-	guardWarnMu sync.Mutex
-	guardWarned = map[string]struct{}{}
-)
-
-// readPipelineGuards 读取基线；exists=false 表示还没有建立过基线（首次升级）
-func readPipelineGuards() (pipelineGuardsData, bool) {
-	data := pipelineGuardsData{Version: 1, Pipelines: map[string]pipelineGuardEntry{}}
-	migrateSecureFileIfNeeded(pipelineGuardsEncFile, pipelineGuardsFile)
-	b, err := readSecureFile(pipelineGuardsEncFile, pipelineGuardsFile)
-	if err != nil {
-		return data, false
-	}
-	if yaml.Unmarshal(b, &data) != nil {
-		return pipelineGuardsData{Version: 1, Pipelines: map[string]pipelineGuardEntry{}}, true
-	}
-	if data.Pipelines == nil {
-		data.Pipelines = map[string]pipelineGuardEntry{}
-	}
-	data.Version = 1
-	return data, true
-}
-
-// writePipelineGuards 落盘基线（调用方需持有 guardRecordMu）
-func writePipelineGuards(data pipelineGuardsData) error {
-	if data.Pipelines == nil {
-		data.Pipelines = map[string]pipelineGuardEntry{}
-	}
-	data.Version = 1
-	b, err := yaml.Marshal(data)
-	if err != nil {
-		return err
-	}
-	return writeSecureFile(pipelineGuardsEncFile, pipelineGuardsFile, b)
-}
 
 // recordPipelineGuard 平台保存/删除流水线后同步基线
 func (s *Service) recordPipelineGuard(p Pipeline, removed bool) {
-	id := strings.TrimSpace(p.ID)
-	if id == "" {
-		return
-	}
-	guardRecordMu.Lock()
-	defer guardRecordMu.Unlock()
-	data, _ := readPipelineGuards()
-	if removed {
-		delete(data.Pipelines, id)
-	} else {
-		data.Pipelines[id] = pipelineGuardEntry{
-			Hash:        pipelineFingerprint(p),
-			AllowAIRun:  p.AllowAIRun,
-			ConfirmedAt: time.Now().Format(time.RFC3339),
-		}
-	}
-	if err := writePipelineGuards(data); err != nil {
+	if err := pipeline.RecordGuard(p, removed); err != nil {
 		fmt.Fprintf(os.Stderr, "写入流水线完整性基线失败: %v\n", err)
 	}
 }
 
-// applyPipelineGuards 给读出的流水线打上完整性状态：
-//   - 指纹与基线一致：AllowAIRun 取「基线 && yaml」的与值；
-//   - 指纹不一致或没有基线记录：标记 Tampered，并关闭 AI 运行授权；
-//   - 基线文件整体不存在（首次升级）：以当前内容建立基线，保留原有授权。
+// applyPipelineGuards 给读出的流水线打上完整性状态
 func (s *Service) applyPipelineGuards(list []Pipeline) []Pipeline {
 	if len(list) == 0 {
 		return list
 	}
-	data, exists := readPipelineGuards()
+	data, exists := pipeline.ReadGuards()
 	if !exists {
-		// 首次建立基线：把当前文件当作可信起点，之后任何手改都会被检出。
-		// 加锁后重新确认一次，避免桌面端与侧车同时启动时互相覆盖
-		guardRecordMu.Lock()
-		if _, again := readPipelineGuards(); again {
-			guardRecordMu.Unlock()
+		pipeline.GuardRecordMu.Lock()
+		if _, again := pipeline.ReadGuards(); again {
+			pipeline.GuardRecordMu.Unlock()
 			return s.applyPipelineGuards(list)
 		}
 		boot := pipelineGuardsData{Version: 1, Pipelines: map[string]pipelineGuardEntry{}}
@@ -123,10 +34,12 @@ func (s *Service) applyPipelineGuards(list []Pipeline) []Pipeline {
 			if strings.TrimSpace(p.ID) == "" {
 				continue
 			}
-			boot.Pipelines[p.ID] = pipelineGuardEntry{Hash: pipelineFingerprint(p), AllowAIRun: p.AllowAIRun, ConfirmedAt: now}
+			boot.Pipelines[p.ID] = pipelineGuardEntry{
+				Hash: pipelineFingerprint(p), AllowAIRun: p.AllowAIRun, ConfirmedAt: now,
+			}
 		}
-		err := writePipelineGuards(boot)
-		guardRecordMu.Unlock()
+		err := pipeline.WriteGuards(boot)
+		pipeline.GuardRecordMu.Unlock()
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "建立流水线完整性基线失败: %v\n", err)
 			return list
@@ -145,7 +58,6 @@ func (s *Service) applyPipelineGuards(list []Pipeline) []Pipeline {
 		yamlAllow := p.AllowAIRun
 		switch {
 		case id == "":
-			// 没有 id 的记录无法校验，按不可信处理
 			p.Tampered = true
 			p.AllowAIRun = false
 		case !ok:
@@ -157,7 +69,6 @@ func (s *Service) applyPipelineGuards(list []Pipeline) []Pipeline {
 			p.AllowAIRun = false
 			s.warnPipelineTampered(p, "定义与平台最后保存的内容不一致")
 		default:
-			// 基线说没授权时，手改成 true 也不生效
 			p.AllowAIRun = entry.AllowAIRun && yamlAllow
 		}
 		out = append(out, p)
@@ -165,19 +76,10 @@ func (s *Service) applyPipelineGuards(list []Pipeline) []Pipeline {
 	return out
 }
 
-// warnPipelineTampered 平台外改动只提示一次，避免列表轮询把审计刷满
 func (s *Service) warnPipelineTampered(p Pipeline, why string) {
-	key := p.ID + "|" + pipelineFingerprint(p)
-	guardWarnMu.Lock()
-	if _, seen := guardWarned[key]; seen {
-		guardWarnMu.Unlock()
+	if !pipeline.ShouldWarnTamper(p.ID, pipelineFingerprint(p)) {
 		return
 	}
-	if len(guardWarned) > 256 {
-		guardWarned = map[string]struct{}{}
-	}
-	guardWarned[key] = struct{}{}
-	guardWarnMu.Unlock()
 	s.audit.Append(AuditEntry{
 		Source: "system", Caller: "pipeline-guard", Tool: "pipeline_guard",
 		Server: "", Params: clip(fmt.Sprintf("pipeline=%s name=%s", p.ID, p.Name), 500),
@@ -187,7 +89,6 @@ func (s *Service) warnPipelineTampered(p Pipeline, why string) {
 }
 
 // ConfirmPipelineModification 人工确认平台外改动：把当前内容写回基线。
-// 只恢复内容可信度，不恢复「允许 AI 运行」——那需要人单独重新开启。
 func (s *Service) ConfirmPipelineModification(id string) error {
 	id = strings.TrimSpace(id)
 	if id == "" {
@@ -205,25 +106,19 @@ func (s *Service) ConfirmPipelineModification(id string) error {
 	if !found {
 		return wrapErr("[notfound]", "流水线不存在: "+id)
 	}
-	guardRecordMu.Lock()
-	data, _ := readPipelineGuards()
+	pipeline.GuardRecordMu.Lock()
+	data, _ := pipeline.ReadGuards()
 	data.Pipelines[id] = pipelineGuardEntry{
 		Hash:        pipelineFingerprint(target),
 		AllowAIRun:  false,
 		ConfirmedAt: time.Now().Format(time.RFC3339),
 	}
-	err := writePipelineGuards(data)
-	guardRecordMu.Unlock()
+	err := pipeline.WriteGuards(data)
+	pipeline.GuardRecordMu.Unlock()
 	if err != nil {
 		return fmt.Errorf("写入流水线完整性基线失败: %w", err)
 	}
-	guardWarnMu.Lock()
-	for k := range guardWarned {
-		if strings.HasPrefix(k, id+"|") {
-			delete(guardWarned, k)
-		}
-	}
-	guardWarnMu.Unlock()
+	pipeline.ClearWarnPrefix(id)
 	s.audit.Append(AuditEntry{
 		Source: "ui", Caller: "pipeline-guard", Tool: "pipeline_guard", Server: "",
 		Params:   clip("pipeline="+id, 200),
@@ -234,7 +129,6 @@ func (s *Service) ConfirmPipelineModification(id string) error {
 	return nil
 }
 
-// pipelineTamperError 运行时的拒绝文案
 func pipelineTamperError(p Pipeline) error {
 	name := strings.TrimSpace(p.Name)
 	if name == "" {

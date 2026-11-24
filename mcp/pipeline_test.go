@@ -376,14 +376,15 @@ func TestGateSavePipelineRequiresApprovalWithPreview(t *testing.T) {
 	if item.ID == "" {
 		t.Fatal("save_pipeline 未进入审批队列")
 	}
-	if item.Pipeline == nil {
+	pipe := approvalPipeline(item)
+	if pipe == nil {
 		t.Fatal("审批项缺少流水线可视化预览")
 	}
-	if item.Pipeline.Action != PipelinePreviewCreate {
-		t.Fatalf("预览动作=%s", item.Pipeline.Action)
+	if pipe.Action != PipelinePreviewCreate {
+		t.Fatalf("预览动作=%s", pipe.Action)
 	}
-	if len(item.Pipeline.Pipeline.Stages) != 1 || len(item.Pipeline.Marks) == 0 {
-		t.Fatalf("预览结构不完整: %+v", item.Pipeline)
+	if len(pipe.Pipeline.Stages) != 1 || len(pipe.Marks) == 0 {
+		t.Fatalf("预览结构不完整: %+v", pipe)
 	}
 	if err := s.approvals.Resolve(item.ID, true, ""); err != nil {
 		t.Fatalf("resolve: %v", err)

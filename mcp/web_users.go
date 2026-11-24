@@ -1,195 +1,21 @@
 package mcp
 
 import (
-	"fmt"
-	"os"
 	"strings"
-	"sync"
 	"time"
-
-	"TNexus/crypto"
-	"TNexus/data"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
 )
-
-// WebUser 远程审核用户（密码只存哈希）
-type WebUser struct {
-	ID           string            `yaml:"id" json:"id"`
-	Username     string            `yaml:"username" json:"username"`
-	DisplayName  string            `yaml:"displayName,omitempty" json:"displayName,omitempty"`
-	PasswordHash string            `yaml:"passwordHash" json:"-"`
-	Enabled      bool              `yaml:"enabled" json:"enabled"`
-	IsAdmin      bool              `yaml:"isAdmin" json:"isAdmin"`
-	// WebhookURL 待办通知地址；空表示不推
-	WebhookURL string `yaml:"webhookUrl,omitempty" json:"webhookUrl,omitempty"`
-	// NotifyFormat: json=通用 JSON；bot=协作机器人文本（兼容常见群机器人 Webhook）
-	NotifyFormat string `yaml:"notifyFormat,omitempty" json:"notifyFormat,omitempty"`
-	// WebhookSecretEnc 机器人签名密钥（SealLocal 密文）；空表示不签名
-	WebhookSecretEnc string `yaml:"webhookSecretEnc,omitempty" json:"-"`
-	// NotifyOnApproval / NotifyOnGate 默认 true
-	NotifyOnApproval *bool `yaml:"notifyOnApproval,omitempty" json:"notifyOnApproval,omitempty"`
-	NotifyOnGate     *bool `yaml:"notifyOnGate,omitempty" json:"notifyOnGate,omitempty"`
-	// WebAuthnCreds 已登记通行密钥（序列化 JSON 字符串）
-	WebAuthnCreds []string `yaml:"webAuthnCreds,omitempty" json:"-"`
-	CreatedAt     string   `yaml:"createdAt" json:"createdAt"`
-	UpdatedAt     string   `yaml:"updatedAt" json:"updatedAt"`
-}
-
-// WebUserView 给界面的用户（无哈希）
-type WebUserView struct {
-	ID               string `json:"id"`
-	Username         string `json:"username"`
-	DisplayName      string `json:"displayName,omitempty"`
-	Enabled          bool   `json:"enabled"`
-	IsAdmin          bool   `json:"isAdmin"`
-	WebhookURL       string `json:"webhookUrl,omitempty"`
-	NotifyFormat     string `json:"notifyFormat,omitempty"`
-	HasWebhookSecret bool   `json:"hasWebhookSecret"`
-	NotifyOnApproval bool   `json:"notifyOnApproval"`
-	NotifyOnGate     bool   `json:"notifyOnGate"`
-	HasWebAuthn      bool   `json:"hasWebAuthn"`
-	PasskeyCount     int    `json:"passkeyCount"`
-	CreatedAt        string `json:"createdAt"`
-	UpdatedAt        string `json:"updatedAt"`
-}
-
-type webUserStore struct {
-	mu    sync.Mutex
-	users []WebUser
-}
-
-type webUsersYAML struct {
-	Users []WebUser `yaml:"users"`
-}
-
-func loadWebUsers() *webUserStore {
-	st := &webUserStore{users: []WebUser{}}
-	root, err := homeDir()
-	if err != nil {
-		return st
-	}
-	b, err := os.ReadFile(join(root, webUsersFile))
-	if err != nil || len(b) == 0 {
-		return st
-	}
-	var f webUsersYAML
-	if err := yaml.Unmarshal(b, &f); err != nil {
-		return st
-	}
-	st.users = f.Users
-	return st
-}
-
-func (st *webUserStore) saveLocked() error {
-	root, err := homeDir()
-	if err != nil {
-		return err
-	}
-	b, err := yaml.Marshal(webUsersYAML{Users: st.users})
-	if err != nil {
-		return err
-	}
-	return data.WriteFileAtomic(join(root, webUsersFile), b, 0600)
-}
-
-func (u WebUser) view() WebUserView {
-	notifyA := true
-	if u.NotifyOnApproval != nil {
-		notifyA = *u.NotifyOnApproval
-	}
-	notifyG := true
-	if u.NotifyOnGate != nil {
-		notifyG = *u.NotifyOnGate
-	}
-	fmt := strings.TrimSpace(u.NotifyFormat)
-	if fmt != "bot" {
-		fmt = "json"
-	}
-	return WebUserView{
-		ID: u.ID, Username: u.Username, DisplayName: u.DisplayName,
-		Enabled: u.Enabled, IsAdmin: u.IsAdmin, WebhookURL: u.WebhookURL,
-		NotifyFormat: fmt, HasWebhookSecret: strings.TrimSpace(u.WebhookSecretEnc) != "",
-		NotifyOnApproval: notifyA, NotifyOnGate: notifyG,
-		HasWebAuthn: len(u.WebAuthnCreds) > 0, PasskeyCount: len(u.WebAuthnCreds),
-		CreatedAt: u.CreatedAt, UpdatedAt: u.UpdatedAt,
-	}
-}
-
-// webhookSecretPlain 解密签名密钥；未配置返回空串。
-// 已配置但本机锁定/解密失败时返回错误，避免静默漏签导致对端报「sign match fail」。
-func (u WebUser) webhookSecretPlain() (string, error) {
-	enc := strings.TrimSpace(u.WebhookSecretEnc)
-	if enc == "" {
-		return "", nil
-	}
-	if crypto.IsLocked() {
-		return "", fmt.Errorf("本机已锁定，无法使用已保存的签名密钥，请先在桌面解锁")
-	}
-	plain, err := crypto.RevealLocal(enc)
-	if err != nil {
-		return "", fmt.Errorf("签名密钥无法解密，请在通知设置中重新填写")
-	}
-	plain = strings.TrimSpace(plain)
-	if plain == "" {
-		return "", fmt.Errorf("签名密钥为空，请重新填写")
-	}
-	return plain, nil
-}
-
-func sealWebhookSecret(plain string) (string, error) {
-	plain = strings.TrimSpace(plain)
-	if plain == "" {
-		return "", nil
-	}
-	return crypto.SealLocal(plain)
-}
-
-func normalizeNotifyFormat(v string) string {
-	if strings.TrimSpace(v) == "bot" {
-		return "bot"
-	}
-	return "json"
-}
-
-func (u WebUser) notifyApprovalEnabled() bool {
-	if !u.Enabled {
-		return false
-	}
-	if u.NotifyOnApproval == nil {
-		return true
-	}
-	return *u.NotifyOnApproval
-}
-
-func (u WebUser) notifyGateEnabled() bool {
-	if !u.Enabled {
-		return false
-	}
-	if u.NotifyOnGate == nil {
-		return true
-	}
-	return *u.NotifyOnGate
-}
-
-func (u WebUser) wantsApprovalNotify() bool {
-	return strings.TrimSpace(u.WebhookURL) != "" && u.notifyApprovalEnabled()
-}
-
-func (u WebUser) wantsGateNotify() bool {
-	return strings.TrimSpace(u.WebhookURL) != "" && u.notifyGateEnabled()
-}
 
 // ListWebUsers 用户列表
 func (s *Service) ListWebUsers() []WebUserView {
 	s.ensureWebConsole()
-	s.webUsers.mu.Lock()
-	defer s.webUsers.mu.Unlock()
-	out := make([]WebUserView, 0, len(s.webUsers.users))
-	for _, u := range s.webUsers.users {
-		out = append(out, u.view())
+	s.webUsers.Mu.Lock()
+	defer s.webUsers.Mu.Unlock()
+	out := make([]WebUserView, 0, len(s.webUsers.Users))
+	for _, u := range s.webUsers.Users {
+		out = append(out, u.View())
 	}
 	return out
 }
@@ -211,9 +37,9 @@ func (s *Service) CreateWebUser(username, password, displayName string, isAdmin 
 		return WebUserView{}, err
 	}
 	now := time.Now().Format(time.RFC3339)
-	s.webUsers.mu.Lock()
-	defer s.webUsers.mu.Unlock()
-	for _, u := range s.webUsers.users {
+	s.webUsers.Mu.Lock()
+	defer s.webUsers.Mu.Unlock()
+	for _, u := range s.webUsers.Users {
 		if strings.EqualFold(u.Username, username) {
 			return WebUserView{}, wrapErr("[denied]", "用户名已存在")
 		}
@@ -223,22 +49,22 @@ func (s *Service) CreateWebUser(username, password, displayName string, isAdmin 
 		PasswordHash: string(hash), Enabled: true, IsAdmin: isAdmin,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	s.webUsers.users = append(s.webUsers.users, u)
-	if err := s.webUsers.saveLocked(); err != nil {
+	s.webUsers.Users = append(s.webUsers.Users, u)
+	if err := s.webUsers.SaveLocked(); err != nil {
 		return WebUserView{}, err
 	}
-	return u.view(), nil
+	return u.View(), nil
 }
 
 // UpdateWebUser 更新用户（空密码表示不改密码）
 func (s *Service) UpdateWebUser(id, displayName, password, webhookURL string, enabled, isAdmin bool, notifyApproval, notifyGate bool) (WebUserView, error) {
 	s.ensureWebConsole()
 	id = strings.TrimSpace(id)
-	s.webUsers.mu.Lock()
-	defer s.webUsers.mu.Unlock()
+	s.webUsers.Mu.Lock()
+	defer s.webUsers.Mu.Unlock()
 	idx := -1
-	for i := range s.webUsers.users {
-		if s.webUsers.users[i].ID == id {
+	for i := range s.webUsers.Users {
+		if s.webUsers.Users[i].ID == id {
 			idx = i
 			break
 		}
@@ -246,7 +72,7 @@ func (s *Service) UpdateWebUser(id, displayName, password, webhookURL string, en
 	if idx < 0 {
 		return WebUserView{}, wrapErr("[notfound]", "用户不存在")
 	}
-	u := s.webUsers.users[idx]
+	u := s.webUsers.Users[idx]
 	u.DisplayName = strings.TrimSpace(displayName)
 	u.WebhookURL = strings.TrimSpace(webhookURL)
 	u.Enabled = enabled
@@ -265,11 +91,11 @@ func (s *Service) UpdateWebUser(id, displayName, password, webhookURL string, en
 		u.PasswordHash = string(hash)
 	}
 	u.UpdatedAt = time.Now().Format(time.RFC3339)
-	s.webUsers.users[idx] = u
-	if err := s.webUsers.saveLocked(); err != nil {
+	s.webUsers.Users[idx] = u
+	if err := s.webUsers.SaveLocked(); err != nil {
 		return WebUserView{}, err
 	}
-	return u.view(), nil
+	return u.View(), nil
 }
 
 // WebUserSelfUpdate 用户自助更新结果
@@ -285,21 +111,21 @@ type WebUserSelfUpdate struct {
 func (s *Service) UpdateWebUserSelf(id, webhookURL, notifyFormat string, notifyApproval, notifyGate bool, webhookSecret string, clearWebhookSecret bool, currentPassword, newPassword, keepSessionID string) (WebUserSelfUpdate, error) {
 	s.ensureWebConsole()
 	id = strings.TrimSpace(id)
-	s.webUsers.mu.Lock()
+	s.webUsers.Mu.Lock()
 	idx := -1
-	for i := range s.webUsers.users {
-		if s.webUsers.users[i].ID == id {
+	for i := range s.webUsers.Users {
+		if s.webUsers.Users[i].ID == id {
 			idx = i
 			break
 		}
 	}
 	if idx < 0 {
-		s.webUsers.mu.Unlock()
+		s.webUsers.Mu.Unlock()
 		return WebUserSelfUpdate{}, wrapErr("[notfound]", "用户不存在")
 	}
-	u := s.webUsers.users[idx]
+	u := s.webUsers.Users[idx]
 	if !u.Enabled {
-		s.webUsers.mu.Unlock()
+		s.webUsers.Mu.Unlock()
 		return WebUserSelfUpdate{}, wrapErr("[denied]", "账号已停用")
 	}
 	u.WebhookURL = strings.TrimSpace(webhookURL)
@@ -312,7 +138,7 @@ func (s *Service) UpdateWebUserSelf(id, webhookURL, notifyFormat string, notifyA
 	} else if strings.TrimSpace(webhookSecret) != "" {
 		enc, err := sealWebhookSecret(webhookSecret)
 		if err != nil {
-			s.webUsers.mu.Unlock()
+			s.webUsers.Mu.Unlock()
 			return WebUserSelfUpdate{}, wrapErr("[denied]", "签名密钥保存失败")
 		}
 		u.WebhookSecretEnc = enc
@@ -320,36 +146,36 @@ func (s *Service) UpdateWebUserSelf(id, webhookURL, notifyFormat string, notifyA
 	passwordChanged := false
 	if pw := strings.TrimSpace(newPassword); pw != "" {
 		if strings.TrimSpace(currentPassword) == "" {
-			s.webUsers.mu.Unlock()
+			s.webUsers.Mu.Unlock()
 			return WebUserSelfUpdate{}, wrapErr("[denied]", "修改密码需填写当前密码")
 		}
 		if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(currentPassword)) != nil {
-			s.webUsers.mu.Unlock()
+			s.webUsers.Mu.Unlock()
 			return WebUserSelfUpdate{}, wrapErr("[denied]", "当前密码不正确")
 		}
 		if len(pw) < 8 {
-			s.webUsers.mu.Unlock()
+			s.webUsers.Mu.Unlock()
 			return WebUserSelfUpdate{}, wrapErr("[denied]", "新密码至少 8 位")
 		}
 		hash, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
 		if err != nil {
-			s.webUsers.mu.Unlock()
+			s.webUsers.Mu.Unlock()
 			return WebUserSelfUpdate{}, err
 		}
 		u.PasswordHash = string(hash)
 		passwordChanged = true
 	}
 	u.UpdatedAt = time.Now().Format(time.RFC3339)
-	s.webUsers.users[idx] = u
-	if err := s.webUsers.saveLocked(); err != nil {
-		s.webUsers.mu.Unlock()
+	s.webUsers.Users[idx] = u
+	if err := s.webUsers.SaveLocked(); err != nil {
+		s.webUsers.Mu.Unlock()
 		return WebUserSelfUpdate{}, err
 	}
-	view := u.view()
-	s.webUsers.mu.Unlock()
+	view := u.View()
+	s.webUsers.Mu.Unlock()
 	revoked := 0
 	if passwordChanged {
-		revoked = s.webSessions.revokeOthers(id, keepSessionID)
+		revoked = s.webSessions.RevokeOthers(id, keepSessionID)
 	}
 	return WebUserSelfUpdate{User: view, PasswordChanged: passwordChanged, SessionsRevoked: revoked}, nil
 }
@@ -358,11 +184,11 @@ func (s *Service) UpdateWebUserSelf(id, webhookURL, notifyFormat string, notifyA
 func (s *Service) DeleteWebUser(id string) error {
 	s.ensureWebConsole()
 	id = strings.TrimSpace(id)
-	s.webUsers.mu.Lock()
-	defer s.webUsers.mu.Unlock()
-	next := make([]WebUser, 0, len(s.webUsers.users))
+	s.webUsers.Mu.Lock()
+	defer s.webUsers.Mu.Unlock()
+	next := make([]WebUser, 0, len(s.webUsers.Users))
 	found := false
-	for _, u := range s.webUsers.users {
+	for _, u := range s.webUsers.Users {
 		if u.ID == id {
 			found = true
 			continue
@@ -372,19 +198,19 @@ func (s *Service) DeleteWebUser(id string) error {
 	if !found {
 		return wrapErr("[notfound]", "用户不存在")
 	}
-	s.webUsers.users = next
-	if err := s.webUsers.saveLocked(); err != nil {
+	s.webUsers.Users = next
+	if err := s.webUsers.SaveLocked(); err != nil {
 		return err
 	}
-	s.webSessions.revokeUser(id)
+	s.webSessions.RevokeUser(id)
 	return nil
 }
 
 func (s *Service) findWebUserByUsername(username string) (WebUser, bool) {
 	s.ensureWebConsole()
-	s.webUsers.mu.Lock()
-	defer s.webUsers.mu.Unlock()
-	for _, u := range s.webUsers.users {
+	s.webUsers.Mu.Lock()
+	defer s.webUsers.Mu.Unlock()
+	for _, u := range s.webUsers.Users {
 		if strings.EqualFold(u.Username, username) {
 			return u, true
 		}
@@ -394,9 +220,9 @@ func (s *Service) findWebUserByUsername(username string) (WebUser, bool) {
 
 func (s *Service) findWebUserByID(id string) (WebUser, bool) {
 	s.ensureWebConsole()
-	s.webUsers.mu.Lock()
-	defer s.webUsers.mu.Unlock()
-	for _, u := range s.webUsers.users {
+	s.webUsers.Mu.Lock()
+	defer s.webUsers.Mu.Unlock()
+	for _, u := range s.webUsers.Users {
 		if u.ID == id {
 			return u, true
 		}
@@ -405,13 +231,13 @@ func (s *Service) findWebUserByID(id string) (WebUser, bool) {
 }
 
 func (s *Service) updateWebUserCreds(id string, creds []string) error {
-	s.webUsers.mu.Lock()
-	defer s.webUsers.mu.Unlock()
-	for i := range s.webUsers.users {
-		if s.webUsers.users[i].ID == id {
-			s.webUsers.users[i].WebAuthnCreds = creds
-			s.webUsers.users[i].UpdatedAt = time.Now().Format(time.RFC3339)
-			return s.webUsers.saveLocked()
+	s.webUsers.Mu.Lock()
+	defer s.webUsers.Mu.Unlock()
+	for i := range s.webUsers.Users {
+		if s.webUsers.Users[i].ID == id {
+			s.webUsers.Users[i].WebAuthnCreds = creds
+			s.webUsers.Users[i].UpdatedAt = time.Now().Format(time.RFC3339)
+			return s.webUsers.SaveLocked()
 		}
 	}
 	return wrapErr("[notfound]", "用户不存在")
@@ -424,18 +250,18 @@ func webNotifyIsGate(kind string) bool {
 
 func (s *Service) listWebhookUsers(kind string) []WebUser {
 	s.ensureWebConsole()
-	s.webUsers.mu.Lock()
-	defer s.webUsers.mu.Unlock()
+	s.webUsers.Mu.Lock()
+	defer s.webUsers.Mu.Unlock()
 	out := make([]WebUser, 0)
 	gate := webNotifyIsGate(kind)
-	for _, u := range s.webUsers.users {
+	for _, u := range s.webUsers.Users {
 		if gate {
-			if u.wantsGateNotify() {
+			if u.WantsGateNotify() {
 				out = append(out, u)
 			}
 			continue
 		}
-		if u.wantsApprovalNotify() {
+		if u.WantsApprovalNotify() {
 			out = append(out, u)
 		}
 	}
@@ -445,18 +271,18 @@ func (s *Service) listWebhookUsers(kind string) []WebUser {
 // listPushNotifyUsers 浏览器推送受众：不依赖通知地址，只看账号开关与事件类型。
 func (s *Service) listPushNotifyUsers(kind string) []WebUser {
 	s.ensureWebConsole()
-	s.webUsers.mu.Lock()
-	defer s.webUsers.mu.Unlock()
+	s.webUsers.Mu.Lock()
+	defer s.webUsers.Mu.Unlock()
 	out := make([]WebUser, 0)
 	gate := webNotifyIsGate(kind)
-	for _, u := range s.webUsers.users {
+	for _, u := range s.webUsers.Users {
 		if gate {
-			if u.notifyGateEnabled() {
+			if u.NotifyGateEnabled() {
 				out = append(out, u)
 			}
 			continue
 		}
-		if u.notifyApprovalEnabled() {
+		if u.NotifyApprovalEnabled() {
 			out = append(out, u)
 		}
 	}

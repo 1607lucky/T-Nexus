@@ -84,7 +84,7 @@ const ALL = 'all'
 const props = defineProps({
   run: { type: Object, default: null },
   stages: { type: Array, default: () => [] },
-  modelValue: { type: String, default: ALL },
+  modelValue: { type: String, default: 'all' },
   height: { type: Number, default: 208 },
 })
 

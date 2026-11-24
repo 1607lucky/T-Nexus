@@ -1,67 +1,56 @@
 package mcp
 
 import (
-	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"TNexus/crypto"
+	"TNexus/mcp/web"
 	"TNexus/mcp/webstatic"
 
 	"github.com/go-webauthn/webauthn/protocol"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func (s *Service) webMux() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/web/health", s.handleWebHealth)
-	mux.HandleFunc("/api/web/login", s.handleWebLogin)
-	mux.HandleFunc("/api/web/logout", s.handleWebLogout)
-	mux.HandleFunc("/api/web/me", s.withWebAuth(s.handleWebMe))
-	mux.HandleFunc("/api/web/me/notify-test", s.withWebAuth(s.handleWebNotifyTest))
-	mux.HandleFunc("/api/web/me/notify-log", s.withWebAuth(s.handleWebNotifyLog))
-	mux.HandleFunc("/api/web/push/vapid", s.withWebAuth(s.handleWebPushVAPID))
-	mux.HandleFunc("/api/web/push/subscribe", s.withWebAuth(s.handleWebPushSubscribe))
-	mux.HandleFunc("/api/web/push/test", s.withWebAuth(s.handleWebPushTest))
-	mux.HandleFunc("/api/web/overview", s.withWebAuth(s.handleWebOverview))
-	mux.HandleFunc("/api/web/audit", s.withWebAuth(s.handleWebAudit))
-	mux.HandleFunc("/api/web/events", s.withWebAuth(s.handleWebEvents))
-	mux.HandleFunc("/api/web/sessions", s.withWebAuth(s.handleWebSessions))
-	mux.HandleFunc("/api/web/sessions/", s.withWebAuth(s.handleWebSessionItem))
-	mux.HandleFunc("/api/web/approvals", s.withWebAuth(s.handleWebApprovals))
-	mux.HandleFunc("/api/web/approvals/", s.withWebAuth(s.handleWebApprovalItem))
-	mux.HandleFunc("/api/web/gates", s.withWebAuth(s.handleWebGates))
-	mux.HandleFunc("/api/web/gates/", s.withWebAuth(s.handleWebGateItem))
-	mux.HandleFunc("/api/web/pipeline-runs", s.withWebAuth(s.handleWebPipelineRuns))
-	mux.HandleFunc("/api/web/pipeline-runs/", s.withWebAuth(s.handleWebPipelineRunItem))
-	mux.HandleFunc("/api/web/webauthn/credentials", s.withWebAuth(s.handleWebAuthnCredentials))
-	mux.HandleFunc("/api/web/webauthn/credentials/", s.withWebAuth(s.handleWebAuthnCredentialItem))
-	mux.HandleFunc("/api/web/webauthn/register/begin", s.withWebAuth(s.handleWebAuthnRegBegin))
-	mux.HandleFunc("/api/web/webauthn/register/finish", s.withWebAuth(s.handleWebAuthnRegFinish))
-	mux.HandleFunc("/api/web/webauthn/login/begin", s.handleWebAuthnLoginBegin)
-	mux.HandleFunc("/api/web/webauthn/login/finish", s.handleWebAuthnLoginFinish)
-	mux.Handle("/", webstatic.Handler())
+	web.Mount(mux, web.Routes{
+		Health:              web.HandleHealth(s),
+		Login:               web.HandleLogin(s),
+		Logout:              web.HandleLogout(s),
+		Me:                  s.withWebAuth(web.HandleMe(s)),
+		NotifyTest:          s.withWebAuth(web.HandleNotifyTest(s)),
+		NotifyLog:           s.withWebAuth(web.HandleNotifyLog(s)),
+		PushVAPID:           s.withWebAuth(web.HandlePushVAPID(s)),
+		PushSubscribe:       s.withWebAuth(web.HandlePushSubscribe(s)),
+		PushTest:            s.withWebAuth(web.HandlePushTest(s)),
+		Overview:            s.withWebAuth(web.HandleOverview(s)),
+		Audit:               s.withWebAuth(web.HandleAudit(s)),
+		Events:              s.withWebAuth(web.HandleEvents(s)),
+		Sessions:            s.withWebAuth(web.HandleSessions(s)),
+		SessionItem:         s.withWebAuth(web.HandleSessionItem(s)),
+		Approvals:           s.withWebAuth(web.HandleApprovals(s)),
+		ApprovalItem:        s.withWebAuth(web.HandleApprovalItem(s)),
+		Gates:               s.withWebAuth(web.HandleGates(s)),
+		GateItem:            s.withWebAuth(web.HandleGateItem(s)),
+		PipelineRuns:        s.withWebAuth(web.HandlePipelineRuns(s)),
+		PipelineRunItem:     s.withWebAuth(web.HandlePipelineRunItem(s)),
+		AuthnCredentials:    s.withWebAuth(web.HandleAuthnCredentials(s)),
+		AuthnCredentialItem: s.withWebAuth(web.HandleAuthnCredentialItem(s)),
+		AuthnRegBegin:       s.withWebAuth(web.HandleAuthnRegBegin(s)),
+		AuthnRegFinish:      s.withWebAuth(web.HandleAuthnRegFinish(s)),
+		AuthnLoginBegin:     web.HandleAuthnLoginBegin(s),
+		AuthnLoginFinish:    web.HandleAuthnLoginFinish(s),
+		Static:              webstatic.Handler(),
+	})
 	return mux
 }
 
-func writeWebJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
+func writeWebJSON(w http.ResponseWriter, status int, v any) { web.WriteJSON(w, status, v) }
 func writeWebErr(w http.ResponseWriter, status int, msg string) {
-	writeWebJSON(w, status, map[string]string{"error": msg})
+	web.WriteErr(w, status, msg)
 }
-
-func readWebJSON(r *http.Request, dst any) error {
-	defer r.Body.Close()
-	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
-	return dec.Decode(dst)
-}
+func readWebJSON(r *http.Request, dst any) error { return web.ReadJSON(r, dst) }
 
 func (s *Service) withWebAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -73,17 +62,193 @@ func (s *Service) withWebAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (s *Service) handleWebHealth(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-		return
+func (s *Service) ConsoleOnline() bool { return s.GetWebConsoleStatus().Online }
+func (s *Service) ConsolePort() int    { return s.GetWebConsoleStatus().Port }
+func (s *Service) RequirePasskey() bool {
+	return s.GetWebConsoleSettings().RequirePasskey
+}
+
+func (s *Service) SessionFromRequest(r *http.Request) (*web.Session, bool) {
+	return s.webSessionFromRequest(r)
+}
+func (s *Service) RevokeSession(id string) {
+	s.ensureWebConsole()
+	s.webSessions.Revoke(id)
+}
+func (s *Service) ClearSessionCookie(w http.ResponseWriter) { clearWebSessionCookie(w) }
+func (s *Service) ListUserSessions(userID, currentID string) []web.SessionView {
+	s.ensureWebConsole()
+	return s.webSessions.ListUser(userID, currentID)
+}
+func (s *Service) RevokeOtherSessions(userID, keepID string) int {
+	s.ensureWebConsole()
+	return s.webSessions.RevokeOthers(userID, keepID)
+}
+func (s *Service) RevokeSessionForUser(userID, sessionID string) bool {
+	s.ensureWebConsole()
+	if !s.webSessions.Owned(sessionID, userID) {
+		return false
 	}
-	st := s.GetWebConsoleStatus()
-	cfg := s.GetWebConsoleSettings()
-	writeWebJSON(w, http.StatusOK, map[string]any{
-		"ok": true, "online": st.Online, "port": st.Port,
-		"requirePasskey": cfg.RequirePasskey,
-	})
+	s.webSessions.Revoke(sessionID)
+	return true
+}
+
+func (s *Service) LoginLockUntil(username string) (time.Time, bool) {
+	return s.webLoginLockUntil(username)
+}
+func (s *Service) LoginFailBump(username string) (bool, int) { return s.webLoginFailBump(username) }
+func (s *Service) LoginFailClear(username string)            { s.webLoginFailClear(username) }
+func (s *Service) LoginLockMins() int                        { return webLoginLockMins }
+func (s *Service) FindEnabledUserByUsername(username string) (web.User, bool) {
+	u, ok := s.findWebUserByUsername(username)
+	if !ok || !u.Enabled {
+		return web.User{}, false
+	}
+	return u, true
+}
+func (s *Service) IssueLoginSession(w http.ResponseWriter, r *http.Request, u web.User) {
+	s.issueWebSession(w, r, u)
+}
+func (s *Service) FindUserByID(id string) (web.User, bool) { return s.findWebUserByID(id) }
+func (s *Service) UpdateSelf(userID, webhook, format string, notifyApproval, notifyGate bool, secret string, clearSecret bool, currentPassword, newPassword, keepSessionID string) (any, error) {
+	return s.UpdateWebUserSelf(userID, webhook, format, notifyApproval, notifyGate, secret, clearSecret, currentPassword, newPassword, keepSessionID)
+}
+
+func (s *Service) RequireUnlocked(w http.ResponseWriter) bool { return s.webRequireUnlocked(w) }
+func (s *Service) ListPendingApprovals() any {
+	list := s.ListApprovals()
+	if list == nil {
+		return []ApprovalItem{}
+	}
+	return list
+}
+func (s *Service) BatchResolveApprovals(ids []string, allow bool, reason string) any {
+	return s.ResolveApprovalBatch(ids, allow, reason)
+}
+func (s *Service) PendingApproval(id string) (any, bool) {
+	item, ok := s.approvals.PendingItem(id)
+	if !ok {
+		return nil, false
+	}
+	return item, true
+}
+func (s *Service) ListPendingGates() any {
+	list := s.ListPipelineGates()
+	if list == nil {
+		return []PipelineGateInfo{}
+	}
+	return list
+}
+func (s *Service) GateDetail(runID string) (any, bool) {
+	for _, g := range s.ListPipelineGates() {
+		if g.RunID == runID {
+			return s.enrichGateDetail(g), true
+		}
+	}
+	return nil, false
+}
+func (s *Service) ResolveGate(runID string, allow bool, reason string, vars map[string]string) error {
+	return s.ResolvePipelineGate(runID, allow, reason, vars)
+}
+
+func (s *Service) BeginAuthnRegister(userID string) (any, error) {
+	return s.beginWebAuthnRegister(userID)
+}
+func (s *Service) FinishAuthnRegister(userID string, response *protocol.ParsedCredentialCreationData) error {
+	return s.finishWebAuthnRegister(userID, response)
+}
+func (s *Service) BeginAuthnLogin(username string) (any, string, error) {
+	options, sessionID, err := s.beginWebAuthnLogin(username)
+	if err != nil {
+		return nil, "", err
+	}
+	return options.Response, sessionID, nil
+}
+func (s *Service) FinishAuthnLogin(sessionID string, response *protocol.ParsedCredentialAssertionData) (web.User, error) {
+	return s.finishWebAuthnLogin(sessionID, response)
+}
+func (s *Service) ListPasskeys(userID string) (any, error) {
+	list, err := s.listWebPasskeys(userID)
+	if err != nil {
+		return nil, err
+	}
+	if list == nil {
+		return []WebPasskeyView{}, nil
+	}
+	return list, nil
+}
+func (s *Service) DeletePasskey(userID, credID string) error {
+	return s.deleteWebPasskey(userID, credID)
+}
+
+func (s *Service) PushPublicKey() string { return s.WebPushPublicKey() }
+func (s *Service) TestPush(userID string) web.PushTestResult {
+	return s.testWebPushOnly(userID)
+}
+func (s *Service) UnsubscribePush(userID, endpoint string) {
+	s.ensureWebPush()
+	s.webPush.Mu.Lock()
+	defer s.webPush.Mu.Unlock()
+	s.webPush.Unsubscribe(userID, endpoint)
+	s.persistWebPush(s.webPush)
+}
+func (s *Service) SubscribePush(userID, endpoint, p256dh, auth string) error {
+	s.ensureWebPush()
+	s.webPush.Mu.Lock()
+	defer s.webPush.Mu.Unlock()
+	if err := s.webPush.UpsertSubscription(userID, endpoint, p256dh, auth); err != nil {
+		return err
+	}
+	s.persistWebPush(s.webPush)
+	return nil
+}
+
+func (s *Service) BuildOverviewPayload() map[string]any {
+	ov := s.buildWebOverview()
+	st := s.GetWebConsoleSettings()
+	return map[string]any{
+		"vaultLocked": ov.VaultLocked, "digest": ov.Digest,
+		"pendingApprovals": ov.PendingApprovals, "pendingGates": ov.PendingGates,
+		"timedOut": ov.TimedOut, "recentFailed": ov.RecentFailed,
+		"recentAudit": ov.RecentAudit, "stats7d": ov.Stats7d,
+		"serverTime": web.OverviewServerTime(), "requirePasskey": st.RequirePasskey,
+		"webOnline": true, "locked": crypto.IsLocked(),
+		"publicOrigin": st.PublicOrigin, "rpId": st.RPID,
+	}
+}
+func (s *Service) QueryAuditPage(tool, server, source, decision, keyword string, limit, offset int) (any, int) {
+	f := AuditFilter{
+		Tool: tool, Server: server, Source: source, Decision: decision,
+		Keyword: keyword, Limit: limit, Offset: offset,
+	}
+	raw, total := s.audit.QueryFilterWithTotal(f)
+	rows := make([]WebAuditRow, 0, len(raw))
+	for _, e := range raw {
+		rows = append(rows, WebAuditRow{
+			ID: e.ID, Time: e.Time, Source: e.Source, Tool: e.Tool, Server: e.Server,
+			Decision: e.Decision, Reason: clip(e.Reason, 160), Ms: e.Ms,
+			Params: clip(e.Params, 200),
+		})
+	}
+	return rows, total
+}
+func (s *Service) TestNotify(userID string) error { return s.TestWebUserWebhook(userID) }
+func (s *Service) ListNotifyLog(userID string) any {
+	return s.ListNotifyDeliveries(userID)
+}
+func (s *Service) ListRuns(limit int) any {
+	list := s.ListPipelineRuns("", limit)
+	if list == nil {
+		return []PipelineRunSummary{}
+	}
+	return list
+}
+func (s *Service) GetRun(id string) (any, error) {
+	run, err := s.GetPipelineRun(id)
+	if err != nil {
+		return nil, err
+	}
+	return sanitizePipelineRunForWeb(run), nil
 }
 
 func (s *Service) webLoginLocked(username string) bool {
@@ -94,34 +259,19 @@ func (s *Service) webLoginLocked(username string) bool {
 func (s *Service) webLoginLockUntil(username string) (time.Time, bool) {
 	s.webMu.Lock()
 	defer s.webMu.Unlock()
-	f, ok := s.webLoginFail[strings.ToLower(username)]
-	if !ok || !time.Now().Before(f.LockedUntil) {
-		return time.Time{}, false
-	}
-	return f.LockedUntil, true
+	return s.webLoginFail.LockUntil(username)
 }
 
 func (s *Service) webLoginFailBump(username string) (locked bool, left int) {
-	key := strings.ToLower(username)
 	s.webMu.Lock()
 	defer s.webMu.Unlock()
-	f := s.webLoginFail[key]
-	f.Count++
-	if f.Count >= webMaxLoginFail {
-		f.LockedUntil = time.Now().Add(time.Duration(webLoginLockMins) * time.Minute)
-		f.Count = 0
-		s.webLoginFail[key] = f
-		return true, 0
-	}
-	left = webMaxLoginFail - f.Count
-	s.webLoginFail[key] = f
-	return false, left
+	return s.webLoginFail.Bump(username, webMaxLoginFail, webLoginLockMins)
 }
 
 func (s *Service) webLoginFailClear(username string) {
 	s.webMu.Lock()
 	defer s.webMu.Unlock()
-	delete(s.webLoginFail, strings.ToLower(username))
+	s.webLoginFail.Clear(username)
 }
 
 func (s *Service) webCookieSecure(r *http.Request) bool {
@@ -135,423 +285,10 @@ func (s *Service) webCookieSecure(r *http.Request) bool {
 }
 
 func (s *Service) issueWebSession(w http.ResponseWriter, r *http.Request, u WebUser) {
-	sess := s.webSessions.create(u, r)
+	sess := s.webSessions.Create(web.SessionUser{ID: u.ID, Username: u.Username, IsAdmin: u.IsAdmin}, r)
 	setWebSessionCookie(w, sess.ID, s.webCookieSecure(r))
 	writeWebJSON(w, http.StatusOK, map[string]any{
 		"token": sess.ID,
-		"user":  u.view(),
+		"user":  u.View(),
 	})
-}
-
-func (s *Service) handleWebLogin(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-		return
-	}
-	var req struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-	if err := readWebJSON(r, &req); err != nil {
-		writeWebErr(w, http.StatusBadRequest, "请求无效")
-		return
-	}
-	username := strings.TrimSpace(req.Username)
-	if username == "" || req.Password == "" {
-		writeWebErr(w, http.StatusBadRequest, "请填写用户名与密码")
-		return
-	}
-	if until, locked := s.webLoginLockUntil(username); locked {
-		mins := int(time.Until(until).Minutes()) + 1
-		if mins < 1 {
-			mins = 1
-		}
-		writeWebErr(w, http.StatusTooManyRequests, fmt.Sprintf("登录失败次数过多，请约 %d 分钟后再试", mins))
-		return
-	}
-	u, ok := s.findWebUserByUsername(username)
-	if !ok || !u.Enabled {
-		locked, left := s.webLoginFailBump(username)
-		if locked {
-			writeWebErr(w, http.StatusTooManyRequests, fmt.Sprintf("登录失败次数过多，请约 %d 分钟后再试", webLoginLockMins))
-		} else {
-			writeWebErr(w, http.StatusUnauthorized, fmt.Sprintf("用户名或密码错误（还可尝试 %d 次）", left))
-		}
-		return
-	}
-	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(req.Password)) != nil {
-		locked, left := s.webLoginFailBump(username)
-		if locked {
-			writeWebErr(w, http.StatusTooManyRequests, fmt.Sprintf("登录失败次数过多，请约 %d 分钟后再试", webLoginLockMins))
-		} else {
-			writeWebErr(w, http.StatusUnauthorized, fmt.Sprintf("用户名或密码错误（还可尝试 %d 次）", left))
-		}
-		return
-	}
-	if s.GetWebConsoleSettings().RequirePasskey && len(u.WebAuthnCreds) > 0 {
-		writeWebErr(w, http.StatusUnauthorized, "已开启强制通行密钥，请使用通行密钥登录")
-		return
-	}
-	s.webLoginFailClear(username)
-	s.issueWebSession(w, r, u)
-}
-
-func (s *Service) handleWebLogout(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-		return
-	}
-	if sess, ok := s.webSessionFromRequest(r); ok {
-		s.webSessions.revoke(sess.ID)
-	}
-	clearWebSessionCookie(w)
-	writeWebJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
-func (s *Service) handleWebMe(w http.ResponseWriter, r *http.Request) {
-	sess, ok := s.webSessionFromRequest(r)
-	if !ok {
-		writeWebErr(w, http.StatusUnauthorized, "未登录")
-		return
-	}
-	u, ok := s.findWebUserByID(sess.UserID)
-	if !ok {
-		writeWebErr(w, http.StatusUnauthorized, "用户不存在")
-		return
-	}
-	if r.Method == http.MethodGet {
-		writeWebJSON(w, http.StatusOK, u.view())
-		return
-	}
-	if r.Method == http.MethodPatch || r.Method == http.MethodPost {
-		var req struct {
-			WebhookURL         *string `json:"webhookUrl"`
-			NotifyFormat       *string `json:"notifyFormat"`
-			WebhookSecret      *string `json:"webhookSecret"`
-			ClearWebhookSecret bool    `json:"clearWebhookSecret"`
-			NotifyOnApproval   *bool   `json:"notifyOnApproval"`
-			NotifyOnGate       *bool   `json:"notifyOnGate"`
-			CurrentPassword    string  `json:"currentPassword"`
-			NewPassword        string  `json:"newPassword"`
-		}
-		if err := readWebJSON(r, &req); err != nil {
-			writeWebErr(w, http.StatusBadRequest, "请求无效")
-			return
-		}
-		view := u.view()
-		webhook := view.WebhookURL
-		if req.WebhookURL != nil {
-			webhook = *req.WebhookURL
-		}
-		format := view.NotifyFormat
-		if req.NotifyFormat != nil {
-			format = *req.NotifyFormat
-		}
-		na, ng := view.NotifyOnApproval, view.NotifyOnGate
-		if req.NotifyOnApproval != nil {
-			na = *req.NotifyOnApproval
-		}
-		if req.NotifyOnGate != nil {
-			ng = *req.NotifyOnGate
-		}
-		secret := ""
-		if req.WebhookSecret != nil {
-			secret = *req.WebhookSecret
-		}
-		out, err := s.UpdateWebUserSelf(sess.UserID, webhook, format, na, ng, secret, req.ClearWebhookSecret, req.CurrentPassword, req.NewPassword, sess.ID)
-		if err != nil {
-			writeWebErr(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		writeWebJSON(w, http.StatusOK, out)
-		return
-	}
-	writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-}
-
-func (s *Service) handleWebSessions(w http.ResponseWriter, r *http.Request) {
-	sess, ok := s.webSessionFromRequest(r)
-	if !ok {
-		writeWebErr(w, http.StatusUnauthorized, "未登录")
-		return
-	}
-	if r.Method == http.MethodGet {
-		writeWebJSON(w, http.StatusOK, s.webSessions.listUser(sess.UserID, sess.ID))
-		return
-	}
-	if r.Method == http.MethodPost {
-		var req struct {
-			Action string `json:"action"`
-		}
-		if err := readWebJSON(r, &req); err != nil {
-			writeWebErr(w, http.StatusBadRequest, "请求无效")
-			return
-		}
-		if req.Action == "revoke_others" {
-			n := s.webSessions.revokeOthers(sess.UserID, sess.ID)
-			writeWebJSON(w, http.StatusOK, map[string]any{"ok": true, "revoked": n})
-			return
-		}
-		writeWebErr(w, http.StatusBadRequest, "未知操作")
-		return
-	}
-	writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-}
-
-func (s *Service) handleWebSessionItem(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodDelete && r.Method != http.MethodPost {
-		writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-		return
-	}
-	sess, ok := s.webSessionFromRequest(r)
-	if !ok {
-		writeWebErr(w, http.StatusUnauthorized, "未登录")
-		return
-	}
-	id := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/web/sessions/"), "/")
-	if id == "" {
-		writeWebErr(w, http.StatusNotFound, "未找到")
-		return
-	}
-	if id == "revoke-others" {
-		n := s.webSessions.revokeOthers(sess.UserID, sess.ID)
-		writeWebJSON(w, http.StatusOK, map[string]any{"ok": true, "revoked": n})
-		return
-	}
-	if id == sess.ID {
-		writeWebErr(w, http.StatusBadRequest, "不能吊销当前会话，请直接退出登录")
-		return
-	}
-	if !s.webSessions.owned(id, sess.UserID) {
-		writeWebErr(w, http.StatusNotFound, "会话不存在")
-		return
-	}
-	s.webSessions.revoke(id)
-	writeWebJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
-func (s *Service) handleWebApprovals(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodGet {
-		list := s.ListApprovals()
-		if list == nil {
-			list = []ApprovalItem{}
-		}
-		writeWebJSON(w, http.StatusOK, list)
-		return
-	}
-	if r.Method == http.MethodPost {
-		// 批量审批：POST /api/web/approvals  body { ids, allow, reason }
-		if !s.webRequireUnlocked(w) {
-			return
-		}
-		var req struct {
-			IDs    []string `json:"ids"`
-			Allow  bool     `json:"allow"`
-			Reason string   `json:"reason"`
-		}
-		if err := readWebJSON(r, &req); err != nil {
-			writeWebErr(w, http.StatusBadRequest, "请求无效")
-			return
-		}
-		if len(req.IDs) == 0 {
-			writeWebErr(w, http.StatusBadRequest, "请选择审批项")
-			return
-		}
-		res := s.ResolveApprovalBatch(req.IDs, req.Allow, strings.TrimSpace(req.Reason))
-		writeWebJSON(w, http.StatusOK, res)
-		return
-	}
-	writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-}
-
-func (s *Service) handleWebApprovalItem(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/web/approvals/")
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	if len(parts) == 0 || parts[0] == "" {
-		writeWebErr(w, http.StatusNotFound, "未找到")
-		return
-	}
-	id := parts[0]
-	if len(parts) == 1 && r.Method == http.MethodGet {
-		item, ok := s.approvals.PendingItem(id)
-		if !ok {
-			writeWebErr(w, http.StatusNotFound, "审批项不存在或已结束")
-			return
-		}
-		writeWebJSON(w, http.StatusOK, item)
-		return
-	}
-	if len(parts) == 2 && parts[1] == "similar" && r.Method == http.MethodGet {
-		ids := s.SimilarApprovalIDs(id)
-		if ids == nil {
-			ids = []string{}
-		}
-		writeWebJSON(w, http.StatusOK, map[string]any{"ids": ids})
-		return
-	}
-	if len(parts) == 2 && parts[1] == "resolve" && r.Method == http.MethodPost {
-		if !s.webRequireUnlocked(w) {
-			return
-		}
-		var req struct {
-			Allow  bool   `json:"allow"`
-			Reason string `json:"reason"`
-		}
-		if err := readWebJSON(r, &req); err != nil {
-			writeWebErr(w, http.StatusBadRequest, "请求无效")
-			return
-		}
-		if err := s.ResolveApproval(id, req.Allow, strings.TrimSpace(req.Reason)); err != nil {
-			writeWebErr(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		writeWebJSON(w, http.StatusOK, map[string]bool{"ok": true})
-		return
-	}
-	writeWebErr(w, http.StatusNotFound, "未找到")
-}
-
-func (s *Service) handleWebGates(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-		return
-	}
-	list := s.ListPipelineGates()
-	if list == nil {
-		list = []PipelineGateInfo{}
-	}
-	writeWebJSON(w, http.StatusOK, list)
-}
-
-func (s *Service) handleWebGateItem(w http.ResponseWriter, r *http.Request) {
-	path := strings.TrimPrefix(r.URL.Path, "/api/web/gates/")
-	parts := strings.Split(strings.Trim(path, "/"), "/")
-	if len(parts) == 0 || parts[0] == "" {
-		writeWebErr(w, http.StatusNotFound, "未找到")
-		return
-	}
-	runID := parts[0]
-	if len(parts) == 1 && r.Method == http.MethodGet {
-		for _, g := range s.ListPipelineGates() {
-			if g.RunID == runID {
-				writeWebJSON(w, http.StatusOK, s.enrichGateDetail(g))
-				return
-			}
-		}
-		writeWebErr(w, http.StatusNotFound, "卡点不存在或已结束")
-		return
-	}
-	if len(parts) == 2 && parts[1] == "resolve" && r.Method == http.MethodPost {
-		if !s.webRequireUnlocked(w) {
-			return
-		}
-		var req struct {
-			Allow  bool              `json:"allow"`
-			Reason string            `json:"reason"`
-			Vars   map[string]string `json:"vars"`
-		}
-		if err := readWebJSON(r, &req); err != nil {
-			writeWebErr(w, http.StatusBadRequest, "请求无效")
-			return
-		}
-		if err := s.ResolvePipelineGate(runID, req.Allow, strings.TrimSpace(req.Reason), req.Vars); err != nil {
-			writeWebErr(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		writeWebJSON(w, http.StatusOK, map[string]bool{"ok": true})
-		return
-	}
-	writeWebErr(w, http.StatusNotFound, "未找到")
-}
-
-func (s *Service) handleWebAuthnRegBegin(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-		return
-	}
-	sess, ok := s.webSessionFromRequest(r)
-	if !ok {
-		writeWebErr(w, http.StatusUnauthorized, "未登录")
-		return
-	}
-	options, err := s.beginWebAuthnRegister(sess.UserID)
-	if err != nil {
-		writeWebErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeWebJSON(w, http.StatusOK, options)
-}
-
-func (s *Service) handleWebAuthnRegFinish(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-		return
-	}
-	sess, ok := s.webSessionFromRequest(r)
-	if !ok {
-		writeWebErr(w, http.StatusUnauthorized, "未登录")
-		return
-	}
-	parsed, err := protocol.ParseCredentialCreationResponseBody(r.Body)
-	if err != nil {
-		writeWebErr(w, http.StatusBadRequest, "通行密钥响应无效")
-		return
-	}
-	if err := s.finishWebAuthnRegister(sess.UserID, parsed); err != nil {
-		writeWebErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeWebJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
-func (s *Service) handleWebAuthnLoginBegin(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-		return
-	}
-	var req struct {
-		Username string `json:"username"`
-	}
-	// 空 body 视为免用户名可发现登录
-	_ = readWebJSON(r, &req)
-	options, sessionID, err := s.beginWebAuthnLogin(strings.TrimSpace(req.Username))
-	if err != nil {
-		writeWebErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeWebJSON(w, http.StatusOK, map[string]any{
-		"publicKey": options.Response,
-		"sessionId": sessionID,
-	})
-}
-
-func (s *Service) handleWebAuthnLoginFinish(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeWebErr(w, http.StatusMethodNotAllowed, "方法不允许")
-		return
-	}
-	sessionID := strings.TrimSpace(r.URL.Query().Get("sessionId"))
-	if sessionID == "" {
-		sessionID = strings.TrimSpace(r.Header.Get("X-Web-Session-Id"))
-	}
-	// 兼容旧客户端曾传 userId（非可发现流程里曾等于用户 ID）
-	if sessionID == "" {
-		sessionID = strings.TrimSpace(r.URL.Query().Get("userId"))
-	}
-	if sessionID == "" {
-		writeWebErr(w, http.StatusBadRequest, "缺少登录会话")
-		return
-	}
-	parsed, err := protocol.ParseCredentialRequestResponseBody(r.Body)
-	if err != nil {
-		writeWebErr(w, http.StatusBadRequest, "通行密钥响应无效")
-		return
-	}
-	u, err := s.finishWebAuthnLogin(sessionID, parsed)
-	if err != nil {
-		writeWebErr(w, http.StatusUnauthorized, err.Error())
-		return
-	}
-	s.webLoginFailClear(u.Username)
-	s.issueWebSession(w, r, u)
 }

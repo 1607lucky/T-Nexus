@@ -1,67 +1,16 @@
 package mcp
 
 import (
-	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
+
+	"TNexus/mcp/clients"
 )
 
-func cursorMCPPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(home, ".cursor", "mcp.json"), nil
-}
+func cursorMCPPath() (string, error) { return clients.CursorMCPPath() }
 
-func readJSONFile(path string) (map[string]any, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return map[string]any{}, nil
-		}
-		return nil, err
-	}
-	var m map[string]any
-	if len(strings.TrimSpace(string(b))) == 0 {
-		return map[string]any{}, nil
-	}
-	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, fmt.Errorf("解析 JSON 失败: %w", err)
-	}
-	if m == nil {
-		m = map[string]any{}
-	}
-	return m, nil
-}
-
-func writeJSONFile(path string, v any) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(b, '\n'), 0644)
-}
-
-func mcpServersMap(root map[string]any) map[string]any {
-	raw, ok := root["mcpServers"]
-	if !ok {
-		m := map[string]any{}
-		root["mcpServers"] = m
-		return m
-	}
-	if m, ok := raw.(map[string]any); ok {
-		return m
-	}
-	m := map[string]any{}
-	root["mcpServers"] = m
-	return m
-}
+func readJSONFile(path string) (map[string]any, error) { return clients.ReadJSON(path) }
+func writeJSONFile(path string, v any) error           { return clients.WriteJSON(path, v) }
+func mcpServersMap(root map[string]any) map[string]any { return clients.ServersMap(root) }
 
 func (s *Service) httpEntry(plain string) map[string]any {
 	headers := map[string]any{}

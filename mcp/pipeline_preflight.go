@@ -11,26 +11,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"TNexus/mcp/pipeline"
 )
 
-// PreflightIssue 一条预检问题；Level=error 时禁止启动运行。
-type PreflightIssue struct {
-	Level    string `json:"level"` // error | warn
-	Stage    int    `json:"stage"`
-	Task     int    `json:"task"`
-	TaskName string `json:"taskName"`
-	Message  string `json:"message"`
-}
-
-// PipelinePreflight 运行前检查结果。
-type PipelinePreflight struct {
-	PipelineID   string           `json:"pipelineId"`
-	PipelineName string           `json:"pipelineName"`
-	OK           bool             `json:"ok"`
-	Deep         bool             `json:"deep"`
-	Issues       []PreflightIssue `json:"issues"`
-	CheckedAt    string           `json:"checkedAt"`
-}
+// PreflightIssue / PipelinePreflight 见 mcp/pipeline 与 pipeline_facade。
 
 // PreflightPipeline 对已保存的流水线做运行前检查。
 // deep=true 时额外拨测 SSH 端口与 S3 Bucket（各 3~5 秒超时），适合界面「运行」前主动检查；
@@ -247,30 +232,6 @@ func (s *Service) preflightConnectivity(ctx context.Context, p Pipeline, col *pr
 	wg.Wait()
 }
 
-// preflightBlockReason 把预检错误压成一行，供启动失败时返回给调用方。
 func preflightBlockReason(pf PipelinePreflight) string {
-	var msgs []string
-	errCount := 0
-	for _, is := range pf.Issues {
-		if is.Level != "error" {
-			continue
-		}
-		errCount++
-		if len(msgs) >= 3 {
-			continue
-		}
-		where := is.TaskName
-		if where == "" {
-			where = "流水线"
-		}
-		msgs = append(msgs, where+"："+is.Message)
-	}
-	if len(msgs) == 0 {
-		return "运行前检查未通过"
-	}
-	more := ""
-	if errCount > len(msgs) {
-		more = "（更多问题见「运行前检查」）"
-	}
-	return "运行前检查未通过：" + strings.Join(msgs, "；") + more
+	return pipeline.BlockReason(pf)
 }

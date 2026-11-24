@@ -107,10 +107,10 @@ func (s *Service) handleRemoteApprovalCreate(w http.ResponseWriter, r *http.Requ
 		select {
 		case d := <-ch:
 			status := "deny"
-			if d.allow {
+			if d.Allow {
 				status = "allow"
 			}
-			s.remoteApprovals.set(id, remoteApprovalResult{status: status, reason: d.rejectReason})
+			s.remoteApprovals.set(id, remoteApprovalResult{status: status, reason: d.RejectReason})
 		case <-timer.C:
 			s.remoteApprovals.set(id, remoteApprovalResult{status: "expired"})
 		}

@@ -21,7 +21,7 @@ func TestResolveApprovalBatchContinuesAfterFailure(t *testing.T) {
 	for name, ch := range map[string]<-chan approvalDecision{"id1": ch1, "id2": ch2} {
 		select {
 		case d := <-ch:
-			if !d.allow {
+			if !d.Allow {
 				t.Fatalf("%s 应收到放行决策", name)
 			}
 		default:

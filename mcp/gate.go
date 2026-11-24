@@ -16,46 +16,6 @@ func (s *Service) blockedErr(tool, server, why string) error {
 	return wrapErr("[blocked]", why)
 }
 
-func (s *Service) evaluateGlobalAI() (ok bool, decision, reason string) {
-	st := s.GetSettings()
-	mode := strings.ToLower(strings.TrimSpace(st.AIMode))
-	if mode == "" {
-		mode = AIModeNormal
-	}
-	// CI / 无头：环境变量可覆盖（如 TNEXUS_AI_MODE=emergency）
-	if env := strings.ToLower(strings.TrimSpace(os.Getenv("TNEXUS_AI_MODE"))); env != "" {
-		mode = env
-	}
-	if st.EmergencyStop || mode == AIModeEmergency {
-		return false, "denied", "全局紧急停止：拒绝所有非元工具 AI 调用"
-	}
-	if mode == AIModeArmed {
-		if st.ArmedUntil == "" {
-			return true, "auto", "全局限时放行（未设到期时间）"
-		}
-		until, err := time.Parse(time.RFC3339, st.ArmedUntil)
-		if err != nil || time.Now().After(until) {
-			return false, "denied", "全局限时放行已过期"
-		}
-		return true, "auto", "全局限时放行至 " + until.Format("2006-01-02 15:04:05")
-	}
-	return true, "", ""
-}
-
-func (s *Service) approvalTimeout() time.Duration {
-	sec := s.GetSettings().ApprovalTimeoutSecs
-	if sec <= 0 {
-		sec = 300
-	}
-	if sec < 30 {
-		sec = 30
-	}
-	if sec > 3600 {
-		sec = 3600
-	}
-	return time.Duration(sec) * time.Second
-}
-
 // gate 策略闸门（ mcp/server.go#gate）
 func (s *Service) gate(ctx context.Context, tool, server, preview string, params any) (viaApproval bool, reason string, err error) {
 	kind := toolKinds[tool]
@@ -84,19 +44,6 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 	// 3) 永久黑名单与能力边界：命中即拒，不给审批绕过机会
 	if v := s.gateHardBlocks(sub, tool, server, preview, kind); v.Done {
 		return v.ViaApprove, v.Reason, v.Err
-	} else {
-		if !isPipelineTool(tool) {
-			if hit, why := lethalBlocked(preview); hit {
-				return false, why, s.blockedErr(tool, server, why)
-			}
-			if hit, why := commandBlocked(preview); hit {
-				return false, why, s.blockedErr(tool, server, why)
-			}
-			if pathBlocked(preview) {
-				why := "命中敏感路径黑名单: " + strings.TrimSpace(preview)
-				return false, why, s.blockedErr(tool, server, why)
-			}
-		}
 	}
 
 	// 4) 审批动因汇总
@@ -140,41 +87,6 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 		return v.ViaApprove, v.Reason, v.Err
 	}
 	return false, needs.Why, nil
-}
-
-// isPipelineTool 流水线管理/运行工具：预览不做主机命令黑名单匹配
-func isPipelineTool(tool string) bool {
-	switch tool {
-	case "list_pipelines", "get_pipeline", "save_pipeline", "delete_pipeline",
-		"run_pipeline", "get_pipeline_run", "list_pipeline_runs", "cancel_pipeline_run", "preflight_pipeline":
-		return true
-	default:
-		return false
-	}
-}
-
-func isDBTool(tool string) bool {
-	switch tool {
-	case "db_ping", "db_schemas", "db_tables", "db_describe", "db_query", "db_explain", "db_slow_queries", "db_index_advice", "db_exec":
-		return true
-	default:
-		return false
-	}
-}
-
-func classifyDecision(msg string) string {
-	switch {
-	case strings.Contains(msg, "[blocked]"):
-		return "blocked"
-	case strings.Contains(msg, "[cancelled]"):
-		return "cancelled"
-	case strings.Contains(msg, "[timeout]"):
-		return "timeout"
-	case strings.Contains(msg, "[denied]"), strings.Contains(msg, "[approval]"), strings.Contains(msg, "[notfound]"):
-		return "denied"
-	default:
-		return "error"
-	}
 }
 
 func (s *Service) record(ctx context.Context, tool, server string, params any, result, decision, reason string, start time.Time, err error) {
@@ -241,16 +153,4 @@ func envTokenPlain() string {
 		return v
 	}
 	return strings.TrimSpace(os.Getenv("T_NEXUS_TOKEN"))
-}
-
-func joinWhy(a, b string) string {
-	a = strings.TrimSpace(a)
-	b = strings.TrimSpace(b)
-	if a == "" {
-		return b
-	}
-	if b == "" || strings.Contains(a, b) {
-		return a
-	}
-	return a + "；" + b
 }

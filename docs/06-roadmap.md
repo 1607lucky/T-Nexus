@@ -89,6 +89,7 @@
 | 多引擎 | Redis、SQLite（同 `db_*` 工具面） | ✅ |
 | SSH 出站代理 | HTTP CONNECT / SOCKS5（设置页） | ✅ |
 | 后续迁移 | `deploy_*` / `web_*` / runbook | 按需延后 |
+| mcp 拆包 | 域逻辑进子包、`Service` 作门面；见 [08-engineering.md](08-engineering.md) | ✅ |
 
 ---
 

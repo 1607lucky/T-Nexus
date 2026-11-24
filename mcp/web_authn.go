@@ -2,77 +2,27 @@ package mcp
 
 import (
 	"bytes"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
-	"net/url"
 	"strings"
-	"sync"
+
+	"TNexus/mcp/web"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 	"github.com/google/uuid"
 )
 
-// webAuthnRuntime 包装库与 pending session
-type webAuthnRuntime struct {
-	mu      sync.Mutex
-	wa      *webauthn.WebAuthn
-	rpID    string
-	origin  string
-	pending map[string]*webauthn.SessionData // key: sessionId（登记/登录）
-}
-
-type webAuthnUser struct {
-	user  WebUser
-	creds []webauthn.Credential
-}
-
-func (u *webAuthnUser) WebAuthnID() []byte {
-	return []byte(u.user.ID)
-}
-
-func (u *webAuthnUser) WebAuthnName() string {
-	return u.user.Username
-}
-
-func (u *webAuthnUser) WebAuthnDisplayName() string {
-	if u.user.DisplayName != "" {
-		return u.user.DisplayName
-	}
-	return u.user.Username
-}
-
-func (u *webAuthnUser) WebAuthnCredentials() []webauthn.Credential {
-	return u.creds
-}
+type (
+	webAuthnRuntime = web.AuthnRuntime
+	webAuthnUser    = web.AuthnUser
+)
 
 func decodeWebAuthnCreds(raw []string) []webauthn.Credential {
-	out := make([]webauthn.Credential, 0, len(raw))
-	for _, s := range raw {
-		var c webauthn.Credential
-		b, err := base64.StdEncoding.DecodeString(s)
-		if err != nil {
-			continue
-		}
-		if json.Unmarshal(b, &c) != nil {
-			continue
-		}
-		out = append(out, c)
-	}
-	return out
+	return web.DecodeAuthnCreds(raw)
 }
 
 func encodeWebAuthnCreds(creds []webauthn.Credential) []string {
-	out := make([]string, 0, len(creds))
-	for _, c := range creds {
-		b, err := json.Marshal(c)
-		if err != nil {
-			continue
-		}
-		out = append(out, base64.StdEncoding.EncodeToString(b))
-	}
-	return out
+	return web.EncodeAuthnCreds(creds)
 }
 
 func (s *Service) ensureWebAuthn() (*webAuthnRuntime, error) {
@@ -83,29 +33,14 @@ func (s *Service) ensureWebAuthn() (*webAuthnRuntime, error) {
 	s.webMu.Unlock()
 
 	origin := strings.TrimRight(st.PublicOrigin, "/")
-	if origin == "" {
-		return nil, fmt.Errorf("请先在设置中填写对外访问地址（用于通行密钥）")
-	}
-	u, err := url.Parse(origin)
-	if err != nil || u.Hostname() == "" {
-		return nil, fmt.Errorf("对外访问地址无效")
-	}
 	rpID := strings.TrimSpace(st.RPID)
-	if rpID == "" {
-		rpID = u.Hostname()
-	}
-	if rt != nil && rt.rpID == rpID && rt.origin == origin && rt.wa != nil {
+	if rt != nil && rt.Matches(origin, rpID) {
 		return rt, nil
 	}
-	wa, err := webauthn.New(&webauthn.Config{
-		RPDisplayName: "T-Nexus",
-		RPID:          rpID,
-		RPOrigins:     []string{origin},
-	})
+	rt, err := web.NewAuthn(origin, rpID)
 	if err != nil {
 		return nil, err
 	}
-	rt = &webAuthnRuntime{wa: wa, rpID: rpID, origin: origin, pending: map[string]*webauthn.SessionData{}}
 	s.webMu.Lock()
 	s.webAuthn = rt
 	s.webMu.Unlock()
@@ -113,7 +48,7 @@ func (s *Service) ensureWebAuthn() (*webAuthnRuntime, error) {
 }
 
 func (s *Service) webAuthnUserOf(u WebUser) *webAuthnUser {
-	return &webAuthnUser{user: u, creds: decodeWebAuthnCreds(u.WebAuthnCreds)}
+	return web.AuthnUserOf(u)
 }
 
 func (s *Service) beginWebAuthnRegister(userID string) (*protocol.CredentialCreation, error) {
@@ -127,7 +62,7 @@ func (s *Service) beginWebAuthnRegister(userID string) (*protocol.CredentialCrea
 	}
 	wu := s.webAuthnUserOf(u)
 	// 要求可发现凭证，登录时无需先填用户名（ResidentKey 须在 AuthenticatorSelection 之后应用）
-	options, session, err := rt.wa.BeginRegistration(wu,
+	options, session, err := rt.WA.BeginRegistration(wu,
 		webauthn.WithAuthenticatorSelection(protocol.AuthenticatorSelection{
 			UserVerification: protocol.VerificationPreferred,
 		}),
@@ -136,9 +71,9 @@ func (s *Service) beginWebAuthnRegister(userID string) (*protocol.CredentialCrea
 	if err != nil {
 		return nil, err
 	}
-	rt.mu.Lock()
-	rt.pending["reg:"+userID] = session
-	rt.mu.Unlock()
+	rt.Mu.Lock()
+	rt.Pending["reg:"+userID] = session
+	rt.Mu.Unlock()
 	return options, nil
 }
 
@@ -151,19 +86,19 @@ func (s *Service) finishWebAuthnRegister(userID string, response *protocol.Parse
 	if !ok {
 		return wrapErr("[notfound]", "用户不存在")
 	}
-	rt.mu.Lock()
-	session := rt.pending["reg:"+userID]
-	delete(rt.pending, "reg:"+userID)
-	rt.mu.Unlock()
+	rt.Mu.Lock()
+	session := rt.Pending["reg:"+userID]
+	delete(rt.Pending, "reg:"+userID)
+	rt.Mu.Unlock()
 	if session == nil {
 		return wrapErr("[denied]", "登记会话已失效，请重试")
 	}
 	wu := s.webAuthnUserOf(u)
-	cred, err := rt.wa.CreateCredential(wu, *session, response)
+	cred, err := rt.WA.CreateCredential(wu, *session, response)
 	if err != nil {
 		return err
 	}
-	creds := append(wu.creds, *cred)
+	creds := append(wu.Creds, *cred)
 	return s.updateWebUserCreds(userID, encodeWebAuthnCreds(creds))
 }
 
@@ -180,7 +115,7 @@ func (s *Service) beginWebAuthnLogin(username string) (*protocol.CredentialAsser
 		session *webauthn.SessionData
 	)
 	if username == "" {
-		options, session, err = rt.wa.BeginDiscoverableLogin(
+		options, session, err = rt.WA.BeginDiscoverableLogin(
 			webauthn.WithUserVerification(protocol.VerificationPreferred),
 		)
 	} else {
@@ -189,10 +124,10 @@ func (s *Service) beginWebAuthnLogin(username string) (*protocol.CredentialAsser
 			return nil, "", wrapErr("[denied]", "用户名或通行密钥无效")
 		}
 		wu := s.webAuthnUserOf(u)
-		if len(wu.creds) == 0 {
+		if len(wu.Creds) == 0 {
 			return nil, "", wrapErr("[denied]", "该用户尚未登记通行密钥")
 		}
-		options, session, err = rt.wa.BeginLogin(wu,
+		options, session, err = rt.WA.BeginLogin(wu,
 			webauthn.WithUserVerification(protocol.VerificationPreferred),
 		)
 	}
@@ -200,9 +135,9 @@ func (s *Service) beginWebAuthnLogin(username string) (*protocol.CredentialAsser
 		return nil, "", err
 	}
 	sessionID := uuid.NewString()
-	rt.mu.Lock()
-	rt.pending["login:"+sessionID] = session
-	rt.mu.Unlock()
+	rt.Mu.Lock()
+	rt.Pending["login:"+sessionID] = session
+	rt.Mu.Unlock()
 	return options, sessionID, nil
 }
 
@@ -215,17 +150,17 @@ func (s *Service) finishWebAuthnLogin(sessionID string, response *protocol.Parse
 	if sessionID == "" {
 		return WebUser{}, wrapErr("[denied]", "缺少登录会话")
 	}
-	rt.mu.Lock()
-	session := rt.pending["login:"+sessionID]
-	delete(rt.pending, "login:"+sessionID)
-	rt.mu.Unlock()
+	rt.Mu.Lock()
+	session := rt.Pending["login:"+sessionID]
+	delete(rt.Pending, "login:"+sessionID)
+	rt.Mu.Unlock()
 	if session == nil {
 		return WebUser{}, wrapErr("[denied]", "登录会话已失效，请重试")
 	}
 	// 可发现凭证：UserID 为空，凭 userHandle 定位用户
 	if len(session.UserID) == 0 {
 		var matched WebUser
-		_, _, err := rt.wa.ValidatePasskeyLogin(func(rawID, userHandle []byte) (webauthn.User, error) {
+		_, _, err := rt.WA.ValidatePasskeyLogin(func(rawID, userHandle []byte) (webauthn.User, error) {
 			id := string(userHandle)
 			u, ok := s.findWebUserByID(id)
 			if !ok || !u.Enabled {
@@ -233,7 +168,7 @@ func (s *Service) finishWebAuthnLogin(sessionID string, response *protocol.Parse
 			}
 			wu := s.webAuthnUserOf(u)
 			found := false
-			for _, c := range wu.creds {
+			for _, c := range wu.Creds {
 				if bytes.Equal(c.ID, rawID) {
 					found = true
 					break
@@ -258,7 +193,7 @@ func (s *Service) finishWebAuthnLogin(sessionID string, response *protocol.Parse
 		return WebUser{}, wrapErr("[denied]", "用户不可用")
 	}
 	wu := s.webAuthnUserOf(u)
-	if _, err := rt.wa.ValidateLogin(wu, *session, response); err != nil {
+	if _, err := rt.WA.ValidateLogin(wu, *session, response); err != nil {
 		return WebUser{}, wrapErr("[denied]", "通行密钥校验失败")
 	}
 	return u, nil

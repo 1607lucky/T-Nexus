@@ -2,22 +2,13 @@ package mcp
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	"TNexus/crypto"
+	"TNexus/mcp/database"
+	"TNexus/mcp/gate"
 )
-
-// gateVerdict 策略闸门的单个判定结果。
-// Done 为 false 表示「这一关没结论，交给下一关」，而不是「放行」——
-// 用零值表达「继续」能避免调用方误把未决当成允许。
-type gateVerdict struct {
-	Done       bool
-	ViaApprove bool
-	Reason     string
-	Err        error
-}
 
 // gateRunPipelineAllowAI 人已开启「允许 AI 运行」时，仅对 run_pipeline 短路：
 // 不走服务器/库安全档位，也不进人工审批；仍要求 intent，并拦停用/篡改/脚本黑名单。
@@ -62,26 +53,20 @@ func (s *Service) gateAdmission(ctx context.Context, tool, preview, kind string)
 	if err := s.checkQuota(ctx); err != nil {
 		return gateVerdict{Done: true, Reason: err.Error(), Err: err}
 	}
-	// 元工具（列服务器、读审计等）不吃策略，也不该被人为阻断
-	if kind == kindMeta {
-		return gateVerdict{Done: true, Reason: "元工具自动放行", ViaApprove: false}
+	if v := gate.MetaAllow(kind); v != nil {
+		return *v
 	}
-	if crypto.IsLocked() {
-		why := "凭据库已锁定，请先在 T-Nexus 解锁"
-		return gateVerdict{Done: true, Reason: why, Err: wrapErr("[denied]", why)}
+	if v := gate.VaultLockedDeny(crypto.IsLocked()); v != nil {
+		return *v
 	}
 	if ok, _, why := s.evaluateGlobalAI(); !ok {
 		return gateVerdict{Done: true, Reason: why, Err: wrapErr("[denied]", why)}
 	}
-	// 多机并发：顶层只拦致命/危险黑名单，各机在 handler 内独立过策略
-	if tool == "ssh_exec_multi" {
-		if hit, why := lethalBlocked(preview); hit {
-			return gateVerdict{Done: true, Reason: why, Err: s.blockedErr(tool, "", why)}
+	if v := gate.MultiSSHTopLevel(tool, preview); v != nil {
+		if gate.IsBlockedVerdict(*v) {
+			return gateVerdict{Done: true, Reason: v.Reason, Err: s.blockedErr(tool, "", v.Reason)}
 		}
-		if hit, why := commandBlocked(preview); hit {
-			return gateVerdict{Done: true, Reason: why, Err: s.blockedErr(tool, "", why)}
-		}
-		return gateVerdict{Done: true, Reason: "分机独立过策略", ViaApprove: false}
+		return *v
 	}
 	return gateVerdict{}
 }
@@ -143,84 +128,23 @@ func (s *Service) resolveGateSubject(ctx context.Context, tool, server string) (
 	return sub, gateVerdict{}
 }
 
-// armedBypassActive 全局限时放行是否生效（紧急停止下永不生效）
-func (s *Service) armedBypassActive() bool {
-	st := s.GetSettings()
-	if st.EmergencyStop || strings.ToLower(st.AIMode) != AIModeArmed {
-		return false
-	}
-	if t, ok := st.ArmedUntilTime(); ok {
-		return time.Now().Before(t)
-	}
-	return st.ArmedUntil == ""
-}
-
 // gateHardBlocks 永久黑名单与能力边界：命中直接拒，不给审批绕过机会。
 func (s *Service) gateHardBlocks(sub gateSubject, tool, server, preview, kind string) gateVerdict {
-	deny := func(why string) gateVerdict {
-		return gateVerdict{Done: true, Reason: why, Err: wrapErr("[denied]", why)}
-	}
 	if sub.DBTool {
-		rec := sub.DB
-		eng := sub.Engine
-		if eng == "redis" {
-			if hit, why := lethalRedisBlocked(preview); hit {
-				return gateVerdict{Done: true, Reason: why, Err: s.blockedErr(tool, server, why)}
-			}
-		} else {
-			if hit, why := lethalSQLBlocked(preview); hit {
-				return gateVerdict{Done: true, Reason: why, Err: s.blockedErr(tool, server, why)}
-			}
-			if err := rejectMultiStatement(preview); err != nil && (tool == "db_query" || tool == "db_explain" || tool == "db_exec") {
-				return gateVerdict{Done: true, Reason: err.Error(), Err: err}
-			}
+		h := database.EvaluateHardBlocks(sub.DB, sub.Engine, tool, preview, kind, sub.ReadOnlyDB)
+		if database.IsBlocked(h) {
+			return gateVerdict{Done: true, Reason: h.Reason, Err: s.blockedErr(tool, server, h.Reason)}
 		}
-		if sub.ReadOnlyDB && kind == kindMutating {
-			return deny("该数据库未授予写权限，禁止 db_exec")
-		}
-		if err := checkDBOpPermission(rec, tool, preview); err != nil {
-			return gateVerdict{Done: true, Reason: err.Error(), Err: err}
-		}
-		if (tool == "db_query" || tool == "db_explain") && preview != "" {
-			if eng == "redis" {
-				if !isReadonlyRedis(preview) {
-					return deny("db_query/db_explain 仅允许 Redis 只读命令，写操作请用 db_exec")
-				}
-			} else if !isReadonlySQL(preview) {
-				return deny("db_query/db_explain 仅允许只读 SQL，写操作请用 db_exec")
-			}
-		}
-		if tool == "db_exec" && preview != "" {
-			if eng == "redis" {
-				if isReadonlyRedis(preview) && !isMutatingRedis(preview) {
-					return deny("只读 Redis 命令请使用 db_query")
-				}
-			} else if isReadonlySQL(preview) && !isMutatingSQL(preview) {
-				return deny("只读 SQL 请使用 db_query / db_explain")
-			}
-		}
-		return gateVerdict{}
+		return gateVerdict{Done: h.Done, Reason: h.Reason, Err: h.Err}
 	}
 	if isPipelineTool(tool) {
 		return gateVerdict{}
 	}
-	if hit, why := lethalBlocked(preview); hit {
-		return gateVerdict{Done: true, Reason: why, Err: s.blockedErr(tool, server, why)}
+	v := gate.EvaluateHostHardBlocks(preview)
+	if gate.IsBlockedVerdict(v) {
+		return gateVerdict{Done: true, Reason: v.Reason, Err: s.blockedErr(tool, server, v.Reason)}
 	}
-	if hit, why := commandBlocked(preview); hit {
-		return gateVerdict{Done: true, Reason: why, Err: s.blockedErr(tool, server, why)}
-	}
-	if pathBlocked(preview) {
-		why := "命中敏感路径黑名单: " + strings.TrimSpace(preview)
-		return gateVerdict{Done: true, Reason: why, Err: s.blockedErr(tool, server, why)}
-	}
-	return gateVerdict{}
-}
-
-// approvalNeeds 累积「为什么需要人工审批」
-type approvalNeeds struct {
-	Need bool
-	Why  string
+	return v
 }
 
 // collectApprovalNeeds 汇总审批动因：产品硬规则、数据库风险动作、命令风险与出站检测。
@@ -230,30 +154,11 @@ func (s *Service) collectApprovalNeeds(sub gateSubject, tool, preview, kind stri
 	if intent != "" {
 		needs.Why = "目的：" + intent
 	}
-	// 产品硬规则：修改/插入/删除等改动型工具，不论档位与 armed，一律人工审批；且必须填 intent
-	if kind == kindMutating {
-		if intent == "" {
-			why := "改动型操作必须填写 intent（给人审批看）"
-			return needs, gateVerdict{Done: true, Reason: why, Err: wrapErr("[denied]", why)}
-		}
-		needs.Need = true
-		needs.Why = joinWhy(needs.Why, "改动型操作必须人工审批")
+	if v := gate.ApplyMutatingIntent(&needs, kind, intent); v != nil {
+		return needs, *v
 	}
-
 	if sub.DBTool {
-		if sub.Engine == "redis" {
-			if redisKeysTooBroad(preview) {
-				needs.Need = true
-				needs.Why = joinWhy(needs.Why, "KEYS 模式过宽（如 *），强制人工审批")
-			}
-			if tool == "db_exec" {
-				needs.Need = true
-				needs.Why = joinWhy(needs.Why, "Redis 写命令需按策略审批")
-			}
-		} else if tool == "db_exec" && mutatingSQLMissingWhere(preview) {
-			needs.Need = true
-			needs.Why = joinWhy(needs.Why, "UPDATE/DELETE 无 WHERE，强制人工审批")
-		}
+		gate.ApplyDBApprovalHints(&needs, sub.Engine, tool, preview)
 		return needs, gateVerdict{}
 	}
 	if isPipelineTool(tool) {
@@ -282,72 +187,34 @@ func (s *Service) collectApprovalNeeds(sub gateSubject, tool, preview, kind stri
 	return needs, gateVerdict{}
 }
 
-// assessRisk 是否高危：决定审批记忆能否命中，以及界面上的告警等级。
-func assessRisk(sub gateSubject, tool, preview string, pipePreview *PipelineApprovalPreview) bool {
-	if sub.DBTool {
-		if sub.Engine == "redis" {
-			return tool == "db_exec" || redisKeysTooBroad(preview)
-		}
-		return mutatingSQLMissingWhere(preview) || tool == "db_exec"
-	}
-	isDanger := containsSudo(preview)
-	if hit, _ := severeNeedsApproval(preview); hit {
-		isDanger = true
-	}
-	if isPipelineTool(tool) {
-		// 流水线不再一律按普通风险展示：展开后有 sudo/删库/改服务等动作就标高危
-		isDanger = pipePreview.Risky()
-	}
-	return isDanger
-}
-
 // requestApproval 走人工审批：限时记忆、积压提醒、超时与取消的错误映射。
 func (s *Service) requestApproval(ctx context.Context, tool, server, preview string, params any, needs approvalNeeds, isDanger bool, pipePreview *PipelineApprovalPreview) gateVerdict {
 	s.approvals.SetTimeout(s.approvalTimeout())
 	approveWhy := needs.Why
-	// 限时审批记忆：非高危且非流水线的相同操作在有效期内免问。
-	// 命中也照常写审计（decision=auto，reason 标注记忆命中），既减少弹窗又不丢痕迹。
 	rememberMins := s.GetSettings().ApprovalRememberMins
-	rememberable := rememberMins > 0 && !isDanger && !isPipelineTool(tool)
+	rememberable := gate.Rememberable(rememberMins, isDanger, tool)
 	memKey := memoryKey(tool, server, preview)
 	if needs.Need && rememberable {
-		if s.remember.hit(memKey) {
-			return gateVerdict{Done: true, Reason: "限时审批记忆命中（" + approveWhy + "）"}
+		if s.remember.Hit(memKey) {
+			return gate.MemoryHitVerdict(approveWhy)
 		}
-		approveWhy = joinWhy(approveWhy, fmt.Sprintf("批准后 %d 分钟内同类操作免问", rememberMins))
+		approveWhy = gate.WithRememberNote(approveWhy, rememberMins)
 	}
-	// 审批积压提醒：人不在界面时也要知道 AI 正卡在审批上。同一队列 2 分钟只提醒一次。
 	if pending := len(s.approvals.List()); pending > 0 {
-		title := "AI 正在等待审批"
-		if pending >= 3 {
-			title = fmt.Sprintf("审批积压 %d 条", pending)
-		}
-		s.notify(NotifyLevelWarn, NotifyKindApproval, title, tool+" · "+server, "", 2*time.Minute, "approval-queue")
+		s.notify(NotifyLevelWarn, NotifyKindApproval, gate.PendingNotifyTitle(pending), tool+" · "+server, "", 2*time.Minute, "approval-queue")
 	}
 	ok, rejectReason, aerr := s.approvals.Request(ctx, tool, server, preview, sanitizeAuditParams(params), sourceFromCtx(ctx), approveWhy, isDanger, pipePreview)
 	if aerr != nil {
-		msg := aerr.Error()
-		if strings.Contains(msg, "超时") {
-			return gateVerdict{Done: true, Reason: "denied_by_timeout", Err: wrapErr("[denied]", "审批超时，已自动拒绝")}
-		}
-		if strings.Contains(msg, "取消") {
-			return gateVerdict{Done: true, Reason: approveWhy, Err: wrapErr("[cancelled]", strings.TrimPrefix(msg, "[approval] "))}
-		}
-		return gateVerdict{Done: true, Reason: approveWhy, Err: aerr}
+		return gate.MapApprovalError(approveWhy, aerr)
 	}
 	if !ok {
-		why := "用户拒绝了该操作"
-		if rejectReason != "" {
-			why = why + ": " + rejectReason
-		}
-		return gateVerdict{Done: true, Reason: why, Err: wrapErr("[denied]", why)}
+		return gate.RejectVerdict(rejectReason)
 	}
 	if rememberable {
-		s.remember.remember(memKey, time.Duration(rememberMins)*time.Minute)
+		s.remember.Remember(memKey, time.Duration(rememberMins)*time.Minute)
 	}
-	// 运行审批通过后记下当时的定义指纹，执行前再比对，防止审批期间被改写
 	if tool == "run_pipeline" && pipePreview != nil {
 		s.rememberApprovedRun(pipePreview.Pipeline.ID, pipePreview.Fingerprint)
 	}
-	return gateVerdict{Done: true, ViaApprove: true, Reason: approveWhy + " → 人工已批准"}
+	return gate.ApprovedVerdict(approveWhy)
 }

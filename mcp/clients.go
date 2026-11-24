@@ -6,32 +6,17 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"TNexus/mcp/clients"
 )
 
-const serverKey = "t-nexus"
+const serverKey = clients.ServerKey
 
 // ClientLink 单个 AI 客户端的接入状态
-type ClientLink struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Desc         string `json:"desc"`
-	Config       string `json:"config"`
-	Linked       bool   `json:"linked"`
-	ConfigPath   string `json:"configPath"`
-	Installed    bool   `json:"installed"`
-	GuidanceOK   bool   `json:"guidanceOk"`
-	GuidancePath string `json:"guidancePath"`
-	// GuidanceMode 规则接入方式：file = 直接写入规则文件，copy = 复制文本由用户粘贴。
-	// 交给后端决定，前端不再按客户端 id 硬编码。
-	GuidanceMode string `json:"guidanceMode"`
-}
+type ClientLink = clients.Link
 
 // InstallOpts 一键接入参数
-type InstallOpts struct {
-	TokenName string   `json:"tokenName"`
-	Servers   []string `json:"servers"`
-	CIDRs     []string `json:"cidrs"`
-}
+type InstallOpts = clients.InstallOpts
 
 func (s *Service) stdioEntry(plain string) map[string]any {
 	exe, _ := os.Executable()
@@ -52,20 +37,13 @@ func (s *Service) stdioEntry(plain string) map[string]any {
 	return entry
 }
 
-func homeJoin(parts ...string) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(append([]string{home}, parts...)...), nil
-}
-
-func claudeJSONPath() (string, error) { return homeJoin(".claude.json") }
-
-func pathExists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
-}
+func homeJoin(parts ...string) (string, error) { return clients.HomeJoin(parts...) }
+func claudeJSONPath() (string, error)          { return clients.ClaudeJSONPath() }
+func pathExists(p string) bool                 { return clients.PathExists(p) }
+func dirExists(p string) bool                  { return clients.DirExists(p) }
+func mustUserHome() string                     { return clients.MustUserHome() }
+func cursorLinked() bool                       { return clients.CursorLinked() }
+func claudeLinked() bool                       { return clients.ClaudeLinked() }
 
 func (s *Service) ListClientLinks() []ClientLink {
 	return []ClientLink{
@@ -95,7 +73,6 @@ func (s *Service) clientLinkOf(id string) ClientLink {
 			Installed:    qoderInstalled(),
 			GuidanceOK:   false,
 			GuidancePath: "",
-			// Qoder 的规则入口与 Cursor 一样需要用户自己粘贴，不强写它的配置文件
 			GuidanceMode: "copy",
 		}
 	default:
@@ -110,50 +87,6 @@ func (s *Service) clientLinkOf(id string) ClientLink {
 			GuidanceMode: "copy",
 		}
 	}
-}
-
-func mustUserHome() string {
-	h, _ := os.UserHomeDir()
-	return h
-}
-
-func dirExists(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
-}
-
-func cursorLinked() bool {
-	path, err := cursorMCPPath()
-	if err != nil {
-		return false
-	}
-	root, err := readJSONFile(path)
-	if err != nil {
-		return false
-	}
-	servers, _ := root["mcpServers"].(map[string]any)
-	if servers == nil {
-		return false
-	}
-	_, ok := servers[serverKey]
-	return ok
-}
-
-func claudeLinked() bool {
-	path, err := claudeJSONPath()
-	if err != nil {
-		return false
-	}
-	root, err := readJSONFile(path)
-	if err != nil {
-		return false
-	}
-	servers, _ := root["mcpServers"].(map[string]any)
-	if servers == nil {
-		return false
-	}
-	_, ok := servers[serverKey]
-	return ok
 }
 
 // InstallClient 一键接入：签发 Token 并写入客户端配置
@@ -187,7 +120,6 @@ func (s *Service) InstallClient(id string, opts InstallOpts) (IssuedToken, error
 		_, _ = s.tokens.Revoke(issued.ID)
 		return IssuedToken{}, ierr
 	}
-	// Claude Code：接入后自动写入操作规则（Cursor 需手动复制）
 	if id == "claude-code" {
 		_, _ = s.WriteGuidance(id)
 	}
@@ -212,13 +144,7 @@ func (s *Service) installCursorPlain(plain string) error {
 	if err != nil {
 		return err
 	}
-	root, err := readJSONFile(path)
-	if err != nil {
-		return err
-	}
-	servers := mcpServersMap(root)
-	servers[serverKey] = s.httpEntry(plain)
-	return writeJSONFile(path, root)
+	return clients.UpsertServer(path, s.httpEntry(plain))
 }
 
 func (s *Service) uninstallCursor() error {
@@ -226,16 +152,8 @@ func (s *Service) uninstallCursor() error {
 	if err != nil {
 		return err
 	}
-	root, err := readJSONFile(path)
-	if err != nil {
-		return err
-	}
-	servers, _ := root["mcpServers"].(map[string]any)
-	if servers != nil {
-		delete(servers, serverKey)
-	}
 	_ = s.tokens.RevokeByClient("cursor")
-	return writeJSONFile(path, root)
+	return clients.RemoveServer(path)
 }
 
 func (s *Service) installClaude(plain string) error {
@@ -243,13 +161,7 @@ func (s *Service) installClaude(plain string) error {
 	if err != nil {
 		return err
 	}
-	root, err := readJSONFile(path)
-	if err != nil {
-		return err
-	}
-	servers := mcpServersMap(root)
-	servers[serverKey] = s.stdioEntry(plain)
-	return writeJSONFile(path, root)
+	return clients.UpsertServer(path, s.stdioEntry(plain))
 }
 
 func (s *Service) uninstallClaude() error {
@@ -257,15 +169,7 @@ func (s *Service) uninstallClaude() error {
 	if err != nil {
 		return err
 	}
-	root, err := readJSONFile(path)
-	if err != nil {
-		return err
-	}
-	servers, _ := root["mcpServers"].(map[string]any)
-	if servers != nil {
-		delete(servers, serverKey)
-	}
 	_ = s.tokens.RevokeByClient("claude-code")
 	_ = s.tokens.RevokeByClient("claude")
-	return writeJSONFile(path, root)
+	return clients.RemoveServer(path)
 }

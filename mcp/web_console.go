@@ -5,74 +5,11 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"strings"
 	"time"
 
-	"TNexus/data"
-
-	"gopkg.in/yaml.v3"
+	"TNexus/mcp/web"
 )
-
-const (
-	webConsoleFile     = "web_console.yaml"
-	webUsersFile       = "web_users.yaml"
-	defaultWebPort     = 18767
-	webSessionCookie   = "tnexus_web_session"
-	webSessionTTL      = 12 * time.Hour
-	webMaxLoginFail    = 8
-	webLoginLockMins   = 15
-)
-
-// WebConsoleSettings 远程审核 Web 控制台
-type WebConsoleSettings struct {
-	Enabled  bool `yaml:"enabled" json:"enabled"`
-	HTTPPort int  `yaml:"httpPort" json:"httpPort"`
-	BindLAN  bool `yaml:"bindLan" json:"bindLan"`
-	// BindHost 监听 IP；空则按 BindLAN（关→127.0.0.1，开→0.0.0.0）；可填本机某一网卡 IP
-	BindHost string `yaml:"bindHost,omitempty" json:"bindHost,omitempty"`
-	// PublicOrigin 对外访问根地址（含协议，反代后的域名），用于深链与 WebAuthn
-	PublicOrigin string `yaml:"publicOrigin,omitempty" json:"publicOrigin,omitempty"`
-	// RPID WebAuthn 依赖主机名；空则从 PublicOrigin 解析
-	RPID string `yaml:"rpId,omitempty" json:"rpId,omitempty"`
-	// RequirePasskey 开启后，已登记通行密钥的用户必须用通行密钥登录
-	RequirePasskey bool `yaml:"requirePasskey,omitempty" json:"requirePasskey"`
-}
-
-// normalizeWebBindHost 校验并规范化监听 IP；空表示按 BindLAN 默认。
-func normalizeWebBindHost(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", nil
-	}
-	if strings.EqualFold(raw, "localhost") {
-		return "127.0.0.1", nil
-	}
-	if net.ParseIP(raw) == nil {
-		return "", wrapErr("[denied]", "监听地址须为有效 IP")
-	}
-	return raw, nil
-}
-
-// resolveWebListenHost 实际 net.Listen 使用的主机
-func resolveWebListenHost(st WebConsoleSettings) string {
-	if h := strings.TrimSpace(st.BindHost); h != "" {
-		return h
-	}
-	if st.BindLAN {
-		return "0.0.0.0"
-	}
-	return "127.0.0.1"
-}
-
-// displayWebListenHost 状态栏/本机入口展示用（0.0.0.0 时仍给可点的本机地址）
-func displayWebListenHost(st WebConsoleSettings) string {
-	h := resolveWebListenHost(st)
-	if h == "0.0.0.0" || h == "::" {
-		return "127.0.0.1"
-	}
-	return h
-}
 
 // EnsureWebConsoleStarted 在 MCP HTTP 未启用时仍可单独拉起远程审核
 func (s *Service) EnsureWebConsoleStarted() error {
@@ -96,7 +33,7 @@ func (s *Service) TestWebUserWebhook(userID string) error {
 	url := strings.TrimSpace(u.WebhookURL)
 	var webhookErr error
 	if url != "" {
-		secret, err := u.webhookSecretPlain()
+		secret, err := u.WebhookSecretPlain()
 		if err != nil {
 			s.recordNotifyDelivery(u.ID, "test", url, err)
 			webhookErr = err
@@ -118,66 +55,6 @@ func (s *Service) TestWebUserWebhook(userID string) error {
 	}
 	// 通知地址成功但推送失败：仍返回 ok，错误已写入投递日志，避免误报整次失败
 	return nil
-}
-
-type webConsoleFileData struct {
-	WebConsoleSettings `yaml:",inline"`
-}
-
-func defaultWebConsoleSettings() WebConsoleSettings {
-	return WebConsoleSettings{
-		Enabled:  false,
-		HTTPPort: defaultWebPort,
-		BindLAN:  false,
-	}
-}
-
-func (s *Service) loadWebConsoleSettings() WebConsoleSettings {
-	out := defaultWebConsoleSettings()
-	root, err := homeDir()
-	if err != nil {
-		return out
-	}
-	b, err := os.ReadFile(join(root, webConsoleFile))
-	if err != nil || len(b) == 0 {
-		return out
-	}
-	var f webConsoleFileData
-	if err := yaml.Unmarshal(b, &f); err != nil {
-		return out
-	}
-	out = f.WebConsoleSettings
-	if out.HTTPPort <= 0 || out.HTTPPort > 65535 {
-		out.HTTPPort = defaultWebPort
-	}
-	if h, err := normalizeWebBindHost(out.BindHost); err == nil {
-		out.BindHost = h
-	} else {
-		out.BindHost = ""
-	}
-	return out
-}
-
-func (s *Service) saveWebConsoleSettings(st WebConsoleSettings) error {
-	if st.HTTPPort <= 0 || st.HTTPPort > 65535 {
-		st.HTTPPort = defaultWebPort
-	}
-	host, err := normalizeWebBindHost(st.BindHost)
-	if err != nil {
-		return err
-	}
-	st.BindHost = host
-	st.PublicOrigin = strings.TrimRight(strings.TrimSpace(st.PublicOrigin), "/")
-	st.RPID = strings.TrimSpace(st.RPID)
-	root, err := homeDir()
-	if err != nil {
-		return err
-	}
-	b, err := yaml.Marshal(webConsoleFileData{WebConsoleSettings: st})
-	if err != nil {
-		return err
-	}
-	return data.WriteFileAtomic(join(root, webConsoleFile), b, 0600)
 }
 
 // GetWebConsoleSettings 读取远程审核设置
@@ -247,7 +124,7 @@ func (s *Service) ensureWebConsole() {
 		s.webSettings = s.loadWebConsoleSettings()
 		s.webUsers = loadWebUsers()
 		s.webSessions = newWebSessionStore()
-		s.webLoginFail = map[string]webLoginFail{}
+		s.webLoginFail = web.LoginFailTable{}
 	})
 }
 
@@ -307,9 +184,4 @@ func (s *Service) startWebConsole() error {
 	s.webMu.Unlock()
 	go func() { _ = srv.Serve(ln) }()
 	return nil
-}
-
-type webLoginFail struct {
-	Count       int
-	LockedUntil time.Time
 }

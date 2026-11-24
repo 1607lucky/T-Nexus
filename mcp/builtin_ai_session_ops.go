@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
+	"TNexus/mcp/builtinai"
 )
 
 // RenameBuiltinAISession 重命名会话标题
@@ -21,9 +21,9 @@ func (s *Service) RenameBuiltinAISession(id, title string) (BuiltinAISession, er
 	if len([]rune(title)) > 80 {
 		title = string([]rune(title)[:80])
 	}
-	s.builtinAI.mu.Lock()
-	defer s.builtinAI.mu.Unlock()
-	sess := s.builtinAI.sessions[id]
+	s.builtinAI.Mu.Lock()
+	defer s.builtinAI.Mu.Unlock()
+	sess := s.builtinAI.Sessions[id]
 	if sess == nil {
 		return BuiltinAISession{}, wrapErr("[notfound]", "会话不存在")
 	}
@@ -42,9 +42,9 @@ func (s *Service) SetBuiltinAISessionPinned(id string, pinned bool) (BuiltinAISe
 	if id == "" {
 		return BuiltinAISession{}, wrapErr("[notfound]", "会话 id 为空")
 	}
-	s.builtinAI.mu.Lock()
-	defer s.builtinAI.mu.Unlock()
-	sess := s.builtinAI.sessions[id]
+	s.builtinAI.Mu.Lock()
+	defer s.builtinAI.Mu.Unlock()
+	sess := s.builtinAI.Sessions[id]
 	if sess == nil {
 		return BuiltinAISession{}, wrapErr("[notfound]", "会话不存在")
 	}
@@ -64,14 +64,14 @@ func (s *Service) RegenerateBuiltinAIChat(sessionID, assistantMsgID string) erro
 	if sessionID == "" || assistantMsgID == "" {
 		return wrapErr("[denied]", "参数不完整")
 	}
-	s.builtinAI.mu.Lock()
-	sess := s.builtinAI.sessions[sessionID]
+	s.builtinAI.Mu.Lock()
+	sess := s.builtinAI.Sessions[sessionID]
 	if sess == nil {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[notfound]", "会话不存在")
 	}
 	if sess.Running {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[denied]", "当前会话正在生成，请先停止")
 	}
 	idx := -1
@@ -82,7 +82,7 @@ func (s *Service) RegenerateBuiltinAIChat(sessionID, assistantMsgID string) erro
 		}
 	}
 	if idx < 0 {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[notfound]", "找不到要重新生成的助手消息")
 	}
 	userIdx := -1
@@ -93,14 +93,14 @@ func (s *Service) RegenerateBuiltinAIChat(sessionID, assistantMsgID string) erro
 		}
 	}
 	if userIdx < 0 {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[denied]", "找不到对应的用户提问")
 	}
 	userText := strings.TrimSpace(sess.Messages[userIdx].Content)
 	sess.Messages = append([]BuiltinAIChatMsg{}, sess.Messages[:userIdx]...)
 	sess.LastError = ""
 	s.persistBuiltinAISessionsLocked()
-	s.builtinAI.mu.Unlock()
+	s.builtinAI.Mu.Unlock()
 	return s.StartBuiltinAIChat(sessionID, userText)
 }
 
@@ -116,14 +116,14 @@ func (s *Service) EditAndResendBuiltinAIChat(sessionID, userMsgID, newText strin
 	if newText == "" {
 		return wrapErr("[denied]", "请输入内容")
 	}
-	s.builtinAI.mu.Lock()
-	sess := s.builtinAI.sessions[sessionID]
+	s.builtinAI.Mu.Lock()
+	sess := s.builtinAI.Sessions[sessionID]
 	if sess == nil {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[notfound]", "会话不存在")
 	}
 	if sess.Running {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[denied]", "当前会话正在生成，请先停止")
 	}
 	idx := -1
@@ -134,13 +134,13 @@ func (s *Service) EditAndResendBuiltinAIChat(sessionID, userMsgID, newText strin
 		}
 	}
 	if idx < 0 {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[notfound]", "找不到要编辑的用户消息")
 	}
 	sess.Messages = append([]BuiltinAIChatMsg{}, sess.Messages[:idx]...)
 	sess.LastError = ""
 	s.persistBuiltinAISessionsLocked()
-	s.builtinAI.mu.Unlock()
+	s.builtinAI.Mu.Unlock()
 	return s.StartBuiltinAIChat(sessionID, newText)
 }
 
@@ -151,14 +151,14 @@ func (s *Service) RetryBuiltinAIChat(sessionID string) error {
 	if sessionID == "" {
 		return wrapErr("[denied]", "会话 id 为空")
 	}
-	s.builtinAI.mu.Lock()
-	sess := s.builtinAI.sessions[sessionID]
+	s.builtinAI.Mu.Lock()
+	sess := s.builtinAI.Sessions[sessionID]
 	if sess == nil {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[notfound]", "会话不存在")
 	}
 	if sess.Running {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[denied]", "当前会话正在生成，请先停止")
 	}
 	userText := ""
@@ -171,14 +171,14 @@ func (s *Service) RetryBuiltinAIChat(sessionID string) error {
 		}
 	}
 	if userText == "" || userIdx < 0 {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[denied]", "没有可重试的用户消息")
 	}
 	// 去掉末尾失败后的半截助手/工具，保留到该用户消息之前，再重发
 	sess.Messages = append([]BuiltinAIChatMsg{}, sess.Messages[:userIdx]...)
 	sess.LastError = ""
 	s.persistBuiltinAISessionsLocked()
-	s.builtinAI.mu.Unlock()
+	s.builtinAI.Mu.Unlock()
 	return s.StartBuiltinAIChat(sessionID, userText)
 }
 
@@ -195,14 +195,14 @@ func (s *Service) ContinueBuiltinAIChat(sessionID, note string) error {
 	if note == "" {
 		note = defaultBuiltinContinueNote
 	}
-	s.builtinAI.mu.Lock()
-	sess := s.builtinAI.sessions[sessionID]
+	s.builtinAI.Mu.Lock()
+	sess := s.builtinAI.Sessions[sessionID]
 	if sess == nil {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[notfound]", "会话不存在")
 	}
 	if sess.Running {
-		s.builtinAI.mu.Unlock()
+		s.builtinAI.Mu.Unlock()
 		return wrapErr("[denied]", "当前会话正在生成，请先停止")
 	}
 	// 去掉末尾暂停/失败系统提示，保留工具拒绝上下文
@@ -216,7 +216,7 @@ func (s *Service) ContinueBuiltinAIChat(sessionID, note string) error {
 	}
 	sess.LastError = ""
 	s.persistBuiltinAISessionsLocked()
-	s.builtinAI.mu.Unlock()
+	s.builtinAI.Mu.Unlock()
 	return s.StartBuiltinAIChat(sessionID, note)
 }
 
@@ -246,20 +246,5 @@ func (s *Service) appendBuiltinPartialOnCancel(sessionID, content, reasoning str
 	_, _ = s.appendBuiltinAssistant(sessionID, content, reasoning, nil, gen, true)
 }
 
-func newErrorChatMsg(errText string) BuiltinAIChatMsg {
-	return BuiltinAIChatMsg{
-		ID:      uuid.NewString(),
-		Role:    "system",
-		Content: "生成失败：" + strings.TrimSpace(errText),
-		At:      time.Now().Format(time.RFC3339),
-	}
-}
-
-func newPausedChatMsg(text string) BuiltinAIChatMsg {
-	return BuiltinAIChatMsg{
-		ID:      uuid.NewString(),
-		Role:    "system",
-		Content: "已暂停：" + strings.TrimSpace(text),
-		At:      time.Now().Format(time.RFC3339),
-	}
-}
+func newErrorChatMsg(errText string) BuiltinAIChatMsg { return builtinai.NewErrorMsg(errText) }
+func newPausedChatMsg(text string) BuiltinAIChatMsg   { return builtinai.NewPausedMsg(text) }

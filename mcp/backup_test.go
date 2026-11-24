@@ -200,7 +200,7 @@ func TestImportBasicBackupOntoFreshMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cred, err := srv.toCred()
+	cred, err := srv.ToCred()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestImportMasterBackupOntoBasicRequiresUnlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cred, err := srv.toCred()
+	cred, err := srv.ToCred()
 	if err != nil {
 		t.Fatal(err)
 	}

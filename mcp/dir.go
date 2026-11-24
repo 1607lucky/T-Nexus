@@ -2,63 +2,41 @@ package mcp
 
 import (
 	"os"
-	"path/filepath"
 
-	"TNexus/data"
+	mcpaudit "TNexus/mcp/audit"
+	"TNexus/mcp/database"
+	"TNexus/mcp/knowledge"
+	"TNexus/mcp/notify"
+	"TNexus/mcp/ratelimit"
+	"TNexus/mcp/sensitive"
+	"TNexus/mcp/servers"
+	"TNexus/mcp/settings"
+	"TNexus/mcp/storekit"
+	"TNexus/mcp/token"
+	"TNexus/mcp/vault"
 )
 
 const (
-	dirName            = "mcp"
-	settingsFile       = "settings.yaml"
-	tokensFile         = "tokens.yaml"
-	auditFile          = "audit.jsonl"
+	dirName            = storekit.DirName
+	settingsFile       = settings.File
+	tokensFile         = token.File
+	auditFile          = mcpaudit.File
 	runtimeFile        = "runtime.json"
-	serversFile        = "servers.yaml"
-	vaultFile          = "vault.yaml"
-	sensitiveVaultFile = "sensitive_vault.yaml"
-	falsePositivesFile = "false_positives.yaml"
-	databasesFile      = "databases.yaml"
-	s3File             = "s3.yaml"
-	userSkillsDir      = "skills-user"
-	notificationsFile  = "notifications.yaml"
-	usageFile          = "usage.yaml"
+	serversFile        = servers.File
+	vaultFile          = vault.File
+	sensitiveVaultFile = sensitive.VaultFile
+	falsePositivesFile = sensitive.FalsePositivesFile
+	databasesFile      = database.File
+	s3File             = storekit.S3File
+	userSkillsDir      = knowledge.UserSkillsDir
+	notificationsFile  = notify.File
+	usageFile          = ratelimit.File
 )
 
-func homeDir() (string, error) {
-	root, err := data.ConfigHomeDir()
-	if err != nil {
-		return "", err
-	}
-	dir := filepath.Join(root, dirName)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return "", err
-	}
-	return dir, nil
-}
-
-func join(elem ...string) string {
-	return filepath.Join(elem...)
-}
-
-func mustHome() string {
-	d, _ := homeDir()
-	return d
-}
-
-func mustSubdir(name string) string {
-	root, err := homeDir()
-	if err != nil {
-		data.AppLogf("[dir] 解析配置目录失败(%s): %v", name, err)
-		return ""
-	}
-	dir := filepath.Join(root, name)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		data.AppLogf("[dir] 创建目录失败 %s: %v", dir, err)
-	}
-	return dir
-}
-
-// writeFileAtomic 保留包内旧调用点，实现统一走 data.WriteFileAtomic
+func homeDir() (string, error)      { return storekit.HomeDir() }
+func join(elem ...string) string    { return storekit.Join(elem...) }
+func mustHome() string              { return storekit.MustHome() }
+func mustSubdir(name string) string { return storekit.MustSubdir(name) }
 func writeFileAtomic(path string, b []byte, perm os.FileMode) error {
-	return data.WriteFileAtomic(path, b, perm)
+	return storekit.WriteFileAtomic(path, b, perm)
 }

@@ -46,7 +46,24 @@ jobs:
         run: go build ./mcp/... ./data/... ./crypto/... ./netproxy/... ./connector/...
 
       - name: go test
-        run: go test -race -count=1 -cover ./mcp/... ./data/... ./crypto/... ./netproxy/... ./connector/...
+        run: go test -race -count=1 -cover ./mcp/... ./mcp/s3/... ./mcp/storekit/... ./mcp/paging/... ./data/... ./crypto/... ./netproxy/... ./connector/... ./app/vaultguard/...
+
+      - name: MCP 工具文档契约
+        run: sh scripts/check-mcp-tools.sh
+
+      - name: webstatic embed 文件
+        run: sh scripts/check-webstatic.sh
+
+      # 跨平台 OS 能力源文件必须三端齐全（完整编译见 desktop job）
+      - name: 防睡眠源文件护栏
+        run: |
+          test -f app/prevent_sleep_darwin.go
+          test -f app/prevent_sleep_windows.go
+          test -f app/prevent_sleep_stub.go
+
+      # 锁定方法清单等无 GUI 依赖逻辑
+      - name: vaultguard 单测
+        run: go test -count=1 ./app/vaultguard/
 
   # 2) 前端构建：确保 vite 产物可生成，且 Element Plus 按需引入后没有缺组件
   frontend:
@@ -65,6 +82,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - run: npm ci
+      - run: npm run test
+      - run: npm run lint
       - run: npm run build
 
   # 3) 桌面双平台完整编译（含 wails 绑定生成）。

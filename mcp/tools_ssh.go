@@ -9,6 +9,7 @@ import (
 	"time"
 
 	sshx "TNexus/connector/ssh"
+	"TNexus/mcp/pipeline"
 )
 
 func (s *Service) handleSSHExec(ctx context.Context, a SshExecArgs) (any, error) {
@@ -208,6 +209,4 @@ func clampTimeout(v *int64, def, min, max int64) time.Duration {
 	return time.Duration(n) * time.Second
 }
 
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'"'"'`) + "'"
-}
+func shellQuote(s string) string { return pipeline.ShellQuote(s) }

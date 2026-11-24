@@ -2,25 +2,13 @@ package mcp
 
 import (
 	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 )
-
-type webHookPayload struct {
-	Type  string `json:"type"`
-	Title string `json:"title"`
-	Body  string `json:"body"`
-	URL   string `json:"url,omitempty"`
-	At    string `json:"at"`
-}
 
 func (s *Service) webDeepLink(path string) string {
 	s.ensureWebConsole()
@@ -37,49 +25,6 @@ func (s *Service) webDeepLink(path string) string {
 		path = "/" + path
 	}
 	return origin + path
-}
-
-// botNotifySign 飞书自定义机器人签名：HMAC-SHA256(key=timestamp+"\n"+secret, msg=空) 再 Base64。
-func botNotifySign(secret string, timestamp int64) string {
-	stringToSign := fmt.Sprintf("%d\n%s", timestamp, strings.TrimSpace(secret))
-	mac := hmac.New(sha256.New, []byte(stringToSign))
-	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
-}
-
-func encodeNotifyBody(format string, payload webHookPayload, secret string) ([]byte, error) {
-	secret = strings.TrimSpace(secret)
-	var body map[string]any
-	if normalizeNotifyFormat(format) == "bot" {
-		text := payload.Title
-		if payload.Body != "" {
-			text += "\n" + payload.Body
-		}
-		if payload.URL != "" {
-			text += "\n" + payload.URL
-		}
-		// 飞书群机器人文本体
-		body = map[string]any{
-			"msg_type": "text",
-			"content":  map[string]string{"text": text},
-		}
-	} else {
-		body = map[string]any{
-			"type":  payload.Type,
-			"title": payload.Title,
-			"body":  payload.Body,
-			"at":    payload.At,
-		}
-		if payload.URL != "" {
-			body["url"] = payload.URL
-		}
-	}
-	if secret != "" {
-		// 紧贴发送前取秒级时间戳，避免时钟偏差累计；字段须为字符串（飞书约定）
-		ts := time.Now().Unix()
-		body["timestamp"] = strconv.FormatInt(ts, 10)
-		body["sign"] = botNotifySign(secret, ts)
-	}
-	return json.Marshal(body)
 }
 
 func (s *Service) postNotifyURL(target, format, secret string, payload webHookPayload) error {
@@ -132,7 +77,7 @@ func (s *Service) fireWebHooks(kind, title, body, deepPath string) {
 			continue
 		}
 		format := u.NotifyFormat
-		secret, secErr := u.webhookSecretPlain()
+		secret, secErr := u.WebhookSecretPlain()
 		uid := u.ID
 		go func(userID, target, fmtName, sec string, secErr error, p webHookPayload) {
 			if secErr != nil {
