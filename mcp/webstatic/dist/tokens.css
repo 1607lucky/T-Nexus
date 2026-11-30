@@ -1,0 +1,155 @@
+/* 颜色：与桌面 design-system.css 统一
+ * 布局尺度：沿用 OpenDesign Agentic（间距 / 圆角 / 动效 / 容器）
+ */
+:root {
+  color-scheme: light;
+
+  /* --- 桌面色板 --- */
+  --bg: oklch(96.8% 0.004 250);
+  --surface: oklch(100% 0 0);
+  --surface-2: oklch(97.6% 0.004 250);
+  --surface-3: oklch(94.6% 0.006 250);
+  --surface-warm: var(--surface-2);
+  --fg: oklch(23% 0.02 250);
+  --fg-2: oklch(42% 0.016 250);
+  --muted: oklch(55% 0.014 250);
+  --border: oklch(90.5% 0.006 250);
+  --border-strong: oklch(84% 0.008 250);
+  --border-soft: color-mix(in oklch, var(--border) 70%, transparent);
+  --hair: var(--border-soft);
+  --line: var(--border);
+
+  --accent: oklch(48% 0.092 180);
+  --accent-strong: oklch(41% 0.092 180);
+  --accent-2: var(--accent-strong);
+  --accent-soft: oklch(95.5% 0.03 180);
+  --accent-on: oklch(99% 0.01 180);
+  --on: var(--accent-on);
+  --on-accent: var(--accent-on);
+  --accent-hover: color-mix(in oklch, var(--accent), black 8%);
+  --accent-active: color-mix(in oklch, var(--accent), black 14%);
+  --meta: var(--accent);
+
+  --danger: oklch(55% 0.2 25);
+  --danger-soft: oklch(95% 0.05 25);
+  --warn: oklch(62% 0.14 78);
+  --warn-soft: oklch(96% 0.045 78);
+  --warning: var(--warn);
+  --warning-soft: var(--warn-soft);
+  --info: oklch(55% 0.15 245);
+  --info-soft: oklch(95% 0.035 245);
+  --success: var(--accent);
+  --success-soft: var(--accent-soft);
+
+  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-body: var(--font-display);
+  --font-ui: var(--font-display);
+  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  --font: var(--font-body);
+  --mono: var(--font-mono);
+
+  /* --- Agentic 布局尺度（rem，跟随系统字号） --- */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-lg: 1.0625rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --leading-body: 1.55;
+  --leading-tight: 1.08;
+  --tracking-display: -0.02em;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 20px;
+  --radius-pill: 9999px;
+
+  --elev-flat: none;
+  --elev-ring: 0 0 0 1px var(--border);
+  --elev-raised: 0 18px 48px oklch(20% 0.02 250 / 0.12);
+  --focus-ring: 0 0 0 4px color-mix(in oklch, var(--accent) 28%, transparent);
+  --shadow: var(--elev-raised);
+  --inset: inset 0 1px 0 oklch(100% 0 0 / 0.65);
+  --glass: color-mix(in oklch, var(--surface) 82%, transparent);
+
+  --motion-fast: 130ms;
+  --motion-base: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease: var(--ease-standard);
+  --spring: cubic-bezier(0.34, 1.2, 0.64, 1);
+
+  --container-max: 920px;
+  --container-gutter-desktop: 28px;
+  --container-gutter-tablet: 20px;
+  --container-gutter-phone: 16px;
+  --w: 920px;
+  /* 底栏内容高度（不含底部安全区）；内容留白用 --dock-clearance，只计一次安全区 */
+  --dock-h: 68px;
+  --dock-gap: 10px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --dock-clearance: calc(var(--dock-h) + max(var(--dock-gap), var(--safe-b)) + 12px);
+}
+
+/* 主屏幕 / 独立窗口：不依赖 JS class，尽早套用贴底与留白 */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --dock-clearance: calc(var(--dock-h) + var(--safe-b) + 4px);
+  }
+}
+
+html.dark {
+  color-scheme: dark;
+
+  --bg: oklch(14% 0.012 250);
+  --surface: oklch(17.2% 0.013 250);
+  --surface-2: oklch(19.6% 0.013 250);
+  --surface-3: oklch(22.6% 0.014 250);
+  --surface-warm: var(--surface-2);
+  --fg: oklch(95% 0.006 250);
+  --fg-2: oklch(77.5% 0.01 250);
+  --muted: oklch(63% 0.012 250);
+  --border: oklch(27.5% 0.012 250);
+  --border-strong: oklch(35.5% 0.014 250);
+  --border-soft: color-mix(in oklch, var(--border) 75%, transparent);
+  --hair: var(--border-soft);
+  --line: var(--border);
+
+  --accent: oklch(78% 0.118 180);
+  --accent-strong: oklch(84% 0.118 180);
+  --accent-2: var(--accent-strong);
+  --accent-soft: oklch(29% 0.045 180);
+  --accent-on: oklch(18% 0.03 180);
+  --on: var(--accent-on);
+  --on-accent: var(--accent-on);
+  --accent-hover: color-mix(in oklch, var(--accent), black 8%);
+  --accent-active: color-mix(in oklch, var(--accent), black 14%);
+  --meta: var(--accent);
+
+  --danger: oklch(67% 0.185 25);
+  --danger-soft: oklch(29% 0.06 25);
+  --warn: oklch(79% 0.135 82);
+  --warn-soft: oklch(29% 0.05 82);
+  --warning: var(--warn);
+  --warning-soft: var(--warn-soft);
+  --info: oklch(72% 0.12 245);
+  --info-soft: oklch(28% 0.045 245);
+  --success: var(--accent);
+  --success-soft: var(--accent-soft);
+
+  --elev-raised: 0 24px 60px oklch(0% 0 0 / 0.55);
+  --focus-ring: 0 0 0 4px color-mix(in oklch, var(--accent) 30%, transparent);
+  --inset: inset 0 1px 0 oklch(100% 0 0 / 0.045);
+  --glass: color-mix(in oklch, var(--surface) 72%, transparent);
+  --shadow: var(--elev-raised);
+}

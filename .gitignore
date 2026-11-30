@@ -1,0 +1,52 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+T-Nexus
+t-nexus
+build/bin/
+dist/
+# 远程审核静态页需 go:embed，必须入库
+!mcp/webstatic/dist/
+!mcp/webstatic/dist/**
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+*.log
+Thumbs.db
+
+# 本地密钥 / 环境（勿入库）
+.env
+.env.*
+!.env.example
+secrets/*
+!secrets/README.md
+**/github_token
+**/github_pat
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_rsa.*
+id_ed25519
+id_ed25519.*
+*.key
+
+# Go
+vendor/
+.gocache/
+.wails-bin/
+
+# Release helper（bump-tag --base 写入，发版后清除；勿长期入库）
+.github/release-base
+
+# Vite 缓存时间戳
+frontend/vite.config.js.timestamp-*

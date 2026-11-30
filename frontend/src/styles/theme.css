@@ -1,0 +1,124 @@
+/* ==========================================================================
+   T-Nexus — 终端配色预设与平台外壳适配
+   主题令牌统一在 design-system.css；本文件只保留终端预设、平台标题栏规则。
+   ========================================================================== */
+
+/* 终端配色预设（useTheme 会在 <html> 上切换类名） */
+.terminal-preset-classic { --terminal-bg: var(--term-bg); --terminal-fg: var(--term-fg); }
+.terminal-preset-github-light { --terminal-bg: #ffffff; --terminal-fg: #24292f; }
+.terminal-preset-monokai { --terminal-bg: #272822; --terminal-fg: #f8f8f2; }
+.terminal-preset-solarized { --terminal-bg: #002b36; --terminal-fg: #839496; }
+.terminal-preset-dracula { --terminal-bg: #282a36; --terminal-fg: #f8f8f2; }
+.terminal-preset-nord { --terminal-bg: #2e3440; --terminal-fg: #d8dee9; }
+.terminal-preset-one-dark { --terminal-bg: #282c34; --terminal-fg: #abb2bf; }
+.terminal-preset-tokyo-night { --terminal-bg: #1a1b26; --terminal-fg: #a9b1d6; }
+
+html,
+body,
+#app {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--app-font-family, var(--font-ui));
+  font-size: var(--app-font-size, 14px);
+}
+
+/* macOS 隐藏系统标题栏：红绿灯内边距 + 拖拽区白名单 */
+html.is-mac-hidden-titlebar {
+  --mac-traffic-inset: 84px;
+  --mac-titlebar-height: var(--topbar-h);
+}
+
+html.is-mac-hidden-titlebar .app-body,
+html.is-mac-hidden-titlebar .view,
+html.is-mac-hidden-titlebar main,
+html.is-mac-hidden-titlebar .page-head,
+html.is-mac-hidden-titlebar .page-scroll {
+  --wails-draggable: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+/* 内容区内的交互元素不参与拖拽 */
+html.is-mac-hidden-titlebar .page-head button,
+html.is-mac-hidden-titlebar .page-head a,
+html.is-mac-hidden-titlebar .page-head input,
+html.is-mac-hidden-titlebar .page-head .el-dropdown,
+html.is-mac-hidden-titlebar .toolbar button,
+html.is-mac-hidden-titlebar .toolbar input,
+html.is-mac-hidden-titlebar .toolbar .el-select,
+html.is-mac-hidden-titlebar .el-dialog button,
+html.is-mac-hidden-titlebar .el-dialog input {
+  --wails-draggable: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+/* 点击后短暂隐藏残留 tooltip（由 popperAutoClose 挂/卸 class） */
+html.fd-hide-hover-tooltips .el-popper.el-tooltip,
+html.fd-hide-hover-tooltips .el-popper[role="tooltip"],
+html.fd-hide-hover-tooltips .el-popper.is-pure.is-dark,
+html.fd-hide-hover-tooltips .el-popper.is-pure.is-light {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* 成组图标操作按钮：tooltip 包裹后保持垂直水平对齐 */
+.icon-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  line-height: 1;
+  vertical-align: middle;
+}
+.icon-actions .el-tooltip__trigger,
+.icon-actions .el-dropdown,
+.icon-actions > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.icon-actions .el-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 !important;
+  vertical-align: middle;
+}
+.icon-actions .el-button + .el-button { margin-left: 0 !important; }
+.icon-actions .el-button.is-circle { width: 28px; height: 28px; padding: 0; }
+.icon-actions .el-button.is-text,
+.icon-actions .el-button.is-link { height: 28px; min-height: 28px; padding: 0 4px; }
+.icon-actions .el-button .el-icon { margin: 0; display: inline-flex; align-items: center; justify-content: center; }
+.icon-actions.icon-actions--sm .el-button.is-circle { width: 24px; height: 24px; }
+.icon-actions.icon-actions--sm .el-button.is-text,
+.icon-actions.icon-actions--sm .el-button.is-link { height: 24px; min-height: 24px; }
+
+/* 圆形按钮 loading 居中，避免与 slot 图标叠位 */
+.el-button.is-circle {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.el-button.is-loading .el-icon:not(.is-loading) { display: none !important; }
+.el-button.is-circle.is-loading .el-icon.is-loading,
+.el-button.is-circle .el-icon.is-loading {
+  margin: 0 !important;
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  left: auto !important;
+  right: auto !important;
+  top: auto !important;
+  transform: none !important;
+}
+.el-button.is-circle > span,
+.el-button.is-circle.is-loading > span {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  margin: 0 !important;
+  padding: 0 !important;
+}

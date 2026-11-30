@@ -1,0 +1,675 @@
+name: Release
+run-name: T-Nexus ${{ github.ref_name }}
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  NODE_OPTIONS: '--max-old-space-size=4096'
+  APP_NAME: T-Nexus
+  WAILS_VERSION: v2.11.0
+
+jobs:
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+          registry-url: https://registry.npmjs.org
+
+      - name: Build frontend dist
+        shell: bash
+        working-directory: frontend
+        env:
+          npm_config_registry: https://registry.npmjs.org/
+        run: |
+          set -euo pipefail
+          # 绑定已提交在 frontend/wailsjs；发版只构建 dist，无需 Linux GTK / Wails CLI
+          npm ci --registry=https://registry.npmjs.org/
+          npm run build
+          test -s dist/index.html
+
+      - name: Pack frontend dist
+        shell: bash
+        run: tar -cf frontend-dist.tar -C frontend/dist .
+
+      - name: Upload frontend dist
+        uses: actions/upload-artifact@v6
+        with:
+          name: frontend-dist
+          path: frontend-dist.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: frontend
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # 当前仅发布 Windows amd64 / Mac arm64；恢复其他平台时取消下方注释即可。
+        include:
+          # - os: macos-latest
+          #   platform: darwin/amd64
+          #   os_name: MacOS
+          #   arch_name: Amd64
+          #   kind: macos
+          #   build_name: t-nexus-darwin-amd64
+          #   wails_tags: ''
+          - os: macos-latest
+            platform: darwin/arm64
+            os_name: MacOS
+            arch_name: Arm64
+            kind: macos
+            build_name: t-nexus-darwin-arm64
+            wails_tags: ''
+          - os: windows-latest
+            platform: windows/amd64
+            os_name: Windows
+            arch_name: Amd64
+            kind: windows
+            build_name: t-nexus-windows-amd64
+            wails_tags: ''
+          # - os: windows-latest
+          #   platform: windows/arm64
+          #   os_name: Windows
+          #   arch_name: Arm64
+          #   kind: windows
+          #   build_name: t-nexus-windows-arm64
+          #   wails_tags: ''
+          # - os: ubuntu-22.04
+          #   platform: linux/amd64
+          #   os_name: Linux
+          #   arch_name: Amd64
+          #   kind: linux
+          #   build_name: t-nexus-linux-amd64
+          #   linux_webkit: '4.0'
+          #   wails_tags: ''
+          # - os: ubuntu-22.04-arm
+          #   platform: linux/arm64
+          #   os_name: Linux
+          #   arch_name: Arm64
+          #   kind: linux
+          #   build_name: t-nexus-linux-arm64
+          #   linux_webkit: '4.0'
+          #   wails_tags: ''
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
+
+      - name: Download frontend dist
+        uses: actions/download-artifact@v6
+        with:
+          name: frontend-dist
+          path: frontend-artifact
+
+      - name: Extract frontend dist
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p frontend/dist
+          tar -xf frontend-artifact/frontend-dist.tar -C frontend/dist
+          test -s frontend/dist/index.html
+
+      - name: Resolve version
+        shell: bash
+        run: |
+          set -euo pipefail
+          RAW="${{ github.ref_name }}"
+          export APP_VERSION="${RAW#v}"
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          echo "TAG_NAME=${RAW}" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import json, os
+          ver = os.environ["APP_VERSION"]
+          path = "wails.json"
+          with open(path, encoding="utf-8") as f:
+              cfg = json.load(f)
+          cfg.setdefault("info", {})["productVersion"] = ver
+          # 避免 Info.plist XML 因裸 & 损坏（会导致 macOS 无图标）
+          comments = cfg.get("info", {}).get("comments") or ""
+          cfg["info"]["comments"] = comments.replace("&", "and")
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(cfg, f, indent=4, ensure_ascii=False)
+              f.write("\n")
+          print(f"wails.json productVersion -> {ver}")
+          PY
+
+      - name: Install Linux dependencies
+        if: matrix.kind == 'linux' && matrix.linux_webkit == '4.1'
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        with:
+          packages: libgtk-3-dev pkg-config libwebkit2gtk-4.1-dev libsoup-3.0-dev
+          version: webkit41-1
+
+      - name: Install Linux dependencies
+        if: matrix.kind == 'linux' && matrix.linux_webkit != '4.1'
+        uses: awalsh128/cache-apt-pkgs-action@v1.6.0
+        with:
+          packages: libgtk-3-dev pkg-config libwebkit2gtk-4.0-dev
+          version: webkit40-1
+
+      # 固定目录缓存 Wails CLI；tag 工作流可从默认分支（master）预热缓存恢复
+      - name: Cache Wails CLI
+        id: cache-wails
+        uses: actions/cache@v4
+        with:
+          path: .wails-bin
+          key: wails-${{ runner.os }}-${{ runner.arch }}-${{ env.WAILS_VERSION }}
+
+      - name: Install Wails
+        if: steps.cache-wails.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .wails-bin
+          # 用 ${{ env.* }}：Windows 默认 pwsh 会把 ${WAILS_VERSION} 当成空的 PowerShell 变量
+          GOBIN="${{ github.workspace }}/.wails-bin" go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+
+      - name: Add Wails to PATH
+        shell: bash
+        run: echo "${{ github.workspace }}/.wails-bin" >> "$GITHUB_PATH"
+
+      - name: Build with Wails
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXTRA_ARGS=()
+          if [ -n "${{ matrix.wails_tags }}" ]; then
+            EXTRA_ARGS+=(-tags "${{ matrix.wails_tags }}")
+          fi
+          wails build \
+            -s \
+            -skipbindings \
+            -clean \
+            -platform "${{ matrix.platform }}" \
+            -o "${{ matrix.build_name }}" \
+            ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} \
+            -ldflags "-s -w -X TNexus/version.Value=${APP_VERSION}"
+
+      - name: Resolve Homebrew prefix
+        if: matrix.kind == 'macos'
+        id: brew
+        shell: bash
+        run: echo "prefix=$(brew --prefix)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache create-dmg
+        if: matrix.kind == 'macos'
+        id: cache-create-dmg
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.brew.outputs.prefix }}/Cellar/create-dmg
+            ${{ steps.brew.outputs.prefix }}/bin/create-dmg
+            ${{ steps.brew.outputs.prefix }}/share/create-dmg
+            ~/Library/Caches/Homebrew
+          # v2：补上 share/create-dmg（脚本运行时需要 support/）
+          key: create-dmg-${{ runner.os }}-${{ runner.arch }}-v2
+
+      - name: Install create-dmg
+        if: matrix.kind == 'macos'
+        shell: bash
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: '1'
+        run: |
+          set -euo pipefail
+          PREFIX="$(brew --prefix)"
+          SUPPORT_DIR="${PREFIX}/share/create-dmg/support"
+          create_dmg_ready() {
+            command -v create-dmg >/dev/null 2>&1 && [ -d "$SUPPORT_DIR" ]
+          }
+          if create_dmg_ready; then
+            echo "create-dmg ready: $(command -v create-dmg)"
+            echo "support: $SUPPORT_DIR"
+            exit 0
+          fi
+          if [ -d "${PREFIX}/Cellar/create-dmg" ]; then
+            brew link --overwrite create-dmg || true
+            if create_dmg_ready; then
+              echo "create-dmg linked from Cellar"
+              exit 0
+            fi
+          fi
+          brew install create-dmg
+          if ! create_dmg_ready; then
+            echo "create-dmg 安装后仍缺少 support 目录: $SUPPORT_DIR"
+            ls -la "${PREFIX}/bin/create-dmg" || true
+            ls -laR "${PREFIX}/Cellar/create-dmg" || true
+            ls -la "${PREFIX}/share/create-dmg" || true
+            exit 1
+          fi
+          echo "create-dmg installed: $(command -v create-dmg)"
+
+      - name: Package macOS DMG
+        if: matrix.kind == 'macos'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          APP_PATH=$(find build/bin -maxdepth 2 -name '*.app' | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "未找到 .app"
+            ls -laR build/bin
+            exit 1
+          fi
+          APP_DIR=$(dirname "$APP_PATH")
+          APP_NAME=$(basename "$APP_PATH")
+          # Ad-hoc 签名，提升部分 Mac 上的可打开性
+          if command -v xattr >/dev/null 2>&1; then
+            xattr -cr "$APP_PATH" || true
+          fi
+          codesign --force --deep --sign - "$APP_PATH" || true
+
+          OUT_NAME="T-Nexus-${APP_VERSION}-${{ matrix.os_name }}-${{ matrix.arch_name }}.dmg"
+          # --app-drop-link 会写入 /Applications 软链，打开 DMG 即可拖拽安装
+          # create-dmg 偶发因 Finder AppleScript 超时非 0 退出，但仍可能已生成 DMG
+          set +e
+          create-dmg \
+            --volname "T-Nexus ${APP_VERSION}" \
+            --window-pos 200 120 \
+            --window-size 660 400 \
+            --icon-size 100 \
+            --icon "$APP_NAME" 180 190 \
+            --hide-extension "$APP_NAME" \
+            --app-drop-link 480 185 \
+            "dist/${OUT_NAME}" \
+            "$APP_DIR/$APP_NAME"
+          CREATE_DMG_RC=$?
+          set -e
+          if [ ! -f "dist/${OUT_NAME}" ]; then
+            echo "create-dmg 失败 (exit=${CREATE_DMG_RC})，未生成 DMG"
+            exit 1
+          fi
+          if [ "$CREATE_DMG_RC" -ne 0 ]; then
+            echo "create-dmg 返回 ${CREATE_DMG_RC}，但 DMG 已生成，继续校验"
+          fi
+
+          VERIFY_MOUNT=$(mktemp -d "${TMPDIR:-/tmp}/tnexus-dmg-verify.XXXXXX")
+          hdiutil attach -nobrowse -readonly -mountpoint "$VERIFY_MOUNT" "dist/${OUT_NAME}" >/dev/null
+          if [ ! -L "$VERIFY_MOUNT/Applications" ]; then
+            echo "DMG 内缺少 Applications 软链"
+            ls -la "$VERIFY_MOUNT"
+            hdiutil detach "$VERIFY_MOUNT" -quiet >/dev/null 2>&1 || true
+            exit 1
+          fi
+          PACKAGED_APP=$(find "$VERIFY_MOUNT" -maxdepth 1 -name '*.app' | head -n 1)
+          if [ -z "$PACKAGED_APP" ]; then
+            echo "DMG 内未找到 .app"
+            hdiutil detach "$VERIFY_MOUNT" -quiet >/dev/null 2>&1 || true
+            exit 1
+          fi
+          hdiutil detach "$VERIFY_MOUNT" -quiet >/dev/null 2>&1 || true
+          ls -lah "dist/${OUT_NAME}"
+          echo "RELEASE_ASSET=${OUT_NAME}" >> "$GITHUB_ENV"
+
+      - name: Package Windows EXE
+        if: matrix.kind == 'windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $target = "${{ matrix.build_name }}"
+          $exe = $null
+          if (Test-Path "build/bin/$target.exe") {
+            $exe = Get-Item "build/bin/$target.exe"
+          } elseif (Test-Path "build/bin/$target") {
+            Rename-Item "build/bin/$target" "$target.exe"
+            $exe = Get-Item "build/bin/$target.exe"
+          } else {
+            $exe = Get-ChildItem -Path build/bin -Filter *.exe -Recurse | Select-Object -First 1
+          }
+          if (-not $exe) { throw "未找到 Windows 可执行文件" }
+          $outName = "T-Nexus-$env:APP_VERSION-${{ matrix.os_name }}-${{ matrix.arch_name }}.exe"
+          Copy-Item $exe.FullName "dist/$outName" -Force
+          Get-Item "dist/$outName"
+          "RELEASE_ASSET=$outName" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Package Linux tar.gz
+        if: matrix.kind == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          TARGET="build/bin/${{ matrix.build_name }}"
+          if [ ! -f "$TARGET" ]; then
+            TARGET=$(find build/bin -maxdepth 2 -type f ! -name '*.json' | head -n 1)
+          fi
+          if [ -z "${TARGET}" ] || [ ! -f "$TARGET" ]; then
+            echo "未找到 Linux 可执行文件"
+            ls -laR build/bin
+            exit 1
+          fi
+          chmod +x "$TARGET"
+          OUT_NAME="T-Nexus-${APP_VERSION}-${{ matrix.os_name }}-${{ matrix.arch_name }}.tar.gz"
+          tar -C "$(dirname "$TARGET")" -czvf "dist/${OUT_NAME}" "$(basename "$TARGET")"
+          ls -lah "dist/${OUT_NAME}"
+          echo "RELEASE_ASSET=${OUT_NAME}" >> "$GITHUB_ENV"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ env.RELEASE_ASSET }}
+          path: dist/${{ env.RELEASE_ASSET }}
+          if-no-files-found: error
+          retention-days: 5
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v6
+        with:
+          path: release-assets
+
+      - name: Flatten release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p upload
+          find release-assets -type f \( \
+            -name 'T-Nexus-*-Windows-*.exe' -o \
+            -name 'T-Nexus-*-MacOS-*.dmg' -o \
+            -name 'T-Nexus-*-Linux-*.tar.gz' \
+          \) -exec cp -v {} upload/ \;
+          echo "---- upload ----"
+          ls -lah upload
+          test "$(find upload -type f | wc -l)" -ge 1
+
+      # 按 commit 标题归类生成 Release body（含正文要点）
+      # 分类看标题前缀 feat/fix/perf/...；写入时去掉前缀，正文里以 -/* 开头的行作为子要点
+      # 多条 commit 正文（规范化后）相同则只保留首次出现的一条
+      # release-base 优先读仓库文件 .github/release-base（bump-tag.sh --base 写入）；
+      # 其次再尝试 annotated tag 注解 / GitHub API
+      - name: Generate Changelog
+        id: changelog
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          GH_NO_UPDATE_NOTIFIER: "1"
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_name }}"
+          CHANGELOG_FILE="${GITHUB_WORKSPACE}/changelog.md"
+          CHANGELOG_NEW="${GITHUB_WORKSPACE}/changelog-new.md"
+          RELEASE_BASE_FILE="${GITHUB_WORKSPACE}/.github/release-base"
+          PREV_TAG=$(git tag --sort=-creatordate | grep -E '^v' | sed -n '2p' || true)
+          if [ -z "$PREV_TAG" ]; then
+            if git rev-parse "${TAG}^" >/dev/null 2>&1; then
+              RANGE="${TAG}^..${TAG}"
+            else
+              RANGE="$TAG"
+            fi
+            echo "⚠️ 未找到上一个 tag，使用范围：$RANGE"
+          else
+            RANGE="${PREV_TAG}..${TAG}"
+          fi
+
+          parse_release_base() {
+            printf '%s\n' "$1" | tr -d '\r' | sed -nE 's/^release-base:[[:space:]]*(v[^[:space:]]+).*$/\1/p' | head -n 1 || true
+          }
+
+          RELEASE_BASE=""
+          RELEASE_BASE_SOURCE=""
+
+          # 1) 优先：仓库内文件（最可靠，不依赖 tag 注解/checkout 行为）
+          if [ -f "$RELEASE_BASE_FILE" ]; then
+            RELEASE_BASE="$(tr -d '[:space:]\r' < "$RELEASE_BASE_FILE" || true)"
+            if [[ "$RELEASE_BASE" =~ ^v[0-9] ]]; then
+              RELEASE_BASE_SOURCE="file:${RELEASE_BASE_FILE}"
+              echo "📎 从 ${RELEASE_BASE_FILE} 读取 release-base: ${RELEASE_BASE}"
+            else
+              echo "⚠️ ${RELEASE_BASE_FILE} 内容非法: '${RELEASE_BASE}'，忽略"
+              RELEASE_BASE=""
+            fi
+          fi
+
+          # 2) 回退：curl 读 annotated tag 注解（不用 gh，避免 CLI/stderr 坑）
+          if [ -z "$RELEASE_BASE" ]; then
+            echo "🔎 尝试经 GitHub API(curl) 读取 tag 注解: ${TAG}"
+            API="${GITHUB_API_URL:-https://api.github.com}"
+            REF_JSON="$(curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+              "${API}/repos/${GH_REPO}/git/ref/tags/${TAG}" || true)"
+            TAG_OBJ_SHA="$(printf '%s' "$REF_JSON" | python3 -c 'import json,sys; d=json.load(sys.stdin); o=d.get("object") or {}; print((o.get("sha") or "") if o.get("type")=="tag" else "")' 2>/dev/null || true)"
+            if [ -n "${TAG_OBJ_SHA:-}" ]; then
+              TAG_JSON="$(curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+                "${API}/repos/${GH_REPO}/git/tags/${TAG_OBJ_SHA}" || true)"
+              TAG_MSG="$(printf '%s' "$TAG_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("message") or "")' 2>/dev/null || true)"
+              RELEASE_BASE="$(parse_release_base "${TAG_MSG:-}")"
+              if [ -n "$RELEASE_BASE" ]; then
+                RELEASE_BASE_SOURCE="api-tag:${TAG}"
+                echo "📎 从 tag 注解读取 release-base: ${RELEASE_BASE}"
+              fi
+            else
+              echo "⚠️ curl 未拿到 annotated tag 对象"
+              echo "   ref: ${REF_JSON:0:400}"
+            fi
+          fi
+
+          if [ -n "$RELEASE_BASE" ]; then
+            echo "📎 release-base=${RELEASE_BASE} (source=${RELEASE_BASE_SOURCE})"
+          else
+            echo "ℹ️  未指定 release-base，Release body 仅含本次提交"
+            echo "   若使用了 bump-tag.sh --base，请确认 tag 指向的 commit 含 .github/release-base"
+          fi
+
+          echo "📋 生成本次更新日志：$RANGE"
+
+          # 去掉 emoji / conventional commit 前缀，Release 正文只保留描述
+          strip_commit_prefix() {
+            local s="$1"
+            s="$(printf '%s' "$s" | sed -E 's/^(✨|🐛|⚡️|⚡|♻️|🌐|🔧|🔨)[[:space:]]*//')"
+            s="$(printf '%s' "$s" | sed -E 's/^(feat|fix|perf|refactor|chore|docs|doc|ci|build|test|style|revert)(\([^)]*\))?(!)?[[:space:]]*[:：][[:space:]]*//I')"
+            s="$(printf '%s' "$s" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+            if [ -z "$s" ]; then
+              printf '%s' "$1"
+            else
+              printf '%s' "$s"
+            fi
+          }
+
+          # 从 commit body 提取要点（- / * / • 开头），缩进写在标题下；忽略 trailer
+          format_body_points() {
+            local body="$1"
+            local out="" bline point
+            while IFS= read -r bline || [ -n "${bline:-}" ]; do
+              bline="$(printf '%s' "$bline" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+              [ -z "$bline" ] && continue
+              case "$bline" in
+                [Cc]o-[Aa]uthored-[Bb]y:*|[Ss]igned-[Oo]ff-[Bb]y:*|[Mm]ade-[Ww]ith:*|[Cc]hange-[Ii]d:*)
+                  continue
+                  ;;
+              esac
+              if printf '%s' "$bline" | grep -qE '^[-*•]+[[:space:]]+'; then
+                point="$(printf '%s' "$bline" | sed -E 's/^[-*•]+[[:space:]]+//')"
+                [ -z "$point" ] && continue
+                out="${out}\n  - ${point}"
+              fi
+            done <<< "$body"
+            printf '%b' "$out"
+          }
+
+          # 规范化正文用于去重：去掉 trailer / 空白后的正文要点；空正文不参与去重
+          normalize_body_key() {
+            local body="$1"
+            local key="" bline point
+            while IFS= read -r bline || [ -n "${bline:-}" ]; do
+              bline="$(printf '%s' "$bline" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+              [ -z "$bline" ] && continue
+              case "$bline" in
+                [Cc]o-[Aa]uthored-[Bb]y:*|[Ss]igned-[Oo]ff-[Bb]y:*|[Mm]ade-[Ww]ith:*|[Cc]hange-[Ii]d:*)
+                  continue
+                  ;;
+              esac
+              if printf '%s' "$bline" | grep -qE '^[-*•]+[[:space:]]+'; then
+                point="$(printf '%s' "$bline" | sed -E 's/^[-*•]+[[:space:]]+//')"
+                [ -z "$point" ] && continue
+                key="${key}${point}"$'\n'
+              else
+                key="${key}${bline}"$'\n'
+              fi
+            done <<< "$body"
+            printf '%s' "$key"
+          }
+
+          HASHES=$(git log "$RANGE" --no-merges --pretty=format:'%H' 2>/dev/null || true)
+          if [ -z "$HASHES" ]; then
+            NEW_BODY="暂无提交记录。"
+          else
+            CAT_FEAT=""
+            CAT_FIX=""
+            CAT_PERF=""
+            CAT_REFACTOR=""
+            CAT_I18N=""
+            CAT_OTHER=""
+            declare -A SEEN_BODIES=()
+
+            while IFS= read -r hash || [ -n "${hash:-}" ]; do
+              [ -z "${hash:-}" ] && continue
+              subject="$(git log -1 --pretty=format:'%s' "$hash")"
+              body="$(git log -1 --pretty=format:'%b' "$hash")"
+              [ -z "$subject" ] && continue
+
+              # 版本号 / release-base 辅助提交不写入 Release body
+              if printf '%s' "$subject" | grep -qiE 'bump[[:space:]]+version[[:space:]]+to[[:space:]]+'; then
+                echo "↩️ 跳过版本号提交: ${subject}"
+                continue
+              fi
+              if printf '%s' "$subject" | grep -qiE 'set[[:space:]]+release-base[[:space:]]+to[[:space:]]+'; then
+                echo "↩️ 跳过 release-base 提交: ${subject}"
+                continue
+              fi
+
+              body_key="$(normalize_body_key "$body")"
+              if [ -n "$body_key" ]; then
+                if [[ -n "${SEEN_BODIES[$body_key]+x}" ]]; then
+                  echo "↩️ 跳过重复正文 commit: ${subject}"
+                  continue
+                fi
+                SEEN_BODIES[$body_key]=1
+              fi
+
+              text="$(strip_commit_prefix "$subject")"
+              entry="- ${text}$(format_body_points "$body")"
+
+              case "$subject" in
+                ✨*|*feat*)     CAT_FEAT="${CAT_FEAT}\n${entry}" ;;
+                🐛*|*fix*)     CAT_FIX="${CAT_FIX}\n${entry}" ;;
+                ⚡*|⚡️*|*perf*) CAT_PERF="${CAT_PERF}\n${entry}" ;;
+                ♻️*|*refactor*) CAT_REFACTOR="${CAT_REFACTOR}\n${entry}" ;;
+                🌐*)           CAT_I18N="${CAT_I18N}\n${entry}" ;;
+                🔧*|🔨*|*chore*) CAT_OTHER="${CAT_OTHER}\n${entry}" ;;
+                *)             CAT_OTHER="${CAT_OTHER}\n${entry}" ;;
+              esac
+            done <<< "$HASHES"
+
+            NEW_BODY=""
+            [ -n "$CAT_FEAT" ]     && NEW_BODY="${NEW_BODY}## ✨ 新功能\n${CAT_FEAT}\n\n"
+            [ -n "$CAT_FIX" ]      && NEW_BODY="${NEW_BODY}## 🐛 问题修复\n${CAT_FIX}\n\n"
+            [ -n "$CAT_PERF" ]     && NEW_BODY="${NEW_BODY}## ⚡ 性能优化\n${CAT_PERF}\n\n"
+            [ -n "$CAT_REFACTOR" ] && NEW_BODY="${NEW_BODY}## ♻️ 重构\n${CAT_REFACTOR}\n\n"
+            [ -n "$CAT_I18N" ]     && NEW_BODY="${NEW_BODY}## 🌐 国际化\n${CAT_I18N}\n\n"
+            [ -n "$CAT_OTHER" ]    && NEW_BODY="${NEW_BODY}## 🔧 其他变更\n${CAT_OTHER}\n\n"
+
+            if [ -n "$PREV_TAG" ]; then
+              REPO_URL="${{ github.server_url }}/${{ github.repository }}"
+              NEW_BODY="${NEW_BODY}---\n**完整变更**: [${PREV_TAG}...${TAG}](${REPO_URL}/compare/${PREV_TAG}...${TAG})\n"
+            fi
+          fi
+
+          printf '%b' "$NEW_BODY" > "$CHANGELOG_NEW"
+
+          if [ -n "$RELEASE_BASE" ]; then
+            echo "📥 拉取历史 Release body: ${RELEASE_BASE}"
+            API="${GITHUB_API_URL:-https://api.github.com}"
+            set +e
+            BASE_JSON="$(curl -fsS -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+              "${API}/repos/${GH_REPO}/releases/tags/${RELEASE_BASE}")"
+            BASE_API_RC=$?
+            set -e
+            BASE_BODY=""
+            if [ "$BASE_API_RC" -eq 0 ] && [ -n "$BASE_JSON" ]; then
+              BASE_BODY="$(printf '%s' "$BASE_JSON" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("body") or "")' 2>/dev/null || true)"
+            fi
+            if [ -z "$(printf '%s' "${BASE_BODY:-}" | tr -d '[:space:]')" ]; then
+              echo "❌ 指定了 release-base=${RELEASE_BASE}，但未能获取其 Release body (rc=${BASE_API_RC})"
+              echo "   请确认该 tag 在 GitHub 上已有 Release 且正文非空"
+              echo "   response: ${BASE_JSON:0:500}"
+              exit 1
+            fi
+            echo "✅ 按类型合并 ${RELEASE_BASE} 的 Release body + 本次提交（无「本次更新」分段）"
+            REPO_URL="${{ github.server_url }}/${{ github.repository }}"
+            BASE_BODY_FILE="${GITHUB_WORKSPACE}/release-base-body.md"
+            printf '%s\n' "$BASE_BODY" > "$BASE_BODY_FILE"
+            python3 "${GITHUB_WORKSPACE}/tools/merge-release-notes.py" \
+              --base "$BASE_BODY_FILE" \
+              --new "$CHANGELOG_NEW" \
+              --out "$CHANGELOG_FILE" \
+              --tag "$TAG" \
+              --repo-url "$REPO_URL" \
+              --prev-tag "${PREV_TAG:-}"
+          else
+            cp "$CHANGELOG_NEW" "$CHANGELOG_FILE"
+          fi
+
+          # softprops / gh 都读工作区相对路径 changelog.md
+          echo "changelog_file=changelog.md" >> "$GITHUB_OUTPUT"
+          echo "---- changelog preview ----"
+          cat "$CHANGELOG_FILE"
+
+      - name: Create Release and upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: T-Nexus ${{ github.ref_name }}
+          draft: false
+          make_latest: true
+          body_path: changelog.md
+          files: upload/*
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # softprops 偶发不更新已有 Release body；强制再用 gh 写一遍
+      - name: Force update Release notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_NO_UPDATE_NOTIFIER: "1"
+        run: |
+          set -euo pipefail
+          TAG="${{ github.ref_name }}"
+          test -s changelog.md
+          gh release edit "$TAG" --notes-file changelog.md
+          echo "✅ 已强制写入 Release notes ($(wc -c < changelog.md) bytes)"
+          head -n 30 changelog.md

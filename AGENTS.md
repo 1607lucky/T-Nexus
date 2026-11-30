@@ -1,0 +1,90 @@
+# T-Nexus Agent 约定
+
+本文档是**跨 AI 编辑器**的项目约定权威来源（Cursor / Codex / Claude Code / Copilot / Windsurf / 其它会读 `AGENTS.md` 的工具均应遵循）。改代码前先读本文件。
+
+## 规则维护（强制）
+
+- **以后新增或修改的项目规则，必须写入本文件（`AGENTS.md`）**，不能只写在某一编辑器私有目录（如仅 `.cursor/rules/`、仅 `.github/copilot-instructions.md`、仅 `CLAUDE.md`）。
+- 若某编辑器需要本地镜像（例如 Cursor 的 `.cursor/rules/*.mdc`），只允许放**简短摘要 + 指向本文件**，完整条文以 `AGENTS.md` 为准，避免多处全文拷贝后漂移。
+- 用户口头约定「写进规则 / 所有 AI 都要遵守」时：默认更新 `AGENTS.md`；需要 Cursor 常驻提醒时可同步加一条指向本文件的 alwaysApply 规则。
+
+## 工程化（摘要）
+
+- 日常自检：`make check`（对齐 CI 的 gofmt/vet/build/race + 工具文档契约 + webstatic）。
+- 开发：`./dev.sh` **不写回**版本文件；发布/打包才 `--apply`。
+- 包拆分与绑定约定见 [`docs/08-engineering.md`](docs/08-engineering.md)。
+- 前端只通过 `frontend/src/api/bindings.js` 触达 wailsjs；勿在组件里直接 import 生成目录。
+
+## 内置 AI（OpenAI 兼容协议）
+
+- T-Nexus 支持配置 **OpenAI 兼容** 的 `baseURL` / API Key / 模型，启用后提供本机「内置 AI」对话。
+- **边界**：内置 AI 是相对外部编辑器 MCP（Cursor / Claude 等）的**增量**，不替换 HTTP/stdio 主通道；两边可同时用。
+- 工具调用走与 MCP **同一套**策略、审批、脱敏；不另造特权通道。审批/审计来源记为「内置 AI」。
+- API Key 必须加密落盘；对话审计只记 model 与 baseURL **主机名**（不记完整 Key）。
+- 实现入口：`mcp/builtinai/`（设置、兼容客户端、`RunChat`/`AgentHost`）、`mcp/builtin_ai_facade.go`、`mcp/builtin_agent.go`；界面「内置 AI」。
+
+## 远程审核（Web 控制台）
+
+- 桌面进程仍是**唯一执行与凭据平面**；Web 只做人审与只读态势，**不**解密 Vault、不直接 SSH/连库。
+- 与 MCP Agent 通道分离：独立端口与会话，**禁止**用 MCP Bearer Token 登录 Web。
+- 能力：多用户账号密码 + WebAuthn；审批队列（含同类批量）；流水线人工卡点；只读态势/审计摘要；待办时 **Webhook** 推送到用户配置的通知地址（文案写「通知地址」，不绑某一家推送服务）；SSE 实时推送；Web 自助改通知/改密与会话吊销。本机锁定时 Web 可看队列，放行/卡点须桌面解锁。
+- 公网暴露由用户自备反向代理（见 `docs/07-web-console.md` Nginx 示例）；产品可绑本机或局域网。审计来源记为「远程审核」。
+- 实现入口：`mcp/web/`（设置、通知、通行密钥、推送、路由与全部 HTTP handler 含 SSE）、`mcp/web_facade.go`、`mcp/web_*.go`、`mcp/webstatic/`；桌面「远程审核」设置页。SSH 池：`mcp/sshpool`（含 WithRetry）。
+
+## 用户可见文案（产品中性 · 强制）
+
+界面、Tooltip、Toast、对话框、空态、页头说明、表单标签、输入框 placeholder、帮助说明等**用户可见文案**：
+
+- **短、中性、产品向**：一句话能说清就不要堆协议名、厂商名、实现细节。
+- **禁止厂商/云口吻**：不要在 UI 里写某家云、某款编辑器、某协议商品名当卖点（例：勿把「OpenAI」「ChatGPT」「Claude」写进页头/空态/设置说明）。技术配置可用中性说法，如「兼容 /v1」「接口地址」「模型」「API Key」。
+- **禁止平台名与底层 API**：见下方「跨平台」条文（`Mac` / `Windows` / `caffeinate` 等）。
+- 代码注释、本文件、提交说明可以谈厂商与平台；**产品 UI 不可以**。
+
+```
+❌ 配置 OpenAI 兼容协议模型后，可在本机直接对话…
+❌ 请先填写 OpenAI 兼容接口
+✅ 本机对话助手 · 工具调用走策略与审批
+✅ 尚未启用。请先到「模型设置」配置接口并开启。
+```
+
+## 跨平台（macOS + Windows）
+
+T-Nexus 是 Go + Wails 桌面应用，**正式产品面同时覆盖 macOS 与 Windows**。
+
+### 实现
+
+- 涉及「防睡眠、开机自启、托盘/菜单、路径、文件对话框、快捷键、主题、更新安装」等 **OS 能力**时：
+  - **两边都要实现**（可用 `//go:build darwin` / `windows` 分文件，不得只交付一边）。
+  - 非目标平台用 stub 返回可读中文错误，禁止 silent no-op 假装成功。
+- 持久化开关语义跨平台一致（例：`preventSleep` 开启即阻止空闲睡眠，退出应用解除，设置可落盘恢复）。
+- 改同类能力时同步改 darwin + windows + stub + UI，不要只修当前开发机系统。
+
+防睡眠实现参考（**仅代码内部**，勿写入用户文案）：
+
+| 平台 | 文件 |
+|---|---|
+| macOS | `app/prevent_sleep_darwin.go`（caffeinate） |
+| Windows | `app/prevent_sleep_windows.go`（SetThreadExecutionState） |
+| 其它 | `app/prevent_sleep_stub.go` |
+| API | `GetPreventSleep` / `SetPreventSleep` |
+
+### 用户可见文案（跨平台部分）
+
+除上文「用户可见文案（产品中性）」外，跨平台相关文案还须：
+
+- **禁止**出现：`Mac` / `macOS` / `Windows` / `Win` / `Darwin`，以及 `caffeinate`、`SetThreadExecutionState` 等实现细节。
+- **使用中性说法**：如「系统」「本机」「空闲睡眠」「退出应用后自动解除」。
+- 错误提示同样中性：写「当前系统暂不支持防止睡眠」，不要点名某一边平台。
+
+```
+❌ 开启后阻止 Mac 空闲睡眠（caffeinate）
+❌ macOS: … / Windows: …
+✅ 开启后阻止系统空闲睡眠，避免定时或长时间流水线被打断；退出应用后自动解除
+```
+
+### 禁止与自检
+
+- 禁止「先做一边、另一边以后再说」却合入可发布代码。
+- 禁止共用文件里直接调单平台 API 却不加 build tag。
+- 禁止用户文案点名平台或底层 API。
+- 自检：另一边 OS 上会不会失效/谎报成功？文案去掉平台名后用户是否仍能看懂？

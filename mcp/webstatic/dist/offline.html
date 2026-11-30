@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1c2028" />
+  <title>离线 · T-Nexus</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0; min-height: 100dvh; display: grid; place-items: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+      background: #1c2028; color: #e8eaed; padding: 24px; text-align: center;
+    }
+    h1 { font-size: 22px; margin: 0 0 10px; }
+    p { margin: 0; color: #9aa3af; line-height: 1.55; max-width: 22em; }
+    button {
+      margin-top: 20px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px;
+      background: #0d9488; color: #fff; font: 700 15px/1 inherit; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>当前离线</h1>
+    <p>仅缓存了界面壳，待办与审批需联网后才能同步。连接恢复后点下方重试。</p>
+    <button type="button" onclick="location.href='/?source=pwa'">重新加载</button>
+  </main>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none" role="img" aria-label="T-Nexus">
+  <rect width="1024" height="1024" rx="180" fill="#1A222D"/>
+  <path fill="#FFFFFF" d="M237 264H573V332H439V694H364V332H237Z"/>
+  <path fill="#FFFFFF" d="M475 366H550V694H475ZM713 366H788V694H713ZM550 366L788 694L713 694L475 366Z"/>
+  <rect x="332" y="766" width="363" height="13" rx="6.5" fill="#41A19D"/>
+</svg>

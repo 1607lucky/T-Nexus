@@ -1,0 +1,144 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GO_VERSION_FILE: go.mod
+  WAILS_VERSION: v2.11.0
+
+jobs:
+  # 1) Go 静态检查 + 单测。
+  # app 包依赖 wails 的 GUI 运行时（Linux 上要 gtk3/webkit2gtk 头文件），
+  # 因此 Linux 只跑平台无关的包；完整编译交给下面的 mac/win job。
+  go-check:
+    name: Go 检查与单测
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ env.GO_VERSION_FILE }}
+          cache: true
+
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l . | grep -v '^\.gocache/' || true)
+          if [ -n "$unformatted" ]; then
+            echo "以下文件未格式化，请执行 gofmt -w："
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: go vet
+        run: go vet ./mcp/... ./data/... ./crypto/... ./netproxy/... ./connector/...
+
+      - name: go build
+        run: go build ./mcp/... ./data/... ./crypto/... ./netproxy/... ./connector/...
+
+      - name: go test
+        run: go test -race -count=1 -cover ./mcp/... ./mcp/s3/... ./mcp/storekit/... ./mcp/paging/... ./data/... ./crypto/... ./netproxy/... ./connector/... ./app/vaultguard/...
+
+      - name: MCP 工具文档契约
+        run: sh scripts/check-mcp-tools.sh
+
+      - name: webstatic embed 文件
+        run: sh scripts/check-webstatic.sh
+
+      # 跨平台 OS 能力源文件必须三端齐全（完整编译见 desktop job）
+      - name: 防睡眠源文件护栏
+        run: |
+          test -f app/prevent_sleep_darwin.go
+          test -f app/prevent_sleep_windows.go
+          test -f app/prevent_sleep_stub.go
+
+      # 锁定方法清单等无 GUI 依赖逻辑
+      - name: vaultguard 单测
+        run: go test -count=1 ./app/vaultguard/
+
+  # 2) 前端构建：确保 vite 产物可生成，且 Element Plus 按需引入后没有缺组件
+  frontend:
+    name: 前端构建
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - run: npm run test
+      - run: npm run lint
+      - run: npm run build
+
+  # 3) 桌面双平台完整编译（含 wails 绑定生成）。
+  # 这一步才是真正的「另一边 OS 会不会挂」的护栏：
+  # macOS 验证 ObjC 桥/cgo，Windows 验证 webview2 + 无 cgo 路径。
+  desktop:
+    name: 桌面构建 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    needs: [go-check, frontend]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            cgo: '1'
+          - os: windows-latest
+            cgo: '0'
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ env.GO_VERSION_FILE }}
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安装 wails
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@${{ env.WAILS_VERSION }}
+        working-directory: .
+
+      # 版本号统一出口：git tag > wails.json，避免 CI 产物版本与 tag 不一致
+      - name: 解析版本号
+        id: version
+        shell: bash
+        run: echo "value=$(sh scripts/version.sh)" >> "$GITHUB_OUTPUT"
+        working-directory: .
+
+      - name: wails build
+        shell: bash
+        env:
+          CGO_ENABLED: ${{ matrix.cgo }}
+        run: |
+          "$HOME/go/bin/wails" build \
+            -ldflags "-X TNexus/version.Value=${{ steps.version.outputs.value }}"
+        working-directory: .
+
+      - name: 产物检查
+        shell: bash
+        run: ls -lh build/bin
+        working-directory: .
