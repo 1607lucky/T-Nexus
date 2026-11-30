@@ -101,6 +101,18 @@ make build
 
 构建产物位于 `build/bin/`（macOS 为 `T-Nexus.app`）。
 
+### GitHub 流水线发版（macOS arm64 + Windows amd64）
+
+推送 `v*` tag 后，Actions 会构建并发布到 GitHub Releases（DMG / EXE）。推荐：
+
+```bash
+# 默认推到 origin；若 GitHub 远程叫 github：REMOTE=github ./tools/bump-tag.sh
+./tools/bump-tag.sh            # 在最新 v* 上 patch +1，打 tag 并推送
+./tools/bump-tag.sh v0.2.13    # 指定版本
+```
+
+本地手动打包装仍可用 `scripts/release-dmg.sh` / `scripts/release-windows.ps1`（OSS 升级清单路径不变）。
+
 stdio MCP 旁路：
 
 ```bash

@@ -25,3 +25,7 @@ frontend/dist/
 # Go
 vendor/
 .gocache/
+.wails-bin/
+
+# Release helper（bump-tag --base 写入，发版后清除；勿长期入库）
+.github/release-base
