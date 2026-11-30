@@ -174,7 +174,7 @@ jobs:
       # 固定目录缓存 Wails CLI；tag 工作流可从默认分支（master）预热缓存恢复
       - name: Cache Wails CLI
         id: cache-wails
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .wails-bin
           key: wails-${{ runner.os }}-${{ runner.arch }}-${{ env.WAILS_VERSION }}
@@ -218,7 +218,7 @@ jobs:
       - name: Cache create-dmg
         if: matrix.kind == 'macos'
         id: cache-create-dmg
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ${{ steps.brew.outputs.prefix }}/Cellar/create-dmg
