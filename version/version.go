@@ -6,4 +6,4 @@
 package version
 
 // Value 当前版本号（不含 v 前缀）
-var Value = "0.2.13"
+var Value = "0.2.14"
