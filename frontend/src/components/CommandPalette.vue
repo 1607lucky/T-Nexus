@@ -88,6 +88,21 @@ function move(delta) {
   const n = filtered.value.length
   if (!n) return
   idx.value = (idx.value + delta + n) % n
+  // 键盘连续上下移动时，高亮项可能滚出可视区：立即滚回视野。
+  // 用矩形差算偏移（列表不是定位父级，offsetTop 不可靠），且不做平滑滚动，
+  // 否则连按方向键会追不上。
+  nextTick(() => {
+    const list = document.querySelector('.cmdk-list')
+    const cur = list?.querySelector('li.on')
+    if (!list || !cur) return
+    const listBox = list.getBoundingClientRect()
+    const curBox = cur.getBoundingClientRect()
+    if (curBox.top < listBox.top) {
+      list.scrollTop -= listBox.top - curBox.top
+    } else if (curBox.bottom > listBox.bottom) {
+      list.scrollTop += curBox.bottom - listBox.bottom
+    }
+  })
 }
 
 function pick(it) {
@@ -117,42 +132,78 @@ defineExpose({ show, close })
 </script>
 
 <style scoped>
+/* 命令面板属于高频键盘动作（每天上百次），因此不做入场动画：
+   延迟 150ms 的淡入会让人觉得「按了没反应」。只保留极短的遮罩过渡。 */
 .cmdk-mask {
-  position: fixed; inset: 0; z-index: 4000;
-  background: color-mix(in oklch, #000 35%, transparent);
-  display: flex; justify-content: center; padding-top: min(18vh, 140px);
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: flex;
+  justify-content: center;
+  padding-top: min(18vh, 140px);
+  background: color-mix(in oklch, var(--bg) 55%, transparent);
+  backdrop-filter: blur(8px) saturate(1.1);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1);
 }
 .cmdk {
-  width: min(560px, 92vw); max-height: min(70vh, 520px);
-  background: var(--app-panel-bg, #fff);
-  border: 1px solid var(--app-border);
-  border-radius: 12px;
-  box-shadow: 0 18px 48px rgba(0,0,0,.18);
-  display: flex; flex-direction: column; overflow: hidden;
+  width: min(560px, 92vw);
+  max-height: min(70vh, 520px);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-xl);
+  box-shadow: var(--shadow-lg), var(--inner-highlight);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 12px;
 }
 .cmdk-list {
-  list-style: none; margin: 10px 0 0; padding: 0;
-  overflow: auto; flex: 1; min-height: 120px;
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  overflow: auto;
+  flex: 1;
+  min-height: 120px;
 }
 .cmdk-list li {
-  display: flex; align-items: center; gap: 10px;
-  padding: 8px 10px; border-radius: 8px; cursor: pointer;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  cursor: pointer;
+  font-size: var(--fs-body);
+  color: var(--fg-2);
+  /* 高亮跟随键盘移动，必须即时响应：不加过渡 */
 }
-.cmdk-list li.on, .cmdk-list li:hover {
+.cmdk-list li.on,
+.cmdk-list li:hover {
   background: color-mix(in oklch, var(--accent) 12%, transparent);
+  color: var(--fg);
 }
 .cmdk-kind {
-  flex-shrink: 0; font-size: 11px; color: var(--app-text-muted);
+  flex-shrink: 0;
+  font-size: var(--fs-micro);
+  font-family: var(--font-mono);
+  color: var(--muted);
   min-width: 48px;
 }
 .cmdk-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmdk-hint { color: var(--app-text-muted); font-size: 12px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cmdk-empty { color: var(--app-text-muted); justify-content: center; cursor: default; }
-.cmdk-empty:hover { background: transparent; }
+.cmdk-hint {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cmdk-empty { color: var(--muted); justify-content: center; cursor: default; }
+.cmdk-empty:hover { background: transparent; color: var(--muted); }
 .cmdk-foot {
-  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--app-border);
-  font-size: 11px; color: var(--app-text-muted);
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hairline);
+  font-size: var(--fs-micro);
+  color: var(--muted);
 }
 </style>

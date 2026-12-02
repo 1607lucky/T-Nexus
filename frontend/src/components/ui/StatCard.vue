@@ -54,7 +54,10 @@ defineEmits(['click'])
   box-shadow: var(--card-shadow);
   min-width: 0;
   overflow: hidden;
-  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .stat::after {
   content: "";
@@ -67,6 +70,7 @@ defineEmits(['click'])
 }
 .stat.clickable { cursor: pointer; }
 .stat.clickable:hover { border-color: color-mix(in oklch, var(--accent) 36%, var(--hairline)); background: color-mix(in oklch, var(--accent) 4%, var(--surface)); }
+.stat.clickable:active { transform: scale(0.99); }
 .stat.clickable:hover::after { opacity: 1; }
 
 .tone-danger { --stat-tone: var(--danger); }

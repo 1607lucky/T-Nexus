@@ -657,11 +657,16 @@ defineExpose({ refresh })
   background: var(--el-fill-color-blank);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .backup-export-dlg .ex-opt:hover {
   border-color: color-mix(in srgb, var(--el-color-primary) 45%, var(--el-border-color));
 }
+.backup-export-dlg .ex-opt:active { transform: scale(0.99); }
 .backup-export-dlg .ex-opt.on {
   border-color: var(--el-color-primary);
   background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);

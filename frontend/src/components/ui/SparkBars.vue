@@ -2,7 +2,7 @@
   <div class="spark" :style="{ height: height + 'px' }" role="img" :aria-label="ariaLabel">
     <div v-for="(d, i) in points" :key="d.key || i" class="spark-col" :title="tip(d)">
       <div class="spark-track">
-        <div class="spark-fill" :style="{ height: d.h + '%' }">
+        <div class="spark-fill" :style="{ transform: `scaleY(${d.h / 100})` }">
           <span class="spark-denied" :style="{ height: d.dh + '%' }" />
         </div>
       </div>
@@ -82,13 +82,18 @@ function tip(d) {
 .spark-fill {
   position: relative;
   width: 100%;
+  height: 100%;
+  /* 柱子高度用 scaleY 表达：改 height 会触发 layout+paint，
+     数据刷新时整列重排；scaleY 只走合成层。
+     竖向从底部生长，所以 origin 放 bottom。 */
+  transform-origin: bottom;
   border-radius: 4px 4px 2px 2px;
   background: linear-gradient(
     to top,
     color-mix(in oklch, var(--accent) 62%, transparent),
     var(--accent)
   );
-  transition: height var(--dur-slow) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+  transition: transform var(--dur-slow) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
   opacity: 0.85;
   min-height: 0;
 }

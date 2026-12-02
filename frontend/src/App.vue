@@ -16,7 +16,7 @@
           @change-view="setView"
         />
 
-        <main class="view active page-anim">
+        <main class="view active">
           <!-- 概览与带 ref 命令式调用（审批/流水线/审计/MCP）的页面保持常驻，
                其余页面首次进入才拉 chunk，进入后继续常驻以保留切换不丢状态的观感。
                v-if 管首次加载，v-show 管之后只切隐藏。 -->

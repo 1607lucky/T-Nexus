@@ -517,7 +517,12 @@ function onTaskDrop(si, ti, event) {
   cursor: pointer;
   padding: 0;
   opacity: 0.55;
-  transition: all 0.15s;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .pl-connector-add:hover {
   opacity: 1;
@@ -525,6 +530,7 @@ function onTaskDrop(si, ti, event) {
   color: var(--app-accent-color);
   background: var(--app-accent-bg);
 }
+.pl-connector-add:active { transform: scale(0.92); }
 .pl-stage {
   width: 262px;
   flex-shrink: 0;
@@ -532,7 +538,10 @@ function onTaskDrop(si, ti, event) {
   border: 1px solid var(--app-border);
   background: var(--app-panel-bg);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-  transition: border-color 0.15s, box-shadow 0.15s, opacity 0.12s;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
   overflow: hidden;
 }
 .pl-stage.selected {
@@ -654,7 +663,10 @@ function onTaskDrop(si, ti, event) {
   border-radius: 7px;
   background: var(--app-card-bg);
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s, opacity 0.12s;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
   overflow: hidden;
 }
 .pl-node:hover {
@@ -821,7 +833,7 @@ function onTaskDrop(si, ti, event) {
   cursor: pointer;
   flex-shrink: 0;
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .pl-stage:hover .pl-task-add-inline {
   opacity: 0.7;

@@ -1958,8 +1958,12 @@ onUnmounted(() => {
   padding: 8px;
   border-radius: 6px;
   cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .ai-sess-item:hover { background: color-mix(in oklch, var(--accent) 8%, transparent); }
+.ai-sess-item:active { transform: scale(0.99); }
 .ai-sess-item.on,
 .ai-sess-item.picked { background: color-mix(in oklch, var(--accent) 14%, transparent); }
 .ai-sess-item.err { box-shadow: inset 2px 0 0 color-mix(in oklch, var(--el-color-danger) 70%, transparent); }
@@ -2064,8 +2068,13 @@ onUnmounted(() => {
   color: var(--app-text);
   cursor: pointer;
   font-size: 13px;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .ai-suggest:hover { border-color: color-mix(in oklch, var(--accent) 40%, var(--app-border)); }
+.ai-suggest:active { transform: scale(0.99); }
 .ai-msg { max-width: min(720px, 94%); position: relative; }
 .ai-msg.user { align-self: flex-end; }
 .ai-msg.assistant, .ai-msg.tool, .ai-msg.system { align-self: flex-start; }
@@ -2119,7 +2128,7 @@ onUnmounted(() => {
   gap: 2px;
   margin-top: 4px;
   opacity: 0.42;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .ai-msg-actions.on,
 .ai-msg:hover .ai-msg-actions,

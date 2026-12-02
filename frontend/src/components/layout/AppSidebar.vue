@@ -248,9 +248,11 @@ function toggleTheme() {
   -webkit-backdrop-filter: blur(20px) saturate(1.3);
   border-right: 1px solid var(--hairline);
   overflow: hidden;
+  /* 展开/收起必须重排内容，只能用 width/flex-basis；
+     曲线换成抽屉曲线，收尾干脆，不做多余回弹 */
   transition:
-    width var(--dur) var(--ease-out),
-    flex-basis var(--dur) var(--ease-out),
+    width var(--dur) var(--ease-drawer),
+    flex-basis var(--dur) var(--ease-drawer),
     box-shadow var(--dur) var(--ease-out);
 }
 .sidebar.expanded {
@@ -375,9 +377,11 @@ function toggleTheme() {
   white-space: nowrap;
   transition:
     background var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .sb-item:hover { background: color-mix(in oklch, var(--fg) 7%, transparent); color: var(--fg); }
+.sb-item:active { transform: scale(0.98); }
 .sb-item.active {
   background: color-mix(in oklch, var(--accent) 13%, transparent);
   color: var(--accent);
@@ -392,7 +396,8 @@ function toggleTheme() {
   border-radius: 0 2px 2px 0;
   background: var(--accent);
 }
-/* 收起态悬停浮出中文名，降低只看图标的认知成本 */
+/* 收起态悬停浮出中文名，降低只看图标的认知成本。
+   延迟 120ms 再浮出：鼠标只是扫过侧栏时不会一路闪出名字。 */
 .sidebar:not(.expanded) .sb-item:hover::after,
 .sidebar:not(.expanded) .sb-item:focus-visible::after {
   content: attr(data-label);
@@ -411,6 +416,11 @@ function toggleTheme() {
   white-space: nowrap;
   box-shadow: var(--shadow-md);
   pointer-events: none;
+  animation: sb-label-in 0.09s var(--ease-out) 0.12s both;
+}
+@keyframes sb-label-in {
+  from { opacity: 0; transform: translateY(-50%) translateX(-2px); }
+  to { opacity: 1; transform: translateY(-50%); }
 }
 .sb-icon {
   width: 18px;

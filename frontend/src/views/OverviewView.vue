@@ -1049,8 +1049,13 @@ defineExpose({ refresh: loadAll })
   text-align: left;
   cursor: pointer;
   color: inherit;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .ov-today-cell:hover { border-color: color-mix(in oklch, var(--accent) 40%, var(--app-border)); }
+.ov-today-cell:active { transform: scale(0.985); }
 .ov-today-cell strong {
   font-size: 20px;
   font-variant-numeric: tabular-nums;
@@ -1367,12 +1372,16 @@ defineExpose({ refresh: loadAll })
   background: var(--surface);
   box-shadow: var(--card-shadow);
   text-align: left;
-  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .ov-asset:hover {
   border-color: color-mix(in oklch, var(--accent) 34%, var(--hairline));
   background: color-mix(in oklch, var(--accent) 4%, var(--surface));
 }
+.ov-asset:active { transform: scale(0.99); }
 .ov-asset-icon {
   width: 30px;
   height: 30px;

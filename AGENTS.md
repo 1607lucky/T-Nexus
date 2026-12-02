@@ -13,7 +13,22 @@
 - 日常自检：`make check`（对齐 CI 的 gofmt/vet/build/race + 工具文档契约 + webstatic）。
 - 开发：`./dev.sh` **不写回**版本文件；发布/打包才 `--apply`。
 - 包拆分与绑定约定见 [`docs/08-engineering.md`](docs/08-engineering.md)。
-- 前端只通过 `frontend/src/api/bindings.js` 触达 wailsjs；勿在组件里直接 import 生成目录。
+- 前端只通过 `frontend/src/api/bindings.js` 触达 wailsjs；勿在组件里直接生成目录。
+
+## 前端动效（设计工程约定）
+
+动效不是装饰，是「让界面确认听见了操作」。改交互样式前先读本节。
+
+- **令牌唯一来源**：缓动/时长只在 `frontend/src/styles/design-system.css` 的 `--ease-*` / `--dur-*` 定义，业务样式与组件（含 Element Plus 桥接）只引用，不另写 `cubic-bezier` 或裸 `0.15s`。
+- **曲线语义**：进入/出现用 `--ease-out`，退出/消失用 `--ease-in`，屏幕内位移用 `--ease-in-out`，抽屉用 `--ease-drawer`。禁止在进入动画上用 `ease-in`（起手慢，界面发木）。
+- **时长**：按下反馈 `--dur-press`；悬停/小气泡 `--dur-fast`；弹窗与抽屉 `--dur` / `--dur-drawer`。通用 UI 动效 < 300ms，退出要比进入更快。
+- **只动 `transform` / `opacity`**：禁止过渡 `width` / `height` / `top` / `margin` / `all`；需要表达体量用 `scale`，需要位移用 `translate`。
+- **不做 `scale(0)`**：从 `scale(0.96~0.98)` + `opacity: 0` 起，任何东西都不会凭空出现。
+- **高频动作不加动效**：切页、命令面板开合、列表键盘高亮一律即时，不加淡入/延迟。
+- **按下必须有反馈**：可点元素 `:active { transform: scale(0.97~0.99) }`（禁用/加载态除外）。
+- **弹层 origin 跟随触发器**，弹窗（Dialog / MessageBox）保持居中。
+- **`prefers-reduced-motion: reduce`** 下保留透明度与颜色过渡，去掉位移与缩放。
+- Element Plus 的弹层/按钮动效统一在 `frontend/src/styles/design-bridge.css` 覆写，不在业务页里补丁式改。
 
 ## 内置 AI（OpenAI 兼容协议）
 

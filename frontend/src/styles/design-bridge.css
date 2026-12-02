@@ -99,7 +99,15 @@ html.dark {
   --el-button-active-border-color: var(--border-strong);
   border-radius: var(--r-md);
   font-weight: 500;
-  transition: background var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+  transition:
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+/* 按下立即给反馈；禁用与加载态不缩放，避免"点了没反应还想动"的错位感 */
+.el-button:active:not(.is-disabled):not(.is-loading):not(.is-text):not(.is-link) {
+  transform: scale(0.97);
 }
 .el-button + .el-button { margin-left: var(--sp-2); }
 .el-button--small { height: 28px; padding: 0 11px; font-size: var(--fs-sm); }
@@ -169,6 +177,7 @@ html.dark {
   background: var(--surface-2);
   border-radius: var(--r-md);
   box-shadow: 0 0 0 1px var(--border) inset;
+  transition: box-shadow var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
 }
 .el-select__wrapper:hover { box-shadow: 0 0 0 1px var(--border-strong) inset; }
 .el-select__wrapper.is-focused { box-shadow: 0 0 0 1px var(--accent) inset, 0 0 0 3px color-mix(in oklch, var(--accent) 16%, transparent); }
@@ -179,10 +188,35 @@ html.dark {
   --el-switch-border-color: transparent;
 }
 .el-switch__core { border-radius: var(--r-full); }
+/* EP 用 left 定位滑块；元素极小，保持原属性但换成品牌曲线与更短时长 */
+.el-switch__core .el-switch__action {
+  transition:
+    left var(--dur) var(--ease-out),
+    background-color var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out);
+}
 .el-checkbox,
 .el-radio { --el-checkbox-checked-bg-color: var(--accent); --el-checkbox-checked-input-border-color: var(--accent); --el-checkbox-input-border-color-hover: var(--accent); }
 .el-checkbox__inner { border-radius: 4px; }
 .el-radio__inner { border-color: var(--border-strong); }
+/* EP 默认 0.25s + 带负值的过冲曲线；勾选/单选这种高频小控件改走品牌短时长 */
+.el-checkbox__inner {
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    outline var(--dur-fast) var(--ease-out);
+}
+.el-checkbox__input.is-checked .el-checkbox__inner::after {
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.el-radio__inner {
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.el-radio__input.is-checked .el-radio__inner::after {
+  transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
+}
 .el-radio-button__inner {
   background: transparent;
   border-color: transparent;
@@ -266,7 +300,16 @@ html.dark .el-table {
 }
 .el-tabs__item:hover { color: var(--fg-2); }
 .el-tabs__item.is-active { color: var(--fg); font-weight: 600; }
-.el-tabs__active-bar { height: 2px; border-radius: 2px; background: var(--accent); }
+/* 活动条：EP 会过渡 width + transform；宽度变化要重排，
+   这里压短时长并换 ease-out，切页签时条子跟得更紧，不做多余的缓起 */
+.el-tabs__active-bar {
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transition:
+    width var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
 .el-tabs__content { overflow: visible; }
 
 /* ==========================================================================
@@ -348,6 +391,8 @@ html.dark .el-table {
   line-height: 1.4;
   font-size: var(--fs-body);
   color: var(--fg-2);
+  /* 菜单项高亮跟着指针/方向键走，必须即时：任何时长都会让键盘操作发飘 */
+  transition: none;
 }
 .el-select-dropdown__item { height: 32px; line-height: 18px; }
 .el-dropdown-menu__item:not(.is-disabled):hover,
@@ -411,6 +456,158 @@ html.dark .el-table {
 .el-message-box__content { color: var(--fg-2); }
 .el-message-box__headerbtn .el-message-box__close { color: var(--muted); }
 .el-message-box__input .el-input__wrapper { background: var(--surface-2); }
+
+/* ==========================================================================
+   弹层动效：Element Plus 默认曲线（.3s + ease-in-out、scale(0) 类入场）偏软，
+   这里统一换成品牌的进入/退出曲线。只覆写 transition / transform，不改结构。
+   —— 下拉、气泡、选择器走 ease-out 短时长，进入「立刻有回应」；
+   —— 弹窗、抽屉属于低频大件，可以到 ~300ms，并让退出比进入更快。
+   ========================================================================== */
+/* 下拉类：不再从 scaleY(0) 长出来，改为轻微缩放 + 淡入。
+   注意：弹层用 popper 的内联 translate3d 定位，这里用独立的 `scale` 属性而不是
+   transform，否则会覆盖内联位移、让面板闪一下跳到错误位置。 */
+.el-zoom-in-top-enter-active,
+.el-zoom-in-top-leave-active,
+.el-zoom-in-bottom-enter-active,
+.el-zoom-in-bottom-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    scale var(--dur-fast) var(--ease-out) !important;
+  transform-origin: center top;
+}
+.el-zoom-in-top-enter-from,
+.el-zoom-in-top-leave-active,
+.el-zoom-in-bottom-enter-from,
+.el-zoom-in-bottom-leave-active {
+  opacity: 0;
+  scale: 1 0.96;
+}
+.el-zoom-in-top-enter-active[data-popper-placement^="top"],
+.el-zoom-in-top-leave-active[data-popper-placement^="top"],
+.el-zoom-in-bottom-enter-active[data-popper-placement^="top"],
+.el-zoom-in-bottom-leave-active[data-popper-placement^="top"] {
+  transform-origin: center bottom;
+}
+
+.el-zoom-in-center-enter-active,
+.el-zoom-in-center-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    scale var(--dur-fast) var(--ease-out) !important;
+}
+.el-zoom-in-center-enter-from,
+.el-zoom-in-center-leave-active {
+  opacity: 0;
+  scale: 0.96;
+}
+
+/* 下拉选择：EP 传的是 el-select-zoom-in-top，但主题里没有对应样式，
+   等于「瞬间弹出」，面板和触发器之间的空间关系读不出来。
+   这里补一段短促的下拉过渡，origin 跟随弹层方向。 */
+.el-select-zoom-in-top-enter-active,
+.el-select-zoom-in-top-leave-active {
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    scale var(--dur-fast) var(--ease-out) !important;
+  transform-origin: center top;
+}
+.el-select-zoom-in-top-enter-from,
+.el-select-zoom-in-top-leave-active {
+  opacity: 0;
+  scale: 1 0.96;
+}
+.el-select-zoom-in-top-enter-active[data-popper-placement^="top"],
+.el-select-zoom-in-top-leave-active[data-popper-placement^="top"] {
+  transform-origin: center bottom;
+}
+
+/* 气泡类（tooltip / popover）：125ms 内完成，出现即完成 */
+.el-fade-in-linear-enter-active,
+.el-fade-in-linear-leave-active,
+.fade-in-linear-enter-active,
+.fade-in-linear-leave-active {
+  transition: opacity var(--dur-fast) var(--ease-out) !important;
+}
+
+/* 对话框：从下方 8px 轻推 + 微缩放，比 EP 默认的 -20px 位移更克制。
+   缩放只作用在 .el-dialog 本身（小图层），不动整屏 overlay 容器：
+   给满屏元素加 transform 会额外合成一张大图层，弹窗一开就掉帧。 */
+.dialog-fade-enter-active { animation-duration: var(--dur) !important; }
+.dialog-fade-leave-active { animation-duration: var(--dur-fast) !important; }
+.dialog-fade-enter-active .el-overlay-dialog,
+.dialog-fade-leave-active .el-overlay-dialog { animation: none !important; }
+.dialog-fade-enter-active .el-dialog {
+  animation: tn-dialog-in var(--dur) var(--ease-out) both;
+}
+.dialog-fade-leave-active .el-dialog {
+  animation: tn-dialog-out var(--dur-fast) var(--ease-in) both;
+}
+@keyframes tn-dialog-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes tn-dialog-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: translateY(4px) scale(0.99); }
+}
+/* 确认框（MessageBox）：EP 默认让满屏的 overlay 容器做 translateY 动画，
+   这里只让 .el-message-box 本体做进入/退出，遮罩仍由 fade-in-linear 淡入。 */
+.fade-in-linear-enter-active .el-overlay-message-box,
+.fade-in-linear-leave-active .el-overlay-message-box {
+  animation: none !important;
+}
+.fade-in-linear-enter-active .el-message-box {
+  animation: tn-dialog-in var(--dur) var(--ease-out) both;
+}
+.fade-in-linear-leave-active .el-message-box {
+  animation: tn-dialog-out var(--dur-fast) var(--ease-in) both;
+}
+
+/* 抽屉：iOS 抽屉曲线，进入 300ms、退出 200ms。
+   遮罩只过渡 opacity 与 background-color（退出时 EP 会把遮罩设为透明），
+   位移全部交给 .el-drawer 的 transform，不再用 all 让我们没打算动的属性一起跑。 */
+.el-drawer-fade-enter-active,
+.el-drawer-fade-leave-active {
+  transition:
+    opacity var(--dur-drawer) var(--ease-out),
+    background-color var(--dur-drawer) var(--ease-out) !important;
+}
+.el-drawer {
+  transition: transform var(--dur-drawer) var(--ease-drawer) !important;
+}
+.el-drawer-fade-leave-active,
+.el-drawer-fade-leave-active .el-drawer {
+  transition-duration: var(--dur) !important;
+}
+
+/* 消息条 / 通知：EP 默认用 .4s 过渡 top/bottom（堆叠位移），
+   缩短到 220ms 并走 ease-out，堆叠让位不再拖沓；其余属性显式列出，不用 all。 */
+.el-message {
+  transition:
+    opacity var(--dur) var(--ease-out),
+    transform var(--dur) var(--ease-out),
+    top var(--dur) var(--ease-out),
+    bottom var(--dur) var(--ease-out) !important;
+}
+.el-notification {
+  transition:
+    opacity var(--dur) var(--ease-out),
+    transform var(--dur) var(--ease-out),
+    left var(--dur) var(--ease-out),
+    right var(--dur) var(--ease-out),
+    top var(--dur) var(--ease-out),
+    bottom var(--dur) var(--ease-out) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .el-drawer,
+  .el-drawer-fade-enter-active,
+  .el-drawer-fade-leave-active { transition-duration: 0.01ms !important; }
+  .dialog-fade-enter-active .el-dialog,
+  .dialog-fade-leave-active .el-dialog,
+  .fade-in-linear-enter-active .el-message-box,
+  .fade-in-linear-leave-active .el-message-box { animation: none !important; }
+}
 
 /* ==========================================================================
    Form / 其他
