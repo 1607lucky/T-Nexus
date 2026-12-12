@@ -122,6 +122,10 @@ type Service struct {
 
 	// 内置 AI（OpenAI 兼容协议）运行时
 	builtinAI *builtinAIRuntime
+	// 流式增量推送合并：逐 token 直接走 Wails IPC 会吃满 WebView 主线程
+	builtinEmitMu      sync.Mutex
+	builtinEmitPending map[string]*BuiltinAIChatEvent
+	builtinEmitTimer   *time.Timer
 
 	// 远程审核 Web 控制台
 	webInit      sync.Once
@@ -406,6 +410,8 @@ func (s *Service) Stop() {
 
 	// 1. 先关生命周期开关：维护循环收到信号退出，新后台任务一律拒绝
 	s.stopLife()
+	// 1.1 流式增量还在缓冲里的话先推完，避免最后一段正文丢失
+	s.flushBuiltinDeltas("")
 	// 2. 停调度器与运行中的流水线
 	s.stopPipelineScheduler()
 	s.cancelAllPipelineRuns()

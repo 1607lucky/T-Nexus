@@ -15,6 +15,10 @@ type ctxKeyBuiltinSession struct{}
 type ctxKeyBuiltinGen struct{}
 type ctxKeyBuiltinApprovalSink struct{}
 
+// builtinEmitFlushInterval 流式增量的合并节拍。
+// 取 60ms：人眼已看不出停顿，但推送次数降到逐 token 的十分之一以下。
+const builtinEmitFlushInterval = 60 * time.Millisecond
+
 func defaultBuiltinSystemPrompt() string { return builtinai.DefaultSystemPrompt() }
 
 func (s *Service) ListBuiltinAISessions() []BuiltinAISession {
@@ -187,9 +191,83 @@ func (s *Service) startBuiltinAIChat(sessionID, userText string, interrupt bool)
 	return nil
 }
 
+// emitBuiltin 向界面推送内置 AI 事件。
+// delta / reasoning 逐 token 上报，合并后再推：模型快时每秒可达数百条，
+// 每条都要过一次 WebView 的 JS 执行，主线程会被吃满（表现就是切会话卡住）。
 func (s *Service) emitBuiltin(ev BuiltinAIChatEvent) {
-	if s.emit != nil {
-		s.emit("builtin-ai:event", ev)
+	if s == nil {
+		return
+	}
+	if ev.Type == "delta" || ev.Type == "reasoning" {
+		s.bufferBuiltinDelta(ev)
+		return
+	}
+	// 其它事件必须先把自己这一路的增量推完，保证界面上「先有正文再有结论」
+	s.flushBuiltinDeltas(ev.SessionID)
+	s.emitBuiltinNow(ev)
+}
+
+// emitBuiltinNow 直接推送单条事件（不参与合并）
+func (s *Service) emitBuiltinNow(ev BuiltinAIChatEvent) {
+	if s == nil || s.emit == nil {
+		return
+	}
+	s.emit("builtin-ai:event", ev)
+}
+
+// bufferBuiltinDelta 把流式增量攒进待推送缓冲，攒够一个节拍再统一推送
+func (s *Service) bufferBuiltinDelta(ev BuiltinAIChatEvent) {
+	var stale []BuiltinAIChatEvent
+	s.builtinEmitMu.Lock()
+	if s.builtinEmitPending == nil {
+		s.builtinEmitPending = map[string]*BuiltinAIChatEvent{}
+	}
+	if cur := s.builtinEmitPending[ev.SessionID]; cur != nil {
+		// 同一轮同类型才可合并；轮次或类型变了先把旧的推出去，避免正文串轮
+		if cur.Gen == ev.Gen && cur.Type == ev.Type {
+			cur.Content += ev.Content
+			cur.Reasoning += ev.Reasoning
+			s.builtinEmitMu.Unlock()
+			return
+		}
+		stale = append(stale, *cur)
+	}
+	cp := ev
+	s.builtinEmitPending[ev.SessionID] = &cp
+	if s.builtinEmitTimer == nil {
+		s.builtinEmitTimer = time.AfterFunc(builtinEmitFlushInterval, s.flushBuiltinDeltasAsync)
+	}
+	s.builtinEmitMu.Unlock()
+	for _, e := range stale {
+		s.emitBuiltinNow(e)
+	}
+}
+
+// flushBuiltinDeltasAsync 定时器回调：把等待中的增量推出去
+func (s *Service) flushBuiltinDeltasAsync() {
+	s.flushBuiltinDeltas("")
+}
+
+// flushBuiltinDeltas 推送等待中的增量；sessionID 为空表示全部推送
+func (s *Service) flushBuiltinDeltas(sessionID string) {
+	s.builtinEmitMu.Lock()
+	out := make([]BuiltinAIChatEvent, 0, len(s.builtinEmitPending))
+	if sessionID == "" {
+		for id, ev := range s.builtinEmitPending {
+			out = append(out, *ev)
+			delete(s.builtinEmitPending, id)
+		}
+	} else if ev := s.builtinEmitPending[sessionID]; ev != nil {
+		out = append(out, *ev)
+		delete(s.builtinEmitPending, sessionID)
+	}
+	if len(s.builtinEmitPending) == 0 && s.builtinEmitTimer != nil {
+		s.builtinEmitTimer.Stop()
+		s.builtinEmitTimer = nil
+	}
+	s.builtinEmitMu.Unlock()
+	for _, e := range out {
+		s.emitBuiltinNow(e)
 	}
 }
 
