@@ -1,0 +1,312 @@
+/* 审批页排版：全部挂在 .approvals-page 作用域下。
+   页面拆成 components/approvals/* 后，表格行、徽标、详情块被多个组件共用；
+   留在各自 scoped 里会各抄一份，所以收口成一份，并用页面根类限定范围，
+   避免 .badge / .mono / .pre 这类通用名污染其它页面。 */
+
+.approvals-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: transparent;
+  color: var(--app-text);
+}
+.approvals-page .page-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: var(--app-space-panel-body);
+}
+
+/* ---- 信号芯片 ---- */
+.approvals-page .duty-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.approvals-page .duty-chip {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--hairline, var(--app-border));
+  color: var(--muted);
+  background: color-mix(in oklch, var(--fg) 4%, transparent);
+  cursor: pointer;
+}
+.approvals-page .duty-chip.warn {
+  border-color: color-mix(in oklch, var(--warning) 40%, var(--hairline));
+  color: var(--warning);
+  background: color-mix(in oklch, var(--warning) 10%, transparent);
+}
+.approvals-page .duty-chip.muted {
+  border-color: color-mix(in oklch, var(--danger) 28%, var(--hairline));
+  color: var(--danger);
+}
+
+/* ---- 筛选条 ---- */
+.approvals-page .panel-head {
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.approvals-page .approval-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.approvals-page .filter-note {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--app-text-muted);
+}
+
+/* ---- 徽标与倒计时 ---- */
+.approvals-page .badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--r-full);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--hairline);
+  white-space: nowrap;
+}
+.approvals-page .badge.danger {
+  background: color-mix(in oklch, var(--danger) 14%, transparent);
+  color: var(--danger);
+  border-color: color-mix(in oklch, var(--danger) 32%, transparent);
+}
+.approvals-page .badge.approved,
+.approvals-page .badge.auto { color: var(--accent); }
+.approvals-page .badge.denied,
+.approvals-page .badge.blocked { color: var(--danger); }
+.approvals-page .remain {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-sm);
+  color: var(--muted);
+}
+.approvals-page .remain.urgent {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* ---- 详情 ---- */
+.approvals-page .detail-card { border-left: 3px solid var(--accent); }
+.approvals-page .detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.approvals-page .countdown {
+  font-size: var(--fs-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.approvals-page .countdown.urgent {
+  color: var(--danger);
+  font-weight: 600;
+}
+.approvals-page .meta-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.approvals-page .mk {
+  color: var(--app-text-muted);
+  margin-right: 8px;
+}
+.approvals-page .impact-line {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+.approvals-page .intent-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: var(--app-radius-md);
+  background: color-mix(in srgb, var(--app-accent-color) 10%, var(--app-inset-bg));
+  border: 1px solid color-mix(in srgb, var(--app-accent-color) 28%, var(--app-border));
+}
+.approvals-page .intent-banner.missing {
+  background: color-mix(in oklch, var(--warning) 12%, var(--surface-2));
+  border-color: color-mix(in oklch, var(--warning) 35%, var(--hairline));
+}
+.approvals-page .intent-label {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--app-accent-color);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  padding-top: 1px;
+}
+.approvals-page .intent-banner.missing .intent-label { color: var(--warning); }
+.approvals-page .intent-text {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--app-text);
+}
+.approvals-page .intent-missing {
+  color: var(--warning);
+  font-size: var(--fs-sm);
+}
+.approvals-page .reason {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--el-color-warning);
+}
+.approvals-page .preview-label {
+  font-size: 11px;
+  color: var(--app-text-muted);
+  margin-bottom: 4px;
+}
+.approvals-page .mono {
+  font-family: var(--app-font-mono, ui-monospace, Menlo, monospace);
+  font-size: 12px;
+}
+.approvals-page .pre {
+  background: var(--app-inset-bg);
+  padding: 10px;
+  border-radius: var(--app-radius-md);
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.approvals-page .params-collapse { margin-top: 8px; }
+.approvals-page .ctx-block { margin-top: 12px; }
+.approvals-page .ctx-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12px;
+}
+.approvals-page .ctx-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--app-border);
+}
+.approvals-page .ctx-time {
+  color: var(--app-text-muted);
+  width: 160px;
+  flex-shrink: 0;
+}
+.approvals-page .ctx-tool {
+  flex: 1;
+  font-family: ui-monospace, monospace;
+}
+.approvals-page .detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+.approvals-page .similar-banner {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--el-color-warning-dark-2, #a15c00);
+  background: color-mix(in oklch, var(--el-color-warning) 12%, transparent);
+  border: 1px solid color-mix(in oklch, var(--el-color-warning) 35%, var(--app-border));
+}
+
+/* ---- AI 辅助审核 ---- */
+.approvals-page .ai-review-block {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: var(--app-radius-md);
+  border: 1px solid color-mix(in oklch, var(--accent) 28%, var(--app-border));
+  background: color-mix(in oklch, var(--accent) 6%, transparent);
+}
+.approvals-page .ai-review-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.approvals-page .ai-review-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.approvals-page .ai-review-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--app-text-muted);
+}
+.approvals-page .ai-review-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.approvals-page .ai-review-empty,
+.approvals-page .ai-review-waiting,
+.approvals-page .ai-review-error {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--app-text-muted);
+}
+.approvals-page .ai-review-waiting {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.approvals-page .ai-review-error { color: var(--danger); }
+.approvals-page .ai-review-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--accent, #409eff);
+  box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 55%, transparent);
+  animation: ai-review-pulse 1.4s ease-out infinite;
+}
+@keyframes ai-review-pulse {
+  0% { transform: scale(0.92); box-shadow: 0 0 0 0 color-mix(in oklch, var(--accent) 45%, transparent); }
+  70% { transform: scale(1); box-shadow: 0 0 0 8px transparent; }
+  100% { transform: scale(0.92); box-shadow: 0 0 0 0 transparent; }
+}
+.approvals-page .ai-review-body {
+  font-size: 13px;
+  line-height: 1.55;
+  max-height: min(48vh, 480px);
+  overflow: auto;
+  padding: 2px 2px 0;
+}
+
+/* ---- 表格行状态 ---- */
+.approvals-page .row-danger { --el-table-tr-bg-color: color-mix(in oklch, var(--danger) 6%, transparent); }
+.approvals-page .row-urgent td .remain {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .approvals-page .ai-review-pulse { animation: none; }
+}

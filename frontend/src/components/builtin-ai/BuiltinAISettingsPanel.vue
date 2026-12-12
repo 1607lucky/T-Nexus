@@ -7,7 +7,11 @@
           <div class="setting-head">
             <span class="setting-label">启用内置 AI</span>
             <div class="setting-control">
-              <el-switch v-model="form.enabled" size="small" @change="emit('persist')" />
+              <el-switch
+                :model-value="form.enabled"
+                size="small"
+                @update:model-value="(v) => set('enabled', v, 'persist')"
+              />
             </div>
           </div>
           <p class="setting-desc">关闭后对话不可用；配置仍保留。</p>
@@ -17,9 +21,10 @@
             <span class="setting-label">接口地址</span>
             <div class="setting-control setting-control-wide">
               <el-input
-                v-model="form.baseUrl"
+                :model-value="form.baseUrl"
                 size="small"
                 placeholder="https://api.example.com/v1"
+                @update:model-value="(v) => set('baseUrl', v)"
                 @blur="emit('persist')"
               />
             </div>
@@ -31,10 +36,11 @@
             <span class="setting-label">模型</span>
             <div class="setting-control">
               <el-input
-                v-model="form.model"
+                :model-value="form.model"
                 size="small"
                 style="width:220px"
                 placeholder="模型名"
+                @update:model-value="(v) => set('model', v)"
                 @blur="emit('persist')"
               />
             </div>
@@ -46,13 +52,13 @@
             <span class="setting-label">API Key</span>
             <div class="setting-control setting-control-wide">
               <el-input
-                v-model="form.apiKey"
+                :model-value="form.apiKey"
                 type="password"
                 show-password
                 size="small"
                 :placeholder="settings.hasApiKey ? '已保存' : '密钥'"
+                @update:model-value="onKeyInput"
                 @focus="emit('apiKeyFocus')"
-                @input="emit('apiKeyInput')"
                 @blur="emit('apiKeyBlur')"
               />
             </div>
@@ -80,7 +86,11 @@
           <div class="setting-head">
             <span class="setting-label">允许调用工具</span>
             <div class="setting-control">
-              <el-switch v-model="form.allowTools" size="small" @change="emit('persist')" />
+              <el-switch
+                :model-value="form.allowTools"
+                size="small"
+                @update:model-value="(v) => set('allowTools', v, 'persist')"
+              />
             </div>
           </div>
           <p class="setting-desc">开启后模型可通过本机工具面操作，闸门与 MCP 相同。</p>
@@ -90,10 +100,10 @@
             <span class="setting-label">允许改动型工具</span>
             <div class="setting-control">
               <el-switch
-                v-model="form.allowMutating"
+                :model-value="form.allowMutating"
                 size="small"
                 :disabled="!form.allowTools"
-                @change="emit('persist')"
+                @update:model-value="(v) => set('allowMutating', v, 'persist')"
               />
             </div>
           </div>
@@ -104,12 +114,12 @@
             <span class="setting-label">工具最大轮次</span>
             <div class="setting-control">
               <el-input-number
-                v-model="form.maxRounds"
+                :model-value="form.maxRounds"
                 :min="1"
                 :max="24"
                 size="small"
                 controls-position="right"
-                @change="emit('persist')"
+                @update:model-value="(v) => set('maxRounds', v, 'persist')"
               />
             </div>
           </div>
@@ -126,12 +136,12 @@
             <span class="setting-label">单轮超时</span>
             <div class="setting-control idle-lock">
               <el-input-number
-                v-model="form.roundTimeoutSecs"
+                :model-value="form.roundTimeoutSecs"
                 :min="15"
                 :max="600"
                 size="small"
                 controls-position="right"
-                @change="emit('persist')"
+                @update:model-value="(v) => set('roundTimeoutSecs', v, 'persist')"
               />
               <span class="unit">秒</span>
             </div>
@@ -143,12 +153,12 @@
             <span class="setting-label">总超时</span>
             <div class="setting-control idle-lock">
               <el-input-number
-                v-model="form.totalTimeoutSecs"
+                :model-value="form.totalTimeoutSecs"
                 :min="0"
                 :max="3600"
                 size="small"
                 controls-position="right"
-                @change="emit('persist')"
+                @update:model-value="(v) => set('totalTimeoutSecs', v, 'persist')"
               />
               <span class="unit">秒</span>
             </div>
@@ -160,12 +170,12 @@
             <span class="setting-label">每日对话上限</span>
             <div class="setting-control idle-lock">
               <el-input-number
-                v-model="form.dailyChatQuota"
+                :model-value="form.dailyChatQuota"
                 :min="0"
                 :max="10000"
                 size="small"
                 controls-position="right"
-                @change="emit('persist')"
+                @update:model-value="(v) => set('dailyChatQuota', v, 'persist')"
               />
               <span class="unit">次</span>
             </div>
@@ -199,12 +209,13 @@
             </el-button>
           </div>
           <el-input
-            v-model="form.systemPrompt"
+            :model-value="form.systemPrompt"
             type="textarea"
             :rows="6"
             size="small"
             class="setting-textarea"
             placeholder="留空使用默认提示"
+            @update:model-value="(v) => set('systemPrompt', v)"
             @blur="emit('persist')"
           />
           <pre v-if="previewOpenLocal" class="ai-prompt-preview">{{ effectivePrompt }}</pre>
@@ -219,7 +230,8 @@
 import { computed } from 'vue'
 
 // 模型设置面板：只负责表单呈现与事件上抛。
-// 表单对象由父级持有（v-model 直接改其属性），这里不复制状态，避免两边不同步。
+// 表单对象由父级持有，这里不直接改 props（否则同一份状态有两个写入者）。
+// 所有改动都经 patch 事件回到父级，父级决定是否立即落盘。
 const props = defineProps({
   form: { type: Object, required: true },
   settings: { type: Object, default: () => ({}) },
@@ -230,6 +242,7 @@ const props = defineProps({
 
 const emit = defineEmits([
   'update:previewOpen',
+  'patch',
   'persist',
   'testConn',
   'apiKeyFocus',
@@ -242,73 +255,33 @@ const previewOpenLocal = computed({
   get: () => props.previewOpen,
   set: (v) => emit('update:previewOpen', v),
 })
+
+/**
+ * 改一个字段并上抛给父级
+ * @param {string} key 字段名
+ * @param {*} value 新值
+ * @param {''|'persist'} after 置为 persist 时父级会顺手落盘
+ * @returns {void}
+ */
+function set(key, value, after = '') {
+  emit('patch', { [key]: value })
+  if (after === 'persist') emit('persist')
+}
+
+/**
+ * Key 输入：先标记「已改动」，再回抛值（失焦时才确认保存）
+ * @param {string} v 输入值
+ * @returns {void}
+ */
+function onKeyInput(v) {
+  emit('apiKeyInput')
+  set('apiKey', v)
+}
 </script>
 
 <style scoped>
-.settings-panels {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  width: 100%;
-}
-.settings-block {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-}
-.section-title {
-  margin: 0;
-  padding: 0 2px;
-  font-size: 16px;
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  color: var(--app-text);
-}
-.setting-item {
-  padding: 14px 0;
-  border-bottom: 1px solid var(--app-border);
-}
-.setting-item:last-child { border-bottom: none; }
-.setting-item-stack .setting-desc { max-width: 100%; }
-.setting-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-.setting-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--app-text);
-  min-width: 0;
-}
-.setting-desc {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--app-text-muted);
-  max-width: 72%;
-}
-.setting-control {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-.setting-control-wide {
-  flex: 1;
-  max-width: 420px;
-  min-width: 200px;
-}
-.vault-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-}
-.idle-lock { gap: 8px; }
-.unit { font-size: 12px; color: var(--app-text-muted); }
+/* 区块 / 行 / 说明的骨架已在 styles/settings-form.css 收口（.settings-panels 作用域），
+   这里只留本面板独有的控件宽度与预览块。 */
 .setting-textarea { margin-top: 10px; width: 100%; max-width: 720px; }
 .quota-used { font-size: 13px; font-weight: 600; color: var(--app-text); }
 .setting-prompt-actions { display: flex; gap: 8px; margin: 0 0 8px; }

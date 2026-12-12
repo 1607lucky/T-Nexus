@@ -70,6 +70,54 @@ export function renderMarkdown(md) {
   }
 }
 
+// 渲染结果缓存：v-html 里的函数调用每次组件重渲染都会重跑整段 marked + DOMPurify，
+// 一条长回答就是几十毫秒；没有缓存时，任何一次重渲染（例如切会话时更新列表）
+// 都会把所有历史消息重新解析一遍，界面就卡住了。
+// 流式中的半成品每帧都在变，不进缓存（那边由节拍合并控制频率）。
+const RENDER_CACHE = new Map()
+const RENDER_CACHE_MAX = 300
+const RENDER_CACHE_LIMIT_BYTES = 400 * 1024
+
+let renderCacheBytes = 0
+
+/**
+ * renderMarkdown 的带缓存版本，供模板 v-html 直接调用。
+ * @param {string} md
+ * @returns {string}
+ */
+export function renderMarkdownCached(md) {
+  const text = String(md ?? '')
+  if (!text.trim()) return ''
+  const hit = RENDER_CACHE.get(text)
+  if (hit !== undefined) return hit
+  const html = renderMarkdown(text)
+  // 超长正文（日志、大 SQL）不进缓存：命中率低，占用高
+  if (text.length <= 8192) {
+    if (RENDER_CACHE.size >= RENDER_CACHE_MAX || renderCacheBytes + text.length > RENDER_CACHE_LIMIT_BYTES) {
+      dropOldest(Math.ceil(RENDER_CACHE_MAX / 4))
+    }
+    RENDER_CACHE.set(text, html)
+    renderCacheBytes += text.length
+  }
+  return html
+}
+
+/**
+ * 按插入顺序淘汰最早的一批缓存
+ * @param {number} count 至少淘汰的条数
+ * @returns {void}
+ */
+function dropOldest(count) {
+  let n = 0
+  for (const key of RENDER_CACHE.keys()) {
+    RENDER_CACHE.delete(key)
+    renderCacheBytes -= key.length
+    n += 1
+    if (n >= count) break
+  }
+  if (renderCacheBytes < 0) renderCacheBytes = 0
+}
+
 /**
  * 从 markdown 渲染容器里取出代码块纯文本（复制用）。
  * @param {HTMLElement} btn

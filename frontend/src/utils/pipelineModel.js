@@ -273,6 +273,26 @@ export function envRowIssues(rows) {
   return issues
 }
 
+/**
+ * 流水线变量 → 下拉选项（任务「写入变量」「卡点可编辑变量」共用）。
+ * 只列名字合法的键并去重：手填出来的非法键不会出现在选项里，
+ * 备注作为括号后缀，方便在长变量列表里认人。
+ * @param {Array<{key?: string, note?: string}>} variables 流水线环境变量行
+ * @returns {Array<{value: string, label: string}>} 去重后的选项
+ */
+export function varOptions(variables) {
+  const seen = new Set()
+  const out = []
+  ;(variables || []).forEach((v) => {
+    const key = String(v?.key || '').trim()
+    if (!key || !VAR_KEY_RE.test(key) || seen.has(key)) return
+    seen.add(key)
+    const note = String(v?.note || '').trim()
+    out.push({ value: key, label: note ? `${key}（${note}）` : key })
+  })
+  return out
+}
+
 /** 收集脚本里 ${KEY} 形式的变量引用（忽略 ${1}、${#arr} 之类的 Shell 写法） */
 export function collectVarRefs(text) {
   const out = []

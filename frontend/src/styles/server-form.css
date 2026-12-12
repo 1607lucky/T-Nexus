@@ -1,0 +1,60 @@
+/* 服务器页与「新增 / 编辑」对话框的排版。
+   对话框 append-to-body 后会脱离页面子树，scoped 样式与页面根类都盖不到，
+   所以这里用 srv- 前缀的全局类，名字足够特异、不会与其它页撞。 */
+
+.srv-col-nowrap .cell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.srv-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+}
+.srv-form-grid .srv-full-row { grid-column: 1 / -1; }
+
+.srv-path-pick {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  align-items: center;
+}
+.srv-path-pick .el-input { flex: 1; min-width: 0; }
+
+.srv-mono-cell {
+  font-family: var(--app-font-mono, ui-monospace, Menlo, monospace);
+  font-size: 12px;
+}
+
+.srv-danger-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  align-items: center;
+}
+.srv-danger-add-row .el-input { flex: 1; min-width: 200px; }
+
+/* 策略模板卡片 */
+.srv-tpl-list { display: flex; flex-direction: column; gap: 8px; }
+.srv-tpl-card {
+  text-align: left;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--app-text);
+}
+.srv-tpl-card:hover { border-color: color-mix(in oklch, var(--accent) 40%, var(--app-border)); }
+.srv-tpl-card strong { font-size: 13px; }
+.srv-tpl-card span { font-size: 12px; color: var(--app-text-muted); }
+
+@media (max-width: 640px) {
+  .srv-form-grid { grid-template-columns: 1fr; }
+}

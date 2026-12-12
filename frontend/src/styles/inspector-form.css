@@ -1,0 +1,179 @@
+/* 右侧配置面板的表单原子（流水线 / S3 / 服务器等检查器共用）。
+   这些类原先在三个分区组件里各抄一份，改一处要改三处；
+   收口到这里后，分区组件只保留「只有自己有」的排版。 */
+
+/* display: contents 让分区不额外引入一层盒模型：
+   父级的 .pl-inspector-body 仍是唯一的滚动容器与间距来源 */
+.pi-pane {
+  display: contents;
+}
+
+/* 一行一个字段：标签在上、控件在下 */
+.pl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 标签与控件同一行的字段 */
+.pl-row-field {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pl-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--app-text-secondary);
+}
+
+.pl-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--app-text-muted);
+}
+
+.pl-hint code {
+  background: var(--app-inset-bg);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+/* 字段之间的分隔线与分区标题 */
+.pl-divider {
+  height: 1px;
+  background: var(--app-border);
+  margin: 2px 0;
+}
+
+.pl-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 标签 + 圆形问号：说明放在气泡里，避免长段文字占满面板 */
+.pl-with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pl-help-btn {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 50%;
+  background: var(--app-inset-bg);
+  color: var(--app-text-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pl-help-btn:hover {
+  color: var(--app-accent-color);
+  border-color: var(--app-accent-color);
+}
+
+.pl-help-body {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--app-text-secondary);
+}
+
+.pl-help-body p {
+  margin: 0 0 7px;
+}
+
+.pl-help-body p:last-child {
+  margin-bottom: 0;
+}
+
+.pl-help-body b {
+  color: var(--app-text);
+}
+
+.pl-help-body code {
+  background: var(--app-inset-bg);
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+
+/* 字段下方的常驻说明块（任务类型提示等） */
+.pl-tip {
+  margin: 0;
+  padding: 7px 9px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--app-text-muted);
+  background: var(--app-inset-bg);
+  border: 1px dashed var(--app-border);
+  border-radius: 6px;
+}
+
+/* 行内告警：校验失败、缺依赖、变量未定义 */
+.pl-inline-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--warning);
+}
+
+.pl-inline-warn .el-icon {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.pl-inline-warn em {
+  font-style: normal;
+  opacity: 0.8;
+}
+
+.pl-inline-warn code {
+  background: var(--app-inset-bg);
+  padding: 0 3px;
+  border-radius: 3px;
+  font-size: 10.5px;
+}
+
+.pl-count {
+  font-size: 10.5px;
+  color: var(--app-text-muted);
+}
+
+/* 两列字段并排 */
+.pl-grid2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+/* 脚本输入框：等宽字体，读命令比比例字体省力 */
+.pl-code textarea {
+  font-family: var(--app-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* 面板底部动作区：贴底、与内容用一条线隔开 */
+.pl-footer-actions {
+  margin-top: auto;
+  padding-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  border-top: 1px solid var(--app-border);
+}

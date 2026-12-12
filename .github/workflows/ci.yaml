@@ -85,6 +85,10 @@ jobs:
       - run: npm run test
       - run: npm run lint
       - run: npm run build
+      # 页面体积护栏：> 800 行直接失败（阈值与 AGENTS.md「前端体积与拆分」一致）
+      - name: 前端文件体积
+        run: sh scripts/check-file-size.sh
+        working-directory: .
 
   # 3) 桌面双平台完整编译（含 wails 绑定生成）。
   # 这一步才是真正的「另一边 OS 会不会挂」的护栏：

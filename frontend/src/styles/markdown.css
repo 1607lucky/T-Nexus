@@ -1,0 +1,148 @@
+/* Markdown 渲染结果的统一排版。
+   对话气泡与审核意见渲染的是同一份 HTML 结构（marked + DOMPurify），
+   排版必须只有这一份来源，否则两个页面各写一遍，字号与间距必然漂。
+   用法：容器加 class="md-body"，内部 v-html 直接吃这份样式，不再写 :deep() 穿透。 */
+
+.md-body {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.md-body h1,
+.md-body h2,
+.md-body h3,
+.md-body h4 {
+  margin: 0.7em 0 0.35em;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--app-text, inherit);
+}
+
+.md-body h1:first-child,
+.md-body h2:first-child,
+.md-body h3:first-child,
+.md-body h4:first-child { margin-top: 0; }
+
+.md-body h1 { font-size: 1.2em; }
+.md-body h2 { font-size: 1.1em; }
+.md-body h3,
+.md-body h4 { font-size: 1.02em; }
+
+.md-body p,
+.md-body ul,
+.md-body ol,
+.md-body blockquote,
+.md-body pre { margin: 0.45em 0; }
+
+.md-body p:first-child,
+.md-body ul:first-child,
+.md-body ol:first-child,
+.md-body pre:first-child,
+.md-body blockquote:first-child { margin-top: 0; }
+
+.md-body p:last-child,
+.md-body ul:last-child,
+.md-body ol:last-child,
+.md-body pre:last-child,
+.md-body blockquote:last-child { margin-bottom: 0; }
+
+.md-body ul,
+.md-body ol { padding-left: 1.4em; }
+.md-body li { margin: 0.2em 0; }
+.md-body li > p { margin: 0.2em 0; }
+
+.md-body blockquote {
+  padding: 0.15em 0 0.15em 0.85em;
+  border-left: 3px solid color-mix(in oklch, var(--accent) 35%, var(--app-border));
+  color: var(--app-text-muted);
+}
+
+.md-body hr {
+  margin: 0.75em 0;
+  border: none;
+  border-top: 1px solid var(--app-border);
+}
+
+.md-body a {
+  color: var(--accent, #409eff);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.md-body a:hover { text-decoration: underline; }
+.md-body strong { font-weight: 650; }
+
+.md-body code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--app-text-muted, #909399) 16%, transparent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.md-body pre {
+  padding: 10px 12px;
+  overflow: auto;
+  border-radius: 6px;
+  border: 1px solid var(--app-border);
+  background: color-mix(in oklch, var(--app-text-muted, #909399) 10%, transparent);
+}
+
+.md-body pre code {
+  padding: 0;
+  background: transparent;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+.md-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5em 0;
+  font-size: 12.5px;
+  display: block;
+  overflow: auto;
+}
+
+.md-body th,
+.md-body td {
+  border: 1px solid var(--app-border);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.md-body th {
+  background: color-mix(in oklch, var(--accent) 8%, transparent);
+  font-weight: 600;
+}
+
+/* 工具条包裹（由 markdown.js enhanceMarkdownHtml 注入） */
+.md-body .md-code-wrap {
+  position: relative;
+  margin: 0.55em 0;
+}
+
+.md-body .md-code-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 1;
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  background: var(--app-panel-bg, #fff);
+  color: var(--app-text-muted);
+  font-size: 11px;
+  padding: 2px 6px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.md-body .md-code-wrap:hover .md-code-copy { opacity: 1; }
+
+.md-body .md-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+  margin: 0.55em 0;
+}

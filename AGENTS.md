@@ -15,6 +15,22 @@
 - 包拆分与绑定约定见 [`docs/08-engineering.md`](docs/08-engineering.md)。
 - 前端只通过 `frontend/src/api/bindings.js` 触达 wailsjs；勿在组件里直接生成目录。
 
+## 前端体积与拆分（强制）
+
+页面文件不是「能跑就行」的容器。单个 `.vue` / `.js` 超过 600 行说明它在承担多个改动理由，
+超过 800 行直接视为不合格——`sh scripts/check-file-size.sh` 会拦（CI 同规则）。
+
+- **拆分按职责，不按代码顺序**：纯函数进 `frontend/src/utils/`（配 `*.test.js`）；一组相关的
+  ref + 动作进 `frontend/src/composables/use*.js`；只吃 props / 只发 emit 的进
+  `frontend/src/components/<域>/`；`views/*.vue` 只做装配。
+- **纯逻辑必须可测**：事件归因、消息归并、格式转换这类判断抽成无副作用函数，用 Vitest 覆盖，
+  不要靠「点一遍页面」验证。
+- **展示组件不碰 `api/app`**：数据从 composable 或页面传下去，组件只负责渲染与发事件。
+- **样式不抄第二份**：多页复用的排版（如 Markdown）收口到 `styles/` + 共用组件，禁止各页复制 `:deep()`。
+- 参照实现：`BuiltinAIView.vue`（2681 → 715 → 458 行）＋ `components/builtin-ai/`、`composables/useBuiltinAI*.js`、
+  `utils/builtinAi*.js`；同批拆完的还有 `AuditView` / `BackupView` / `themePresets` / `sqlPreview`，
+  细节与规模对照见 [`docs/08-engineering.md`](docs/08-engineering.md) §3.1。
+
 ## 前端动效（设计工程约定）
 
 动效不是装饰，是「让界面确认听见了操作」。改交互样式前先读本节。

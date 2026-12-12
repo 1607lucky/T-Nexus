@@ -1,0 +1,117 @@
+export const UI_ACCENTS = [
+  {
+    id: 'teal',
+    label: '青碧',
+    light: { accent: '#0f766e', accentBg: '#e6f7f5' },
+    dark: { accent: '#2dd4bf', accentBg: '#123a37' },
+  },
+  {
+    id: 'indigo',
+    label: '靛蓝',
+    light: { accent: '#4f46e5', accentBg: '#eef2ff' },
+    dark: { accent: '#818cf8', accentBg: '#312e81' },
+  },
+  {
+    id: 'violet',
+    label: '紫罗兰',
+    light: { accent: '#7c3aed', accentBg: '#f5f3ff' },
+    dark: { accent: '#a78bfa', accentBg: '#4c1d95' },
+  },
+  {
+    id: 'purple',
+    label: '葡萄紫',
+    light: { accent: '#9333ea', accentBg: '#faf5ff' },
+    dark: { accent: '#c084fc', accentBg: '#581c87' },
+  },
+  {
+    id: 'fuchsia',
+    label: '品红',
+    light: { accent: '#c026d3', accentBg: '#fdf4ff' },
+    dark: { accent: '#e879f9', accentBg: '#701a75' },
+  },
+  {
+    id: 'hotpink',
+    label: '亮粉',
+    light: { accent: '#ff4da6', accentBg: '#fff0f7' },
+    dark: { accent: '#ff7abc', accentBg: '#6b1a45' },
+  },
+  {
+    id: 'rose',
+    label: '玫红',
+    light: { accent: '#e11d48', accentBg: '#fff1f2' },
+    dark: { accent: '#fb7185', accentBg: '#881337' },
+  },
+  {
+    id: 'red',
+    label: '正红',
+    light: { accent: '#dc2626', accentBg: '#fef2f2' },
+    dark: { accent: '#f87171', accentBg: '#7f1d1d' },
+  },
+  {
+    id: 'orange',
+    label: '橘橙',
+    light: { accent: '#ea580c', accentBg: '#fff7ed' },
+    dark: { accent: '#fb923c', accentBg: '#7c2d12' },
+  },
+  {
+    id: 'amber',
+    label: '琥珀',
+    light: { accent: '#d97706', accentBg: '#fff7e8' },
+    dark: { accent: '#fbbf24', accentBg: '#78350f' },
+  },
+  {
+    id: 'yellow',
+    label: '金黄',
+    light: { accent: '#ca8a04', accentBg: '#fefce8' },
+    dark: { accent: '#facc15', accentBg: '#713f12' },
+  },
+  {
+    id: 'lime',
+    label: '青柠',
+    light: { accent: '#65a30d', accentBg: '#f7fee7' },
+    dark: { accent: '#a3e635', accentBg: '#365314' },
+  },
+  {
+    id: 'green',
+    label: '森绿',
+    light: { accent: '#16a34a', accentBg: '#e8f8ee' },
+    dark: { accent: '#4ade80', accentBg: '#14532d' },
+  },
+  {
+    id: 'emerald',
+    label: '翠绿',
+    light: { accent: '#059669', accentBg: '#ecfdf5' },
+    dark: { accent: '#34d399', accentBg: '#064e3b' },
+  },
+  {
+    // 原数据里此色板与首个 teal 的 id 撞车（"青石" 永远选不到），改为独立 id
+    id: 'tealstone',
+    label: '青石',
+    light: { accent: '#0d9488', accentBg: '#e6fffa' },
+    dark: { accent: '#2dd4bf', accentBg: '#134e4a' },
+  },
+  {
+    id: 'cyan',
+    label: '青蓝',
+    light: { accent: '#0891b2', accentBg: '#ecfeff' },
+    dark: { accent: '#22d3ee', accentBg: '#164e63' },
+  },
+  {
+    id: 'sky',
+    label: '天空',
+    light: { accent: '#0284c7', accentBg: '#f0f9ff' },
+    dark: { accent: '#38bdf8', accentBg: '#0c4a6e' },
+  },
+  {
+    id: 'slate',
+    label: '石墨',
+    light: { accent: '#475569', accentBg: '#f1f5f9' },
+    dark: { accent: '#94a3b8', accentBg: '#1e293b' },
+  },
+  {
+    id: 'zinc',
+    label: '锌灰',
+    light: { accent: '#52525b', accentBg: '#f4f4f5' },
+    dark: { accent: '#a1a1aa', accentBg: '#27272a' },
+  },
+]

@@ -1,0 +1,41 @@
+/* S3 页排版：列表、配置表单与预签名对话框。
+   表单对话框 append-to-body 后脱离页面子树，因此统一用 s3- 前缀的全局类。 */
+
+.s3-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+}
+.s3-form-grid .s3-full-row { grid-column: 1 / -1; }
+
+/* 说明默认收起：点「?」才展开，避免新增表单被解释性文字撑满 */
+.s3-label-help {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.s3-label-help .el-input { flex: 1; }
+.s3-label-help-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.s3-addr-block { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.s3-addr-block code {
+  font-family: var(--app-font-mono, ui-monospace, Menlo, monospace);
+  font-size: 11.5px;
+  background: var(--app-inset-bg);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+/* 预签名对话框 */
+.s3-link-row { display: flex; gap: 16px; flex-wrap: wrap; }
+.s3-link-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.s3-link-expire { font-size: 12px; color: var(--app-text-secondary); }
+
+@media (max-width: 640px) {
+  .s3-form-grid { grid-template-columns: 1fr; }
+}

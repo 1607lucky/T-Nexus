@@ -107,9 +107,12 @@ function applyDomTheme(
     body?.classList.toggle('dark', dark)
     isDark.value = dark
     // 供 index.html 首屏脚本同步主题，避免加载瞬间闪白
+    // 隐私模式下 localStorage 会抛，忽略即可（首屏最多闪一次白）
     try {
       localStorage.setItem('tn-theme-mode', mode)
-    } catch (_) {}
+    } catch {
+      /* 不可写：忽略 */
+    }
     applyWindowChrome(dark)
     applyAccentAndFont(accentId, fontId, fontSize, dark)
   }

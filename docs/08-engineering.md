@@ -56,6 +56,7 @@
 | `make docs-check` | `scripts/check-mcp-tools.sh` |
 | `make webstatic-check` | embed 必备文件 |
 | `make frontend-lint` | 前端 ESLint |
+| `make frontend-size` | 前端单文件体积护栏（> 800 行失败） |
 | `./dev.sh` | **只读**版本号，不写回 json |
 | `./build.sh` / `package-dmg.sh` | 发布路径，`--apply` 同步版本 |
 
@@ -64,6 +65,49 @@
 - 唯一允许 `import` wailsjs 的地方：`frontend/src/api/bindings.js`
 - 组件只调 `api/app` 或领域模块（`servers` / `databases` / `s3`）
 - Wails 生成物在 `frontend/wailsjs/`；改 Go 导出后由 `wails generate/dev` 刷新，不要手改生成文件后当源码长期维护
+
+### 3.1 页面体积与拆分（强制）
+
+一个页面文件一旦同时承担「模板 + 状态机 + 交互细节 + 样式」，改一处就要读两千行，评审、测试、回滚都不可控。
+因此前端按体积设硬上限，由 `scripts/check-file-size.sh` 把关：
+
+| 行数 | 结果 |
+|------|------|
+| ≤ 600 | 正常 |
+| 600 ~ 800 | 警告：PR 里写明后续拆分计划 |
+| > 800 | 失败：必须先拆再提交 |
+
+拆分按**职责**切，不按代码顺序切：
+
+| 层 | 位置 | 放什么 |
+|----|------|--------|
+| 纯逻辑 | `frontend/src/utils/*.js`（配 `*.test.js`） | 事件归因、消息归并、格式转换等无副作用函数；用 Vitest 覆盖 |
+| 有状态逻辑 | `frontend/src/composables/use*.js` | 一组相关的 ref + 动作（如会话列表、流式缓冲、待发队列） |
+| 展示 | `frontend/src/components/<域>/*.vue` | 只吃 props、只发 emit，不直接调 `api/app` |
+| 页面 | `frontend/src/views/*.vue` | 只做装配：接 composables、串事件、摆布局 |
+
+参照实现：`BuiltinAIView.vue`（原 2681 行 → 715 行 → 458 行）拆成 `components/builtin-ai/`（11 个展示组件）
++ `composables/useBuiltinAI*.js`（9 个状态模块）+ `utils/builtinAiEvents|Messages|Page.js`（纯逻辑，82 条单测）。
+
+同类拆法（页面壳只装配，判断进 utils 并配单测）：
+
+| 页面 | 原行数 | 现行数 | 纯逻辑（单测） | 有状态 | 展示 |
+|------|--------|--------|----------------|--------|------|
+| `BackupView.vue` | 686 | 107 | `utils/backupDigest.js`（34） | `useBackupSettings` | `components/backup/` |
+| `AuditView.vue` | 679 | 154 | `utils/auditDigest.js`（60） | `useAuditLog`（统计 / 列表两支） | `components/audit/` |
+| `BuiltinAIView.vue` | 721 | 458 | `utils/builtinAiPage.js`（42） | `useBuiltinAIPage` | `components/builtin-ai/` |
+
+工具层同样按职责拆，入口文件只做 re-export / 策略选择：
+
+- `utils/themePresets.js`（774 → 40 行）→ `utils/theme/`：`accents` / `terminal`（数据）、`colorMix`（纯算术）、`fonts`、`accent`（落 DOM）、`terminalTheme`
+- `utils/sqlPreview.js`（772 → 65 行）→ `utils/preview/`：`escape`、`sql`、`shell`；入口只按「DB 工具 + 像不像 SQL」选形态（46 条单测）
+
+同一规则也适用于「同一段样式抄第二遍」：Markdown 排版这类会被多页复用的呈现，统一放
+`frontend/src/styles/markdown.css` + `components/ui/MarkdownBody.vue`，业务页不再各写一份 `:deep()`。
+
+```bash
+sh scripts/check-file-size.sh   # 本地先跑，CI 同样会拦
+```
 
 ## 4. 远程审核静态页
 

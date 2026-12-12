@@ -1,4 +1,4 @@
-.PHONY: dev build dmg clean install-deps frontend-deps test fmt lint check docs-check webstatic-check version frontend-lint
+.PHONY: dev build dmg clean install-deps frontend-deps test fmt lint check docs-check webstatic-check version frontend-lint frontend-size
 
 # 开发模式（不写回版本文件）
 dev:
@@ -86,3 +86,7 @@ webstatic-check:
 
 frontend-lint:
 	@cd frontend && npm run lint
+
+# 前端单文件体积护栏（> 800 行失败，历史遗留见 scripts/file-size-baseline.txt）
+frontend-size:
+	@sh scripts/check-file-size.sh

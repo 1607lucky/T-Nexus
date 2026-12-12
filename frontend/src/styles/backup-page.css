@@ -1,0 +1,192 @@
+/* 备份页排版：态势条、自动备份卡片，以及 append-to-body 的导出对话框。
+   导出对话框脱离页面子树，因此对话框部分用 bk-ex-* 前缀直接放在全局。 */
+
+.bk-status-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+}
+.bk-status-bar.warn {
+  background: color-mix(in srgb, var(--el-color-warning) 12%, transparent);
+  color: var(--el-color-warning-dark-2, var(--el-color-warning));
+}
+.bk-status-bar .sep { opacity: 0.45; }
+.bk-status-bar .inline-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bk-auto-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.bk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bk-row-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex: 1;
+}
+.bk-label {
+  width: 40px;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+}
+.bk-label.bk-req::after {
+  content: '*';
+  color: var(--el-color-danger);
+  margin-left: 2px;
+}
+.bk-grow { flex: 1; min-width: 160px; }
+.bk-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bk-path {
+  max-width: min(360px, 50vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.bk-metrics {
+  gap: 14px 18px;
+  padding-top: 4px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+.bk-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  margin: 0;
+}
+.bk-metric.bk-switch { gap: 8px; }
+.bk-unit { color: var(--el-text-color-secondary); font-size: 12px; }
+.bk-run-btn { margin-left: auto; }
+.bk-muted { color: var(--el-text-color-secondary); font-size: 12px; }
+.bk-auto-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+.bk-auto-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+}
+.bk-mono {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+}
+
+/* ---- 导出对话框（append-to-body） ---- */
+.backup-export-dlg.el-dialog {
+  border-radius: 14px;
+  overflow: hidden;
+}
+.backup-export-dlg .el-dialog__header {
+  margin: 0;
+  padding: 18px 20px 8px;
+}
+.backup-export-dlg .el-dialog__body {
+  padding: 8px 20px 6px;
+}
+.backup-export-dlg .el-dialog__footer {
+  padding: 12px 20px 18px;
+}
+.backup-export-dlg .bk-ex-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.backup-export-dlg .bk-ex-head strong {
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--el-text-color-primary);
+}
+.backup-export-dlg .bk-ex-head span {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-weight: 400;
+}
+.backup-export-dlg .bk-ex-label-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+.backup-export-dlg .bk-ex-label-field em {
+  color: var(--el-color-danger);
+  font-style: normal;
+}
+.backup-export-dlg .bk-ex-label-preview {
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 11px;
+  color: var(--el-text-color-regular);
+  word-break: break-all;
+}
+.backup-export-dlg .bk-ex-options {
+  display: grid;
+  gap: 10px;
+}
+.backup-export-dlg .bk-ex-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--el-border-color);
+  background: var(--el-fill-color-blank);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+.backup-export-dlg .bk-ex-opt:hover {
+  border-color: color-mix(in srgb, var(--el-color-primary) 45%, var(--el-border-color));
+}
+.backup-export-dlg .bk-ex-opt:active { transform: scale(0.99); }
+.backup-export-dlg .bk-ex-opt.on {
+  border-color: var(--el-color-primary);
+  background: color-mix(in srgb, var(--el-color-primary) 8%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--el-color-primary) 35%, transparent);
+}
+.backup-export-dlg .bk-ex-opt-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.backup-export-dlg .bk-ex-opt-desc {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  line-height: 1.4;
+}
