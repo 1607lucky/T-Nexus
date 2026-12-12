@@ -47,7 +47,7 @@ jobs:
         run: tar -cf frontend-dist.tar -C frontend/dist .
 
       - name: Upload frontend dist
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
           path: frontend-dist.tar
@@ -368,7 +368,7 @@ jobs:
           echo "RELEASE_ASSET=${OUT_NAME}" >> "$GITHUB_ENV"
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.RELEASE_ASSET }}
           path: dist/${{ env.RELEASE_ASSET }}
