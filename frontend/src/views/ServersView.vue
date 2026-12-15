@@ -95,7 +95,8 @@
 </template>
 
 <script setup>
-import { watch } from 'vue'
+import { onMounted, onUnmounted, watch } from 'vue'
+import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { onSecretBlur, onSecretFocus } from '../utils/secretMask'
 import { useSelection } from '../composables/useSelection'
 import { usePolicyTemplate } from '../composables/usePolicyTemplate'
@@ -213,6 +214,14 @@ watch(
   },
   { immediate: true },
 )
+
+let offServersChanged = null
+onMounted(() => {
+  offServersChanged = EventsOn('servers:changed', load)
+})
+onUnmounted(() => {
+  offServersChanged?.()
+})
 
 defineExpose({ reload: load })
 </script>

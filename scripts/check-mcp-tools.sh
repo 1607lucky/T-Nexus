@@ -7,6 +7,7 @@ doc="$root/docs/04-mcp-spec.md"
 tools_go="$root/mcp/tools.go"
 pipeline_go="$root/mcp/tools_pipeline.go"
 s3_go="$root/mcp/tools_s3.go"
+import_go="$root/mcp/tools_import.go"
 
 if [ ! -f "$doc" ]; then
   echo "missing $doc" >&2
@@ -21,7 +22,7 @@ extract() {
     | sort -u
 }
 
-registered=$(extract "$tools_go" "$pipeline_go" "$s3_go")
+registered=$(extract "$tools_go" "$pipeline_go" "$s3_go" "$import_go")
 if [ -z "$registered" ]; then
   echo "no tools found via addTool" >&2
   exit 1

@@ -11,6 +11,7 @@ import (
 var toolTitles = map[string]string{
 	"nexus_ping":               "连通性探测",
 	"list_servers":             "列出服务器",
+	"import_servers":           "导入服务器",
 	"evaluate_skills":          "技能发现",
 	"get_skill":                "读取技能",
 	"save_skill":               "保存技能",
@@ -33,6 +34,7 @@ var toolTitles = map[string]string{
 	"ssh_exec_multi":           "多机执行命令",
 	"ssh_exec_script":          "执行脚本",
 	"list_databases":           "列出数据库",
+	"import_databases":         "导入数据库",
 	"db_ping":                  "数据库连通性",
 	"db_schemas":               "列出 schema",
 	"db_tables":                "列出数据表",
@@ -101,7 +103,7 @@ func toolScope(name string) string {
 	switch name {
 	case "nexus_ping", "evaluate_skills", "get_skill", "save_skill", "delete_skill":
 		return "none"
-	case "list_databases":
+	case "list_databases", "import_databases":
 		return "database"
 	case "s3_presign":
 		return "s3"

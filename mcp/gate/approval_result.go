@@ -7,9 +7,9 @@ import (
 	"TNexus/mcp/storekit"
 )
 
-// Rememberable 是否允许限时审批记忆命中（非高危且非流水线）
+// Rememberable 是否允许限时审批记忆命中（非高危、非流水线、非资源导入）
 func Rememberable(rememberMins int, isDanger bool, tool string) bool {
-	return rememberMins > 0 && !isDanger && !IsPipelineTool(tool)
+	return rememberMins > 0 && !isDanger && !IsPipelineTool(tool) && !IsImportTool(tool)
 }
 
 // PendingNotifyTitle 审批积压通知标题

@@ -188,6 +188,7 @@ Token 不可见目标 → `[denied]`（如「该 Token 不可见服务器 xxx」
 | `ssh_exec_script` / `ssh_exec_multi` | 脚本 / 多机 | mutating |
 | `sftp_write` | 小文本；支持 `{{vault:…}}` | mutating |
 | `sftp_upload` | 本机文件上传 | mutating |
+| `import_servers` | 单条或批量导入服务器（必填 `intent`、必审、密码加密落盘且禁提权） | mutating |
 
 参数：`server` 用 alias；超时字段名如 `timeout_secs`；改动型带 `intent`。
 
@@ -225,6 +226,7 @@ Token 不可见目标 → `[denied]`（如「该 Token 不可见服务器 xxx」
 | `db_slow_queries` | 慢查询样本（引擎支持时） | readonly |
 | `db_index_advice` | 索引建议（只读分析） | readonly |
 | `db_exec` | DML / 显式写 | mutating |
+| `import_databases` | 单条或批量导入数据库（必填 `intent`、必审、密码加密落盘且禁提权） | mutating |
 
 参数草案：
 

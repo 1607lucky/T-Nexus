@@ -211,7 +211,8 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
 import { displaySecret, secretForSave, onSecretFocus, onSecretBlur } from '../utils/secretMask'
@@ -569,6 +570,14 @@ watch(() => props.active, (v) => {
     loadPolicyTemplates()
   }
 }, { immediate: true })
+
+let offDatabasesChanged = null
+onMounted(() => {
+  offDatabasesChanged = EventsOn('databases:changed', load)
+})
+onUnmounted(() => {
+  offDatabasesChanged?.()
+})
 </script>
 
 <style scoped>

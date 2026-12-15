@@ -28,6 +28,16 @@ func IsPipelineTool(tool string) bool {
 	}
 }
 
+// IsImportTool 资源导入工具（服务器/数据库批量登记）：预览不做主机命令黑名单匹配，且不走限时审批记忆
+func IsImportTool(tool string) bool {
+	switch tool {
+	case "import_servers", "import_databases":
+		return true
+	default:
+		return false
+	}
+}
+
 // IsDBTool 数据库类工具
 func IsDBTool(tool string) bool {
 	switch tool {

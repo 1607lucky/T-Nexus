@@ -69,6 +69,11 @@ func (s *Service) gate(ctx context.Context, tool, server, preview string, params
 		return false, "全局限时放行", nil
 	}
 
+	// 审批前预校验资源导入参数：格式错误、越权覆盖或冲突直接拒，不污染审批队列
+	if err := s.validateImportArgs(ctx, tool, params); err != nil {
+		return false, err.Error(), err
+	}
+
 	// 审批前先算好流水线预览：变量展开后命中永久黑名单的，直接拒，不给审批绕过机会
 	pipePreview := s.pipelineApprovalPreview(tool, params)
 	if pipePreview != nil {

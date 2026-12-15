@@ -137,7 +137,7 @@ func (s *Service) gateHardBlocks(sub gateSubject, tool, server, preview, kind st
 		}
 		return gateVerdict{Done: h.Done, Reason: h.Reason, Err: h.Err}
 	}
-	if isPipelineTool(tool) {
+	if isPipelineTool(tool) || gate.IsImportTool(tool) {
 		return gateVerdict{}
 	}
 	v := gate.EvaluateHostHardBlocks(preview)
@@ -161,7 +161,7 @@ func (s *Service) collectApprovalNeeds(sub gateSubject, tool, preview, kind stri
 		gate.ApplyDBApprovalHints(&needs, sub.Engine, tool, preview)
 		return needs, gateVerdict{}
 	}
-	if isPipelineTool(tool) {
+	if isPipelineTool(tool) || gate.IsImportTool(tool) {
 		return needs, gateVerdict{}
 	}
 	if hit, why := severeNeedsApproval(preview); hit {

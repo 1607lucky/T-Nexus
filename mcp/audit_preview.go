@@ -163,6 +163,22 @@ func (s *Service) PreviewAuditEntry(tool, server, paramsJSON string) *AuditPrevi
 		out.Kind = "text"
 		out.Label = "列出表"
 		out.Text = auditStr(m, "schema")
+	case tool == "import_servers":
+		out.Kind = "text"
+		out.Label = "导入服务器清单"
+		out.Text = formatImportServersAudit(m["servers"])
+		appendAuditField(&out.Meta, "数量", fmt.Sprintf("%d 台", sliceLen(m["servers"])))
+		appendAuditField(&out.Meta, "冲突策略", auditStr(m, "on_conflict"))
+		appendAuditField(&out.Meta, "目的 intent", auditStr(m, "intent"))
+		out.Note = "密码与私钥口令已脱敏且加密落盘；AI 导入不接受策略与 sudo 提权字段"
+	case tool == "import_databases":
+		out.Kind = "text"
+		out.Label = "导入数据库清单"
+		out.Text = formatImportDatabasesAudit(m["databases"])
+		appendAuditField(&out.Meta, "数量", fmt.Sprintf("%d 个", sliceLen(m["databases"])))
+		appendAuditField(&out.Meta, "冲突策略", auditStr(m, "on_conflict"))
+		appendAuditField(&out.Meta, "目的 intent", auditStr(m, "intent"))
+		out.Note = "密码已脱敏且加密落盘；AI 导入不接受策略与 SQL/Redis 权限提权字段"
 	case tool == "save_credential":
 		out.Kind = "json"
 		out.Label = "凭据变更"
@@ -288,4 +304,71 @@ func sliceLen(v any) int {
 		return len(arr)
 	}
 	return 0
+}
+
+func formatImportServersAudit(v any) string {
+	arr, ok := v.([]any)
+	if !ok || len(arr) == 0 {
+		return ""
+	}
+	lines := make([]string, 0, len(arr))
+	for _, raw := range arr {
+		item, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		alias := auditStr(item, "alias")
+		user := auditStr(item, "user")
+		host := auditStr(item, "host")
+		port := auditStr(item, "port")
+		if port == "" || port == "0" {
+			port = "22"
+		}
+		line := fmt.Sprintf("%s  %s@%s:%s", alias, user, host, port)
+		if kf := auditStr(item, "key_file"); kf != "" {
+			line += "  key=" + kf
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
+}
+
+func formatImportDatabasesAudit(v any) string {
+	arr, ok := v.([]any)
+	if !ok || len(arr) == 0 {
+		return ""
+	}
+	lines := make([]string, 0, len(arr))
+	for _, raw := range arr {
+		item, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		alias := auditStr(item, "alias")
+		eng := auditStr(item, "engine")
+		host := auditStr(item, "host")
+		port := auditStr(item, "port")
+		user := auditStr(item, "user")
+		dbn := auditStr(item, "database")
+		if strings.EqualFold(eng, "sqlite") || strings.EqualFold(eng, "sqlite3") {
+			target := dbn
+			if target == "" {
+				target = host
+			}
+			lines = append(lines, fmt.Sprintf("%s  sqlite  %s", alias, target))
+			continue
+		}
+		ep := host
+		if port != "" && port != "0" {
+			ep += ":" + port
+		}
+		if dbn != "" {
+			ep += "/" + dbn
+		}
+		if user != "" {
+			ep = user + "@" + ep
+		}
+		lines = append(lines, fmt.Sprintf("%s  %s  %s", alias, eng, ep))
+	}
+	return strings.Join(lines, "\n")
 }

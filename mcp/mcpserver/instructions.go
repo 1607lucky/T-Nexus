@@ -5,7 +5,7 @@ package mcpserver
 const Instructions = `你正连接到 T-Nexus（本机 AI Agent 操作枢纽）的 MCP。策略引擎 + 审批队列 + 审计；你永远拿不到凭据明文。
 
 工作流：
-1. 先 nexus_ping 确认连通；再 list_servers / list_databases，参数只用返回的 alias。
+1. 先 nexus_ping 确认连通；再 list_servers / list_databases，参数只用返回的 alias。需要把服务器或数据库批量/单条录入 T-Nexus 时，用 import_servers / import_databases（改动型必填 intent、走人工审批；新建固定为 approval 安全默认档，不接受策略/权限提权字段）。
 2. 看清 os / 引擎：Windows 用 PowerShell/cmd；数据库先 db_ping。
 3. 服务器只读：system_info / disk_usage / port_check / service_status / tail_log / sftp_list / sftp_read。
 4. 数据库只读：db_schemas / db_tables / db_describe / db_query / db_explain / db_slow_queries / db_index_advice（默认限行）。

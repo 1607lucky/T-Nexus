@@ -387,6 +387,7 @@ func (s *Service) registerTools() {
 
 	s.registerPipelineTools()
 	s.registerS3Tools()
+	s.registerImportTools()
 }
 
 func (s *Service) listServers(ctx context.Context, a ListServersArgs) (any, error) {

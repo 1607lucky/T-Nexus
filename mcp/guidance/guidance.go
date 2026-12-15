@@ -78,6 +78,7 @@ func Markdown() string {
 	b.WriteString("- 远程运维 / SSH / 数据库 / 查日志：**一律走 T-Nexus MCP 工具**，不要裸调系统 `ssh` / `scp` / 直连数据库客户端。\n")
 	b.WriteString("- 开始前先 `nexus_ping` 确认连通。\n")
 	b.WriteString("- **资源一律现场查，不要凭记忆或猜测**：服务器用 `list_servers`、数据库用 `list_databases`、流水线用 `list_pipelines`；`server` / `db` 等参数只用这些工具返回的 **alias**。\n")
+	b.WriteString("- **导入服务器与数据库**：需要把服务器或数据库录入 T-Nexus 时，用 `import_servers` / `import_databases`（支持单条与批量、支持 `password_from_vault` 引用凭据库，必填 `intent` 并经人工审批）。新建默认 `approval` 且不授予 `sudo` / 数据库写权限；策略档位与细粒度权限只能由人在 T-Nexus 界面调整。\n")
 	b.WriteString("- 只有当前 token 被授权的资源才会出现在列表里；列表为空说明没有权限，不要尝试猜别名绕过。\n")
 	b.WriteString("- 看清 `os` 与数据库引擎再选命令：Windows 用 PowerShell/cmd，SQL 方言按 `db_schemas` / `db_describe` 给出的信息来。\n")
 	b.WriteString("- 凭据明文你永远拿不到；输出里的 `[REDACTED:…]` 是脱敏占位，不要当密码用、不要反复重生成。\n")

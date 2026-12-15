@@ -57,6 +57,8 @@ var ToolKinds = map[string]string{
 	"sftp_upload":              KindMutating,
 	"save_credential":          KindMutating,
 	"delete_installed_service": KindMutating,
+	"import_servers":           KindMutating,
+	"import_databases":         KindMutating,
 	"write_from_vault":         KindMutating,
 	"install_with_secret":      KindMutating,
 	"db_exec":                  KindMutating,
