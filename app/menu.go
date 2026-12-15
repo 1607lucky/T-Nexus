@@ -8,26 +8,29 @@ import (
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-// ApplicationMenu 应用菜单。退出项走确认后真正退出，不走「关闭按钮 → 最小化」。
+// ApplicationMenu 应用菜单。
+// 仅 macOS 挂载原生系统菜单栏（位于屏幕顶部，且提供 EditMenu / Cmd+Q 退出确认）；
+// Windows / Linux 不挂原生顶部菜单栏（Win32 原生菜单栏在窗口内强制呈浅色白条），
+// 退出快捷键（Ctrl+Q）与退出入口由前端全局监听、命令面板及设置页提供。
 func (a *App) ApplicationMenu() *menu.Menu {
-	m := menu.NewMenu()
-	if runtime.GOOS == "darwin" {
-		appMenu := m.AddSubmenu(ProductName)
-		appMenu.AddText("关于 "+ProductName, nil, func(_ *menu.CallbackData) {
-			a.showAbout()
-		})
-		appMenu.AddSeparator()
-		appMenu.AddText("退出 "+ProductName, keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
-			a.requestMenuQuit()
-		})
-		m.Append(menu.EditMenu())
-		m.Append(menu.WindowMenu())
-		return m
+	return a.applicationMenuForOS(runtime.GOOS)
+}
+
+func (a *App) applicationMenuForOS(goos string) *menu.Menu {
+	if goos != "darwin" {
+		return nil
 	}
-	file := m.AddSubmenu("文件")
-	file.AddText("退出", keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
+	m := menu.NewMenu()
+	appMenu := m.AddSubmenu(ProductName)
+	appMenu.AddText("关于 "+ProductName, nil, func(_ *menu.CallbackData) {
+		a.showAbout()
+	})
+	appMenu.AddSeparator()
+	appMenu.AddText("退出 "+ProductName, keys.CmdOrCtrl("q"), func(_ *menu.CallbackData) {
 		a.requestMenuQuit()
 	})
+	m.Append(menu.EditMenu())
+	m.Append(menu.WindowMenu())
 	return m
 }
 

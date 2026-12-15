@@ -348,6 +348,7 @@ func (s *Service) CommandPaletteItems() []CommandPaletteItem {
 		{ID: "view-backup", Kind: "view", Label: "备份", View: "backup"},
 		{ID: "view-appearance", Kind: "view", Label: "外观与升级", View: "appearance"},
 		{ID: "action-backup", Kind: "action", Label: "导出加密配置备份", Hint: "打开备份页导出", View: "backup"},
+		{ID: "action-quit", Kind: "action", Label: "退出应用", Hint: "确认后退出"},
 	}
 	for _, p := range s.ListPipelines() {
 		out = append(out, CommandPaletteItem{

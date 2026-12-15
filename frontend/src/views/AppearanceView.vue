@@ -43,6 +43,7 @@
       <SettingsWindowSection
         :close-action="machine.appSettings.closeAction"
         @change="onCloseActionChange"
+        @quit="emit('request-quit')"
       />
 
       <SettingSection id="settings-update" title="应用升级">
@@ -97,6 +98,7 @@ import SettingSection from '../components/settings/SettingSection.vue'
 // 外观 / 凭据库 / 窗口与自启 / 升级 各自一个 composable 管状态，一个组件管排版。
 // 页面剩下的只有「页头分组跳转」和「切页时统一刷新」两件事。
 const props = defineProps({ active: { type: Boolean, default: false } })
+const emit = defineEmits(['request-quit'])
 
 const scrollRef = ref(null)
 const settingsJump = [

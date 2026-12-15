@@ -59,6 +59,7 @@
             v-if="visited.appearance"
             v-show="activeView === 'appearance'"
             :active="activeView === 'appearance'"
+            @request-quit="handleConfirmQuit"
           />
           <WebConsoleView
             v-if="visited.web"
@@ -105,6 +106,7 @@ const WebConsoleView = defineAsyncComponent(() => import('./views/WebConsoleView
 const BackupView = defineAsyncComponent(() => import('./views/BackupView.vue'))
 import VaultUnlockOverlay from './components/VaultUnlockOverlay.vue'
 import { useTheme } from './composables/useTheme'
+import { isQuitShortcut } from './utils/quitShortcut'
 import { EventsOn, WindowShow, WindowUnminimise } from '../wailsjs/runtime/runtime'
 import { ElMessageBox, ElNotification } from 'element-plus'
 import * as App from '@/api/app'
@@ -171,6 +173,10 @@ const onPaletteNavigate = async (target) => {
 }
 
 const onPaletteAction = async (it) => {
+  if (it?.id === 'action-quit') {
+    handleConfirmQuit()
+    return
+  }
   if (it?.id === 'action-backup') {
     go('backup')
     await new Promise((r) => setTimeout(r, 40))
@@ -237,6 +243,12 @@ const handleConfirmQuit = async () => {
   } finally {
     quitConfirmOpen = false
   }
+}
+
+const onGlobalKeydown = (e) => {
+  if (!isQuitShortcut(e)) return
+  e.preventDefault()
+  handleConfirmQuit()
 }
 
 const refreshPending = async () => {
@@ -342,10 +354,12 @@ onMounted(async () => {
   offConfirmQuit = EventsOn('app:confirm-quit', handleConfirmQuit)
   offUpdateAvailable = EventsOn('update:available', onUpdateAvailable)
   offSessionStale = EventsOn('mcp:session-stale', onSessionStale)
+  window.addEventListener('keydown', onGlobalKeydown)
 })
 
 onUnmounted(() => {
   window.clearInterval(statusTimer)
+  window.removeEventListener('keydown', onGlobalKeydown)
   offTheme?.()
   offQueued?.()
   offQueuedCompat?.()
