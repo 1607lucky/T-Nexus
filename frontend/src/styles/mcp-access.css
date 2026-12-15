@@ -155,6 +155,115 @@
 .mcp-page .status-dot.warn { background: var(--danger); }
 .mcp-page .status-dot.ok { background: var(--accent); }
 
+/* ---- 通用接入（其它编辑器 / 客户端） ---- */
+.mcp-page .manual-access-card { margin-top: 12px; }
+.mcp-page .manual-head { align-items: flex-start; margin-bottom: 12px; }
+.mcp-page .manual-token-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mcp-page .manual-name-input { width: 230px; max-width: 100%; }
+.mcp-page .manual-token-note { margin: 8px 0 0; }
+.mcp-page .manual-warn-note { margin: 6px 0 0; color: var(--warning); }
+.mcp-page .manual-sub-tabs { margin-top: 12px; }
+.mcp-page .manual-sub-tabs .el-tabs__header { margin: 0 0 12px; }
+
+.mcp-page .manual-form-groups { display: flex; flex-direction: column; gap: 12px; }
+.mcp-page .manual-form-group {
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  background: var(--surface);
+}
+.mcp-page .manual-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.mcp-page .manual-group-head strong { font-size: 13px; color: var(--fg); }
+.mcp-page .manual-field-list { display: flex; flex-direction: column; gap: 8px; }
+.mcp-page .manual-field-row {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+.mcp-page .manual-field-label { font-size: 12px; color: var(--app-text-muted); }
+.mcp-page .manual-field-val {
+  display: block;
+  padding: 6px 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mcp-page .manual-field-val.placeholder { color: var(--app-text-muted); }
+
+.mcp-page .manual-dialect-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.mcp-page .manual-prompt-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.mcp-page .manual-prompt-toolbar .manual-dialect-bar { margin-bottom: 0; }
+.mcp-page .manual-protect-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--fg-2);
+  cursor: pointer;
+  user-select: none;
+}
+.mcp-page .manual-dialect-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  color: var(--app-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+.mcp-page .manual-dialect-btn:hover { color: var(--fg); border-color: var(--border-strong); }
+.mcp-page .manual-dialect-btn:active { transform: scale(0.98); }
+.mcp-page .manual-dialect-btn.active {
+  color: var(--accent);
+  border-color: color-mix(in oklch, var(--accent) 40%, var(--hairline));
+  background: color-mix(in oklch, var(--accent) 12%, transparent);
+  font-weight: 600;
+}
+.mcp-page .manual-prompt-pre { max-height: 260px; }
+.mcp-page .manual-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
 /* ---- 工具目录 ---- */
 .mcp-page .tool-cell { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .mcp-page .tool-title { font-size: 11px; color: var(--app-text-muted); }
@@ -179,6 +288,8 @@
 
 @media (max-width: 900px) {
   .mcp-page .client-grid { grid-template-columns: 1fr; }
+  .mcp-page .manual-field-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .mcp-page .manual-field-label { grid-column: 1 / -1; }
   .mcp-page .head-row { flex-direction: column; }
   .mcp-page .head-status { justify-content: flex-start; }
   .mcp-page .setting-desc { max-width: 100%; }

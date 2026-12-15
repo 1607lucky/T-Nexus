@@ -60,7 +60,18 @@
             @uninstall="uninstallClient"
             @guidance="onGuidance"
           />
-          <McpSnippetPanel :tabs="tabs" @copy="copy" />
+          <McpSnippetPanel
+            :snippets="snippets"
+            :token="manualToken"
+            :token-name="manualTokenName"
+            :issuing="manualIssuing"
+            :online="!!status.online"
+            @update:token-name="(v) => (manualTokenName = v)"
+            @issue-token="issueManualToken"
+            @one-click-prompt="oneClickCopyPrompt"
+            @clear-token="clearManualToken"
+            @copy="copy"
+          />
         </el-tab-pane>
 
         <!-- Token：签发与用量 -->
@@ -146,6 +157,7 @@ const data = useMcpAccessData()
 const {
   status,
   settings,
+  snippets,
   tokens,
   usageToday,
   toolCatalog,
@@ -154,17 +166,19 @@ const {
   toolKeyword,
   toolKind,
   filteredTools,
-  tabs,
   refresh,
   saveSettings,
 } = data
 
-const actions = useMcpActions({ refresh, toolCatalog })
+const actions = useMcpActions({ refresh, toolCatalog, snippets })
 const {
   busy,
   diagLoading,
   plainOpen,
   plainToken,
+  manualToken,
+  manualTokenName,
+  manualIssuing,
   deniedOpen,
   deniedSaving,
   deniedKw,
@@ -178,6 +192,9 @@ const {
   uninstallClient,
   onGuidance,
   issueToken,
+  issueManualToken,
+  oneClickCopyPrompt,
+  clearManualToken,
   revoke,
   openDeniedTools,
   saveDeniedTools,

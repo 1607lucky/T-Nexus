@@ -2,6 +2,7 @@ import { computed, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { friendlyError } from '../utils/errorMessage'
 import { buildSettingsPayload, filterDeniedTools, filterTools, snippetTabs, MCP_SETTINGS_DEFAULTS } from '../utils/mcpCatalog'
+import { buildAISelfConfigPrompt, resolveManualSource } from '../utils/mcpManualAccess'
 import * as App from '@/api/app'
 
 /**
@@ -15,7 +16,7 @@ import * as App from '@/api/app'
 export function useMcpAccessData() {
   const status = ref({})
   const settings = reactive({ ...MCP_SETTINGS_DEFAULTS })
-  const snippets = ref({ httpJson: '', stdioJson: '', claudeJson: '' })
+  const snippets = ref({ httpJson: '', stdioJson: '', claudeJson: '', httpUrl: '', httpAuth: '', execPath: '', httpPort: 0 })
   const tokens = ref([])
   const usageToday = ref({})
   const toolCatalog = ref([])
@@ -96,13 +97,18 @@ export function useMcpAccessData() {
  * @param {{refresh: Function, toolCatalog: import('vue').Ref<Array<object>>}} deps 数据面依赖
  * @returns {object} 动作与对话框状态
  */
-export function useMcpActions({ refresh, toolCatalog }) {
+export function useMcpActions({ refresh, toolCatalog, snippets }) {
   const busy = ref('')
   const diagLoading = ref(false)
 
   // 明文令牌：只在签发后展示一次
   const plainOpen = ref(false)
   const plainToken = ref('')
+
+  // 通用接入（其它编辑器/客户端）内存明文令牌：不落本地存储，可一键填充全部格式
+  const manualToken = ref('')
+  const manualTokenName = ref('')
+  const manualIssuing = ref(false)
 
   // 工具级禁用
   const deniedOpen = ref(false)
@@ -215,6 +221,66 @@ export function useMcpActions({ refresh, toolCatalog }) {
     }
   }
 
+  /** 为通用接入面板签发专属令牌并立即填充全部格式 */
+  async function issueManualToken({ silent = false } = {}) {
+    manualIssuing.value = true
+    try {
+      const name = String(manualTokenName.value || '').trim() || '自定义客户端'
+      const issued = await App.IssueMCPToken({ name, client: 'manual', cidrs: ['127.0.0.1/32'] })
+      if (issued?.token) {
+        manualToken.value = issued.token
+      }
+      await refresh()
+      if (!silent) ElMessage.success('已生成专属令牌（界面已打码展示，复制时自动填入真实值）')
+      return issued?.token || ''
+    } catch (e) {
+      ElMessage.error(friendlyError(e, '生成令牌失败'))
+      return ''
+    } finally {
+      manualIssuing.value = false
+    }
+  }
+
+  /**
+   * 一键接入提示词：若尚未生成专属令牌则自动签发，随后直接复制提示词到剪贴板。
+   * 默认带入真实令牌（界面预览保持打码，提示词禁止助手回显明文）；
+   * 当 placeholderOnly=true 时改用 <TNEXUS_TOKEN> 占位符。
+   * @param {{transport?: 'http'|'stdio', placeholderOnly?: boolean}} opts
+   */
+  async function oneClickCopyPrompt({ transport = 'http', placeholderOnly = false } = {}) {
+    let freshlyIssued = false
+    if (!manualToken.value) {
+      const issued = await issueManualToken({ silent: true })
+      if (!issued) return
+      freshlyIssued = true
+    }
+    const src = resolveManualSource(snippets?.value, manualToken.value)
+    const text = buildAISelfConfigPrompt(src, transport, { placeholderOnly })
+    try {
+      await navigator.clipboard.writeText(text)
+      if (placeholderOnly) {
+        ElMessage.success(
+          freshlyIssued
+            ? '已生成专属令牌并复制占位符提示词，助手写完配置后再点「复制专属令牌」替换'
+            : '已复制占位符提示词，助手写完配置后再点「复制专属令牌」替换',
+        )
+      } else {
+        ElMessage.success(
+          freshlyIssued
+            ? '已生成专属令牌并复制接入提示词（已带入令牌，界面保持打码）'
+            : '已复制接入提示词（已带入令牌，界面保持打码）',
+        )
+      }
+    } catch {
+      ElMessage.warning('复制失败，请手动选择提示词文本')
+    }
+  }
+
+  /** 清空通用接入面板中的明文令牌 */
+  function clearManualToken() {
+    manualToken.value = ''
+  }
+
   /**
    * 撤销令牌
    * @param {string} id 令牌 id
@@ -285,6 +351,9 @@ export function useMcpActions({ refresh, toolCatalog }) {
     diagLoading,
     plainOpen,
     plainToken,
+    manualToken,
+    manualTokenName,
+    manualIssuing,
     deniedOpen,
     deniedSaving,
     deniedKw,
@@ -299,6 +368,9 @@ export function useMcpActions({ refresh, toolCatalog }) {
     uninstallClient,
     onGuidance,
     issueToken,
+    issueManualToken,
+    oneClickCopyPrompt,
+    clearManualToken,
     revoke,
     openDeniedTools,
     saveDeniedTools,

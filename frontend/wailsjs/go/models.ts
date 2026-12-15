@@ -974,6 +974,8 @@ export namespace mcp {
 	    claudeJson: string;
 	    httpUrl: string;
 	    httpAuth: string;
+	    execPath: string;
+	    httpPort: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new ClientSnippet(source);
@@ -986,6 +988,8 @@ export namespace mcp {
 	        this.claudeJson = source["claudeJson"];
 	        this.httpUrl = source["httpUrl"];
 	        this.httpAuth = source["httpAuth"];
+	        this.execPath = source["execPath"];
+	        this.httpPort = source["httpPort"];
 	    }
 	}
 	export class CommandPaletteItem {

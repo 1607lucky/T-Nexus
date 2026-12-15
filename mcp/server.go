@@ -48,6 +48,8 @@ type ClientSnippet struct {
 	ClaudeJSON string `json:"claudeJson"`
 	HTTPURL    string `json:"httpUrl"`
 	HTTPAuth   string `json:"httpAuth"`
+	ExecPath   string `json:"execPath"`
+	HTTPPort   int    `json:"httpPort"`
 }
 
 // Service T-Nexus MCP 服务
@@ -741,6 +743,8 @@ func (s *Service) Snippets() ClientSnippet {
 		ClaudeJSON: string(cb),
 		HTTPURL:    s.httpURL(),
 		HTTPAuth:   "Authorization: Bearer " + placeholder,
+		ExecPath:   exe,
+		HTTPPort:   s.settings.HTTPPort,
 	}
 }
 
