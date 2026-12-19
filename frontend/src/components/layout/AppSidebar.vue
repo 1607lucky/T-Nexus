@@ -37,7 +37,7 @@
           class="sb-item"
           :class="{ active: activeView === item.id }"
           :data-label="item.label"
-          :title="expanded ? undefined : item.label"
+          :title="expanded ? shortcutTip(item) : shortcutTip(item, true)"
           :aria-label="item.label"
           :aria-current="activeView === item.id ? 'page' : undefined"
           @click="$emit('change-view', item.id)"
@@ -98,6 +98,22 @@
 import { computed, ref } from 'vue'
 import BrandMark from '../ui/BrandMark.vue'
 import { useTheme } from '../../composables/useTheme'
+import { isMacPlatform } from '../../utils/platform'
+
+const SHORTCUT_NUM = {
+  overview: '1',
+  approvals: '2',
+  ai: '3',
+  pipelines: '4',
+  servers: '5',
+  databases: '6',
+}
+const modSymbol = isMacPlatform() ? '⌘' : 'Ctrl+'
+function shortcutTip(item, includeLabel = false) {
+  const n = SHORTCUT_NUM[item.id]
+  if (includeLabel) return n ? `${item.label} (${modSymbol}${n})` : item.label
+  return n ? `${modSymbol}${n}` : undefined
+}
 
 const props = defineProps({
   activeView: { type: String, default: 'overview' },
@@ -220,13 +236,13 @@ try {
   // 兼容上一版「固定侧栏」的存储键
   const saved = localStorage.getItem('tn-sidebar-expanded') ?? localStorage.getItem('tn-sidebar-pinned')
   expanded.value = saved === '1'
-} catch (_) {}
+} catch (_) { /* ignore */ }
 
 function toggleExpanded() {
   expanded.value = !expanded.value
   try {
     localStorage.setItem('tn-sidebar-expanded', expanded.value ? '1' : '0')
-  } catch (_) {}
+  } catch (_) { /* ignore */ }
 }
 
 function toggleTheme() {

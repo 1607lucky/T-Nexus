@@ -9,6 +9,7 @@ export const TASK_TYPE_HTTP = 'http'
 export const TASK_TYPE_S3_UPLOAD = 's3_upload'
 export const TASK_TYPE_S3_DOWNLOAD = 's3_download'
 export const TASK_TYPE_APPROVE = 'approve'
+export const TASK_TYPE_DB = 'db'
 
 /** 任务类型元数据：节点配色、默认名称、字段提示都从这里取 */
 export const TASK_TYPES = [
@@ -18,7 +19,7 @@ export const TASK_TYPES = [
     short: '本机',
     icon: 'Monitor',
     defaultName: '本机任务',
-    hint: '在 T-Nexus 所在机器执行 Shell（Windows 为 cmd）脚本，适合构建、打包、清理本地目录。',
+    hint: '在本机执行默认终端脚本，适合构建、打包、清理本地目录。',
   },
   {
     value: TASK_TYPE_SSH,
@@ -84,6 +85,14 @@ export const TASK_TYPES = [
     defaultName: '人工确认',
     hint: '运行到此暂停，等人在界面点「继续」才进入后续阶段。建议单独放在一个顺序阶段。',
   },
+  {
+    value: TASK_TYPE_DB,
+    label: '数据库脚本',
+    short: 'DB',
+    icon: 'Coin',
+    defaultName: '数据库任务',
+    hint: '在已登记的数据库上执行 SQL 或 Redis 命令（同样经过致命语句黑名单校验）。',
+  },
 ]
 
 /** 合法任务类型；未知值回落到本机脚本 */
@@ -110,6 +119,11 @@ export function isS3Task(type) {
   return type === TASK_TYPE_S3_UPLOAD || type === TASK_TYPE_S3_DOWNLOAD
 }
 
+/** 是否数据库任务 */
+export function isDBTask(type) {
+  return type === TASK_TYPE_DB
+}
+
 /** 变量名规则：与后端 pipelineVarKeyRe 一致 */
 export const VAR_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 
@@ -133,6 +147,7 @@ export function emptyTask(type = TASK_TYPE_SHELL) {
     name: meta.defaultName,
     type: meta.value,
     server: '',
+    database: '',
     s3: '',
     script: '',
     workdir: '',
@@ -215,6 +230,7 @@ export function toEditorModel(p) {
         name: t.name || '',
         type: normalizeTaskType(t.type),
         server: t.server || '',
+        database: t.database || '',
         s3: t.s3 || '',
         script: t.script || '',
         workdir: t.workdir || '',
@@ -373,6 +389,12 @@ export function toSavePayload(model) {
           base.localPath = (t.localPath || '').trim()
           base.remotePath = (t.remotePath || '').trim()
         }
+        if (isDBTask(type)) {
+          base.database = (t.database || '').trim()
+          base.script = t.script || ''
+          const ov = (t.outputVar || '').trim()
+          if (ov && definedKeys.has(ov)) base.outputVar = ov
+        }
         if (isCommandTask(type)) {
           base.script = t.script || ''
           base.workdir = (t.workdir || '').trim()
@@ -444,7 +466,7 @@ export function formatDuration(ms) {
 }
 
 /** 复制阶段：任务保留配置，节点 key 全部重新生成；envRows 需深拷贝，否则副本与原件共享数组 */
-export function cloneStage(stage, index = 0) {
+export function cloneStage(stage, _index = 0) {
   return {
     key: uid('s'),
     name: `${stage?.name || '阶段'} 副本`,

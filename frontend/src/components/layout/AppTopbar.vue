@@ -1,6 +1,6 @@
 <template>
   <header class="app-topbar">
-    <!-- macOS 红绿灯右侧保持纯空白：仅作为窗口拖拽区，不放任何元素 -->
+    <!-- 红绿灯右侧保持纯空白：仅作为窗口拖拽区 -->
     <div class="tb-spacer" />
 
     <button
@@ -47,18 +47,23 @@ const shortUrl = computed(() => {
   color: var(--muted);
   font-size: var(--fs-sm);
   white-space: nowrap;
-  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    background var(--dur-fast) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
 }
 .tb-status:hover { border-color: var(--border-strong); color: var(--fg-2); }
+.tb-status:active { transform: scale(0.98); }
 .tb-status.on {
-  border-color: color-mix(in oklch, var(--accent) 30%, transparent);
-  background: color-mix(in oklch, var(--accent) 10%, transparent);
-  color: var(--accent);
+  border-color: color-mix(in oklch, var(--success) 32%, transparent);
+  background: color-mix(in oklch, var(--success) 10%, transparent);
+  color: var(--success);
 }
 .tb-status-url {
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: color-mix(in oklch, var(--accent) 72%, var(--muted));
+  font-size: 11px;
+  color: color-mix(in oklch, var(--success) 75%, var(--muted));
   max-width: 160px;
   overflow: hidden;
   text-overflow: ellipsis;

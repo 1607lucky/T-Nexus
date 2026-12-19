@@ -11,71 +11,80 @@
     />
 
     <div class="page-scroll">
-      <OverviewAlerts :rows="alertRows" @navigate="go" />
+      <div class="ov-bento-shell">
+        <OverviewAlerts :rows="alertRows" @navigate="go" />
 
-      <OverviewSetupCard :show="showSetup" :steps="setupSteps" @dismiss="dismissSetup" @navigate="go" />
+        <OverviewSetupCard :show="showSetup" :steps="setupSteps" @dismiss="dismissSetup" @navigate="go" />
 
-      <OverviewUrgentBar :urgent="urgentApproval" @open="openApproval" @navigate="go" />
+        <OverviewUrgentBar :urgent="urgentApproval" @open="openApproval" @navigate="go" />
 
-      <section class="app-card ov-today">
-        <div class="section-head">
-          <div>
-            <h3 class="block-label">今日动作</h3>
-            <p class="section-hint">{{ digest.date || '今天' }} · 先看待办，再扫结果</p>
+        <!-- 首屏 Bento 主区：今日动作 + KPI 居左，近 7 日趋势居右 -->
+        <div class="ov-cols ov-cols--bento-lead">
+          <div class="ov-bento-stack">
+            <section class="app-card ov-today">
+              <div class="section-head">
+                <div>
+                  <h3 class="block-label">今日动作</h3>
+                  <p class="section-hint">{{ digest.date || '今天' }} · 先看待办，再扫结果</p>
+                </div>
+              </div>
+              <OverviewTodayGrid :digest="digest" :focus-duty="focusDuty" @navigate="go" />
+            </section>
+
+            <OverviewKpis
+              v-if="!focusDuty"
+              :status="status"
+              :pending-count="approvals.length"
+              :usage-total="usageSummary.total"
+              :usage-sources="usageSummary.sources"
+              :denied="Number(stats.denied) || 0"
+              :denied-pct="deniedPct"
+              :avg="avgText"
+              :pending="loading && !loaded"
+              @navigate="go"
+            />
+          </div>
+
+          <OverviewTrendCard
+            :trend="trend"
+            :metrics="metrics"
+            :status="status"
+            :online="online"
+            :focus-duty="focusDuty"
+            @navigate="go"
+            @copy-endpoint="copyEndpoint"
+          />
+        </div>
+
+        <div class="ov-cols ov-cols--even">
+          <OverviewRecentRuns :runs="runs" @navigate="go" @open-run="openRun" />
+          <OverviewApprovalCard
+            :rows="approvalRows"
+            :timed-out="timedOut"
+            :total="approvals.length"
+            @open="openApproval"
+            @clear-timed-out="clearTimedOut"
+          />
+        </div>
+
+        <!-- 次级态势 Bento：治理分析居左，资产与配置变更堆叠居右 -->
+        <div class="ov-cols ov-cols--bento">
+          <OverviewGovernance
+            :metrics="metrics"
+            :top-tools="topTools"
+            :top-reasons="topReasons"
+            :headline="govHeadline"
+            :compact="focusDuty"
+            @navigate="go"
+          />
+          <div class="ov-bento-stack">
+            <OverviewAssets v-if="!focusDuty" :counts="assetCounts" @navigate="go" />
+            <OverviewConfigChanges :rows="configChanges" />
           </div>
         </div>
-        <OverviewTodayGrid :digest="digest" :focus-duty="focusDuty" @navigate="go" />
-      </section>
 
-      <!-- 有待审时收起重复 KPI，把注意力留给紧急条与今日动作 -->
-      <OverviewKpis
-        v-if="!focusDuty"
-        :status="status"
-        :pending-count="approvals.length"
-        :usage-total="usageSummary.total"
-        :usage-sources="usageSummary.sources"
-        :denied="Number(stats.denied) || 0"
-        :denied-pct="deniedPct"
-        :avg="avgText"
-        :pending="loading && !loaded"
-        @navigate="go"
-      />
-
-      <OverviewAssets v-if="!focusDuty" :counts="assetCounts" @navigate="go" />
-
-      <OverviewGovernance
-        :metrics="metrics"
-        :top-tools="topTools"
-        :top-reasons="topReasons"
-        :headline="govHeadline"
-        :compact="focusDuty"
-        @navigate="go"
-      />
-
-      <OverviewTrendCard
-        :trend="trend"
-        :metrics="metrics"
-        :status="status"
-        :online="online"
-        :focus-duty="focusDuty"
-        @navigate="go"
-        @copy-endpoint="copyEndpoint"
-      />
-
-      <div class="ov-cols ov-cols--even">
-        <OverviewRecentRuns :runs="runs" @navigate="go" @open-run="openRun" />
-        <OverviewApprovalCard
-          :rows="approvalRows"
-          :timed-out="timedOut"
-          :total="approvals.length"
-          @open="openApproval"
-          @clear-timed-out="clearTimedOut"
-        />
+        <OverviewAuditCard :rows="auditRows" @navigate="go" @open="openAudit" />
       </div>
-
-      <OverviewConfigChanges :rows="configChanges" />
-
-      <OverviewAuditCard :rows="auditRows" @navigate="go" @open="openAudit" />
     </div>
   </div>
 </template>

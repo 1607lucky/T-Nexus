@@ -97,6 +97,37 @@ func (s *Service) StartPipelineRun(ctx context.Context, p Pipeline, actor, trigg
 // StartPipelineRunWithVars 用本次运行的临时变量覆盖启动运行。
 // overrides 只覆盖定义里已存在的变量，不写回流水线定义；值可能含凭据，不落运行历史。
 func (s *Service) StartPipelineRunWithVars(ctx context.Context, p Pipeline, actor, trigger string, overrides map[string]string) (PipelineRun, error) {
+	return s.StartPipelineRunFromStage(ctx, p, actor, trigger, overrides, 0)
+}
+
+// ResumePipelineRun 从上次失败/取消运行的第一个失败阶段续跑。
+func (s *Service) ResumePipelineRun(ctx context.Context, runID, actor string) (PipelineRun, error) {
+	prev, err := s.GetPipelineRun(strings.TrimSpace(runID))
+	if err != nil {
+		return PipelineRun{}, err
+	}
+	if prev.Status != RunStatusFailed && prev.Status != RunStatusCancelled {
+		return PipelineRun{}, wrapErr("[denied]", "仅支持从失败或已取消的运行记录续跑")
+	}
+	p, err := s.PipelineByID(prev.PipelineID)
+	if err != nil {
+		return PipelineRun{}, err
+	}
+	startStage := 0
+	for i, st := range prev.Stages {
+		if st.Status == RunStatusFailed || st.Status == RunStatusCancelled || st.Status == RunStatusPending {
+			startStage = i
+			break
+		}
+	}
+	if startStage >= len(p.Stages) {
+		startStage = 0
+	}
+	return s.StartPipelineRunFromStage(ctx, p, actor, "resume", nil, startStage)
+}
+
+// StartPipelineRunFromStage 从指定阶段下标启动运行（早于 startStage 的阶段自动标记 skipped）。
+func (s *Service) StartPipelineRunFromStage(ctx context.Context, p Pipeline, actor, trigger string, overrides map[string]string, startStage int) (PipelineRun, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -122,7 +153,22 @@ func (s *Service) StartPipelineRunWithVars(ctx context.Context, p Pipeline, acto
 	if trigger == "mcp" && !p.AllowAIRun {
 		return PipelineRun{}, wrapErr("[denied]", "该流水线未开启「允许 AI 运行」，请人在界面运行或先在流水线配置里开启")
 	}
+	if startStage < 0 || startStage >= len(p.Stages) {
+		startStage = 0
+	}
 	run := pipeline.BuildRunSkeleton(p, "run-"+uuid.NewString(), actor, trigger, overridden)
+	if startStage > 0 {
+		now := time.Now().Format(time.RFC3339)
+		for i := 0; i < startStage && i < len(run.Stages); i++ {
+			run.Stages[i].Status = RunStatusSkipped
+			run.Stages[i].FinishedAt = now
+			for j := range run.Stages[i].Tasks {
+				run.Stages[i].Tasks[j].Status = RunStatusSkipped
+				run.Stages[i].Tasks[j].FinishedAt = now
+				run.Stages[i].Tasks[j].Output = "续跑跳过（沿用上次已通过阶段）"
+			}
+		}
+	}
 	s.ensurePipelineRunMaps()
 	// 保留调用方 Token 等上下文值，同时让运行脱离单次 MCP 调用生命周期
 	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -173,7 +219,7 @@ func (s *Service) StartPipelineRunWithVars(ctx context.Context, p Pipeline, acto
 				s.finishRun(run.ID, RunStatusFailed, "流水线执行异常，已记录崩溃日志")
 			}
 		}()
-		s.executePipeline(runCtx, run.ID, &p, trigger)
+		s.executePipelineFrom(runCtx, run.ID, &p, trigger, startStage)
 	}()
 	return snap, nil
 }

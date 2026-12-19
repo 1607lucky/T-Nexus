@@ -28,6 +28,7 @@ export function usePipelineList(deps = {}) {
   const recentRuns = ref([])
   const historyRuns = ref([])
   const servers = ref([])
+  const databases = ref([])
   const s3Storages = ref([])
 
   const keyword = ref('')
@@ -69,6 +70,7 @@ export function usePipelineList(deps = {}) {
     try {
       pipelines.value = (await App.ListPipelines()) || []
       servers.value = (await App.ListServers()) || []
+      databases.value = (await App.ListDatabases()) || []
       s3Storages.value = (await App.ListS3Storages()) || []
     } catch (e) {
       ElMessage.error(friendlyError(e, '加载失败'))
@@ -298,6 +300,7 @@ export function usePipelineList(deps = {}) {
     recentRuns,
     historyRuns,
     servers,
+    databases,
     s3Storages,
     keyword,
     listTab,

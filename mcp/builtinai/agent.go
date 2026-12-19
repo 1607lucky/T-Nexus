@@ -29,6 +29,11 @@ type AgentHost interface {
 	DefaultSystemPrompt() string
 }
 
+// UsageHost 可选接口：累计会话 Token 用量
+type UsageHost interface {
+	AddSessionUsage(sessionID string, u TokenUsage, gen uint64)
+}
+
 // RunChat 流式多轮：模型 → 工具 → 再模型；工具轮次用尽则暂停
 func RunChat(ctx context.Context, host AgentHost, sessionID, apiKey string, st Settings, gen uint64) {
 	start := time.Now()
@@ -102,6 +107,11 @@ func RunChat(ctx context.Context, host AgentHost, sessionID, apiKey string, st S
 			OnReasoning: func(delta string) {
 				reasoningBuf.WriteString(delta)
 				emit(ChatEvent{Type: "reasoning", Reasoning: delta})
+			},
+			OnUsage: func(u TokenUsage) {
+				if uh, ok := host.(UsageHost); ok {
+					uh.AddSessionUsage(sessionID, u, gen)
+				}
 			},
 		})
 		if roundCancel != nil {

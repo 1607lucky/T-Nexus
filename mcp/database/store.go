@@ -23,6 +23,7 @@ type Record struct {
 	User          string   `yaml:"user" json:"user"`
 	DBName        string   `yaml:"database,omitempty" json:"database,omitempty"`
 	SSLMode       string   `yaml:"sslMode,omitempty" json:"sslMode,omitempty"`
+	SSHTunnel     string   `yaml:"sshTunnel,omitempty" json:"sshTunnel,omitempty"`
 	EncryptedPass string   `yaml:"encryptedPassword,omitempty" json:"-"`
 	AIPolicy      string   `yaml:"aiPolicy" json:"aiPolicy"`
 	AIAllowlist   []string `yaml:"aiAllowlist,omitempty" json:"aiAllowlist,omitempty"`

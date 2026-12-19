@@ -325,6 +325,20 @@ func (s *Service) SetPaused(sessionID, msg string, gen uint64) {
 	s.setBuiltinPaused(sessionID, msg, gen)
 }
 
+func (s *Service) AddSessionUsage(sessionID string, u builtinai.TokenUsage, gen uint64) {
+	s.builtinAI.Mu.Lock()
+	defer s.builtinAI.Mu.Unlock()
+	if s.builtinAI.Gens[sessionID] != gen {
+		return
+	}
+	if sess := s.builtinAI.Sessions[sessionID]; sess != nil {
+		sess.PromptTokens += u.PromptTokens
+		sess.CompletionTokens += u.CompletionTokens
+		sess.TotalTokens += u.TotalTokens
+		s.persistBuiltinAISessionsLocked()
+	}
+}
+
 func (s *Service) CallTool(ctx context.Context, sessionID string, gen uint64, name, argsJSON string) (result, approvalID string, err error) {
 	toolCtx := context.WithValue(ctx, ctxKeyBuiltinSession{}, sessionID)
 	toolCtx = context.WithValue(toolCtx, ctxKeyBuiltinGen{}, gen)

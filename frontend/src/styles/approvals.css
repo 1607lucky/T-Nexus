@@ -17,6 +17,32 @@
   padding: var(--app-space-panel-body);
 }
 
+/* 宽屏 Master-Detail 左右分栏：左队列 + 右详情常驻预览 */
+.approvals-page .approvals-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(380px, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+  max-width: var(--measure-wide);
+  margin: 0 auto;
+}
+.approvals-page .approvals-detail-pane {
+  position: sticky;
+  top: 0;
+  min-width: 0;
+}
+.approvals-page .approvals-detail-pane > .app-card {
+  margin-top: 0;
+}
+@media (max-width: 1180px) {
+  .approvals-page .approvals-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .approvals-page .approvals-detail-pane {
+    position: static;
+  }
+}
+
 /* ---- 信号芯片 ---- */
 .approvals-page .duty-bar {
   display: flex;
@@ -59,7 +85,7 @@
   flex-wrap: wrap;
 }
 .approvals-page .filter-note {
-  font-size: 11.5px;
+  font-size: var(--fs-micro);
   font-weight: 400;
   color: var(--app-text-muted);
 }
@@ -84,7 +110,11 @@
   border-color: color-mix(in oklch, var(--danger) 32%, transparent);
 }
 .approvals-page .badge.approved,
-.approvals-page .badge.auto { color: var(--accent); }
+.approvals-page .badge.auto {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: color-mix(in oklch, var(--success) 28%, transparent);
+}
 .approvals-page .badge.denied,
 .approvals-page .badge.blocked { color: var(--danger); }
 .approvals-page .remain {

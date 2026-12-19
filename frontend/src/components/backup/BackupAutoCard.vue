@@ -112,7 +112,17 @@
     <div v-if="autoFiles.length" class="bk-auto-list">
       <div v-for="f in autoFiles.slice(0, 5)" :key="f.path" class="bk-auto-row">
         <span class="bk-mono">{{ f.name }}</span>
-        <span class="bk-muted">{{ locationLabel(f.location) }} · {{ formatSize(f.size) }}</span>
+        <span class="bk-row-right">
+          <span class="bk-muted">{{ locationLabel(f.location) }} · {{ formatSize(f.size) }}</span>
+          <el-button
+            v-if="f.location === 's3'"
+            link
+            type="primary"
+            size="small"
+            :loading="restoringPath === f.path"
+            @click="emit('restore-s3', f)"
+          >恢复</el-button>
+        </span>
       </div>
     </div>
   </section>
@@ -128,6 +138,7 @@ defineProps({
   s3List: { type: Array, default: () => [] },
   autoFiles: { type: Array, default: () => [] },
   autoRunning: { type: Boolean, default: false },
+  restoringPath: { type: String, default: '' },
 })
-const emit = defineEmits(['set', 'pick-dir', 'go-s3', 'run-now'])
+const emit = defineEmits(['set', 'pick-dir', 'go-s3', 'run-now', 'restore-s3'])
 </script>

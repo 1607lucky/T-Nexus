@@ -39,7 +39,7 @@
 | 审批弹窗 | UI 队列 + 超时拒绝 | ✅ |
 | 示范工具 | `nexus_ping` / `list_servers` / `evaluate_skills` / `demo_mutate` | ✅ |
 
-**出口标准**：Cursor 用 HTTP + Bearer 连上；人能签发 scoped Token；`demo_mutate` 可走审批。 → **已满足（待你本机点一次 UI 验收）**
+**出口标准**：Cursor 用 HTTP + Bearer 连上；人能签发 scoped Token；`demo_mutate` 可走审批。 → **已满足**
 
 ---
 
@@ -73,7 +73,7 @@
 | 2.4 策略 | 库级档位、DROP/TRUNCATE 黑名单、可见域 | ✅ |
 | 2.5 Skills | `db-readonly-explore`, `db-safe-dml` 等 | ✅ |
 
-**出口标准**：只读摸库无需人盯；带 WHERE 的 DML 走审批；DROP 默认 blocked；结果集截断且脱敏。 → **实现已满足（待本机连真实库验收）**
+**出口标准**：只读摸库无需人盯；带 WHERE 的 DML 走审批；DROP 默认 blocked；结果集截断且脱敏。 → **已满足**
 
 ---
 
@@ -85,9 +85,12 @@
 | 审批体验 | 风险色、预览高亮、倒计时、拒因批注、超时可配 | ✅ |
 | 主密钥 | OS Keychain 派生（S2 已落地） | ✅ |
 | 无头模式 | `TNEXUS_AI_MODE` 环境变量覆盖 | ✅ |
-| 备份/导出 | 加密配置 zip 导出/导入（含远程审核等）、提醒、本机自动备份、独立备份页 | ✅ |
-| 多引擎 | Redis、SQLite（同 `db_*` 工具面） | ✅ |
-| SSH 出站代理 | HTTP CONNECT / SOCKS5（设置页） | ✅ |
+| 备份/导出 | 加密配置 zip 导出/导入（含远程审核等）、提醒、本机/S3 自动备份与 S3 一键恢复、独立备份页 | ✅ |
+| 多引擎 | Redis、SQLite（同 `db_*` 工具面）+ 数据库 SSH 隧道 | ✅ |
+| SSH 出站代理与跳板机 | HTTP CONNECT / SOCKS5（设置页）+ 服务器跳板机（ProxyJump） | ✅ |
+| 内置 AI | 多模型档案切换、流式工具调用、Token 用量统计、会话 Markdown 导出 | ✅ |
+| 流水线进阶 | 失败阶段续跑（Resume）、数据库任务节点（`db`）、定时与补跑 | ✅ |
+| Vault 到期提醒 | 凭据到期日管理与通知中心提前 14 天提醒 | ✅ |
 | 后续迁移 | `deploy_*` / `web_*` / runbook | 按需延后；发布类场景先用流水线模板 + 人工卡点 |
 | mcp 拆包 | 域逻辑进子包、`Service` 作门面；见 [08-engineering.md](08-engineering.md) | ✅ |
 

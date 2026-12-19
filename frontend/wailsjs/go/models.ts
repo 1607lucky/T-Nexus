@@ -467,6 +467,28 @@ export namespace builtinai {
 	        this.at = source["at"];
 	    }
 	}
+	export class ModelProfile {
+	    id: string;
+	    name: string;
+	    baseUrl: string;
+	    model: string;
+	    apiKey?: string;
+	    hasApiKey: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ModelProfile(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.baseUrl = source["baseUrl"];
+	        this.model = source["model"];
+	        this.apiKey = source["apiKey"];
+	        this.hasApiKey = source["hasApiKey"];
+	    }
+	}
 	export class Session {
 	    id: string;
 	    title: string;
@@ -479,6 +501,9 @@ export namespace builtinai {
 	    lastError?: string;
 	    preview?: string;
 	    msgCount?: number;
+	    promptTokens?: number;
+	    completionTokens?: number;
+	    totalTokens?: number;
 	
 	    static createFrom(source: any = {}) {
 	        return new Session(source);
@@ -497,6 +522,9 @@ export namespace builtinai {
 	        this.lastError = source["lastError"];
 	        this.preview = source["preview"];
 	        this.msgCount = source["msgCount"];
+	        this.promptTokens = source["promptTokens"];
+	        this.completionTokens = source["completionTokens"];
+	        this.totalTokens = source["totalTokens"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -523,6 +551,8 @@ export namespace builtinai {
 	    model: string;
 	    apiKey?: string;
 	    hasApiKey: boolean;
+	    activeProfileId?: string;
+	    profiles?: ModelProfile[];
 	    allowTools: boolean;
 	    allowMutating: boolean;
 	    maxRounds: number;
@@ -546,6 +576,8 @@ export namespace builtinai {
 	        this.model = source["model"];
 	        this.apiKey = source["apiKey"];
 	        this.hasApiKey = source["hasApiKey"];
+	        this.activeProfileId = source["activeProfileId"];
+	        this.profiles = this.convertValues(source["profiles"], ModelProfile);
 	        this.allowTools = source["allowTools"];
 	        this.allowMutating = source["allowMutating"];
 	        this.maxRounds = source["maxRounds"];
@@ -558,6 +590,24 @@ export namespace builtinai {
 	        this.maxSessions = source["maxSessions"];
 	        this.defaultSystemPrompt = source["defaultSystemPrompt"];
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class TestResult {
 	    ok: boolean;
@@ -736,6 +786,7 @@ export namespace database {
 	    user: string;
 	    database?: string;
 	    sslMode?: string;
+	    sshTunnel?: string;
 	    aiPolicy: string;
 	    aiAllowlist?: string[];
 	    aiPermissions?: string[];
@@ -759,6 +810,7 @@ export namespace database {
 	        this.user = source["user"];
 	        this.database = source["database"];
 	        this.sslMode = source["sslMode"];
+	        this.sshTunnel = source["sshTunnel"];
 	        this.aiPolicy = source["aiPolicy"];
 	        this.aiAllowlist = source["aiAllowlist"];
 	        this.aiPermissions = source["aiPermissions"];
@@ -1162,6 +1214,7 @@ export namespace mcp {
 	    field: string;
 	    value: string;
 	    notes?: string;
+	    expiresAt?: string;
 	    public?: Record<string, string>;
 	
 	    static createFrom(source: any = {}) {
@@ -1177,6 +1230,7 @@ export namespace mcp {
 	        this.field = source["field"];
 	        this.value = source["value"];
 	        this.notes = source["notes"];
+	        this.expiresAt = source["expiresAt"];
 	        this.public = source["public"];
 	    }
 	}
@@ -1518,6 +1572,7 @@ export namespace pipeline {
 	    name: string;
 	    type: string;
 	    server?: string;
+	    database?: string;
 	    script?: string;
 	    workdir?: string;
 	    timeoutSecs?: number;
@@ -1546,6 +1601,7 @@ export namespace pipeline {
 	        this.name = source["name"];
 	        this.type = source["type"];
 	        this.server = source["server"];
+	        this.database = source["database"];
 	        this.script = source["script"];
 	        this.workdir = source["workdir"];
 	        this.timeoutSecs = source["timeoutSecs"];
@@ -2112,6 +2168,7 @@ export namespace servers {
 	    aiAllowlist?: string[];
 	    aiAllowSudo?: boolean;
 	    tags?: string[];
+	    jumpHost?: string;
 	    proxy: proxysettings.Settings;
 	    password?: string;
 	    keyPassphrase?: string;
@@ -2136,6 +2193,7 @@ export namespace servers {
 	        this.aiAllowlist = source["aiAllowlist"];
 	        this.aiAllowSudo = source["aiAllowSudo"];
 	        this.tags = source["tags"];
+	        this.jumpHost = source["jumpHost"];
 	        this.proxy = this.convertValues(source["proxy"], proxysettings.Settings);
 	        this.password = source["password"];
 	        this.keyPassphrase = source["keyPassphrase"];

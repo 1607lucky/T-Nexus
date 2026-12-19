@@ -18,6 +18,37 @@
         </div>
         <div class="setting-item">
           <div class="setting-head">
+            <span class="setting-label">模型档案</span>
+            <div class="setting-control vault-actions">
+              <el-select
+                :model-value="form.activeProfileId || ''"
+                size="small"
+                clearable
+                placeholder="未选择档案"
+                style="width:180px"
+                @change="(v) => emit('selectProfile', v || '')"
+              >
+                <el-option
+                  v-for="p in (form.profiles || [])"
+                  :key="p.id"
+                  :label="`${p.name} (${p.model})`"
+                  :value="p.id"
+                />
+              </el-select>
+              <el-button size="small" plain @click="emit('saveProfile')">另存档案</el-button>
+              <el-button
+                v-if="form.activeProfileId"
+                size="small"
+                type="danger"
+                plain
+                @click="emit('deleteProfile')"
+              >删除</el-button>
+            </div>
+          </div>
+          <p class="setting-desc">可保存多套接口与模型，在对话页顶部一键切换。</p>
+        </div>
+        <div class="setting-item">
+          <div class="setting-head">
             <span class="setting-label">接口地址</span>
             <div class="setting-control setting-control-wide">
               <el-input
@@ -249,6 +280,9 @@ const emit = defineEmits([
   'apiKeyInput',
   'apiKeyBlur',
   'restoreDefault',
+  'selectProfile',
+  'saveProfile',
+  'deleteProfile',
 ])
 
 const previewOpenLocal = computed({

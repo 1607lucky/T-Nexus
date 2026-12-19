@@ -486,6 +486,14 @@ export function ResolvePipelineGate(arg1, arg2, arg3, arg4) {
   return window['go']['app']['App']['ResolvePipelineGate'](arg1, arg2, arg3, arg4);
 }
 
+export function RestoreAutoBackupFromS3(arg1) {
+  return window['go']['app']['App']['RestoreAutoBackupFromS3'](arg1);
+}
+
+export function ResumePipelineRun(arg1) {
+  return window['go']['app']['App']['ResumePipelineRun'](arg1);
+}
+
 export function RetryBuiltinAIChat(arg1) {
   return window['go']['app']['App']['RetryBuiltinAIChat'](arg1);
 }

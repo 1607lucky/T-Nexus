@@ -12,25 +12,38 @@ import (
 
 const SettingsFile = "builtin_ai.yaml"
 
+// ModelProfile 可保存的模型配置档案（便于快速切换服务商/模型）
+type ModelProfile struct {
+	ID              string `yaml:"id" json:"id"`
+	Name            string `yaml:"name" json:"name"`
+	BaseURL         string `yaml:"baseUrl" json:"baseUrl"`
+	Model           string `yaml:"model" json:"model"`
+	EncryptedAPIKey string `yaml:"encryptedApiKey,omitempty" json:"-"`
+	ApiKey          string `yaml:"-" json:"apiKey,omitempty"`
+	HasAPIKey       bool   `yaml:"-" json:"hasApiKey"`
+}
+
 // Settings 内置对话配置（兼容 /v1）
 type Settings struct {
-	Enabled             bool   `yaml:"enabled" json:"enabled"`
-	BaseURL             string `yaml:"baseUrl" json:"baseUrl"`
-	Model               string `yaml:"model" json:"model"`
-	EncryptedAPIKey     string `yaml:"encryptedApiKey,omitempty" json:"-"`
-	ApiKey              string `yaml:"-" json:"apiKey,omitempty"`
-	HasAPIKey           bool   `yaml:"-" json:"hasApiKey"`
-	AllowTools          bool   `yaml:"allowTools" json:"allowTools"`
-	AllowMutating       bool   `yaml:"allowMutating" json:"allowMutating"`
-	MaxRounds           int    `yaml:"maxRounds" json:"maxRounds"`
-	RoundTimeoutSecs    int    `yaml:"roundTimeoutSecs" json:"roundTimeoutSecs"`
-	TotalTimeoutSecs    int    `yaml:"totalTimeoutSecs" json:"totalTimeoutSecs"`
-	DailyChatQuota      int    `yaml:"dailyChatQuota,omitempty" json:"dailyChatQuota"`
-	DailyChatUsed       int    `yaml:"-" json:"dailyChatUsed"`
-	SystemPrompt        string `yaml:"systemPrompt,omitempty" json:"systemPrompt,omitempty"`
-	MaxMessages         int    `yaml:"-" json:"maxMessages"`
-	MaxSessions         int    `yaml:"-" json:"maxSessions"`
-	DefaultSystemPrompt string `yaml:"-" json:"defaultSystemPrompt,omitempty"`
+	Enabled             bool           `yaml:"enabled" json:"enabled"`
+	BaseURL             string         `yaml:"baseUrl" json:"baseUrl"`
+	Model               string         `yaml:"model" json:"model"`
+	EncryptedAPIKey     string         `yaml:"encryptedApiKey,omitempty" json:"-"`
+	ApiKey              string         `yaml:"-" json:"apiKey,omitempty"`
+	HasAPIKey           bool           `yaml:"-" json:"hasApiKey"`
+	ActiveProfileID     string         `yaml:"activeProfileId,omitempty" json:"activeProfileId,omitempty"`
+	Profiles            []ModelProfile `yaml:"profiles,omitempty" json:"profiles,omitempty"`
+	AllowTools          bool           `yaml:"allowTools" json:"allowTools"`
+	AllowMutating       bool           `yaml:"allowMutating" json:"allowMutating"`
+	MaxRounds           int            `yaml:"maxRounds" json:"maxRounds"`
+	RoundTimeoutSecs    int            `yaml:"roundTimeoutSecs" json:"roundTimeoutSecs"`
+	TotalTimeoutSecs    int            `yaml:"totalTimeoutSecs" json:"totalTimeoutSecs"`
+	DailyChatQuota      int            `yaml:"dailyChatQuota,omitempty" json:"dailyChatQuota"`
+	DailyChatUsed       int            `yaml:"-" json:"dailyChatUsed"`
+	SystemPrompt        string         `yaml:"systemPrompt,omitempty" json:"systemPrompt,omitempty"`
+	MaxMessages         int            `yaml:"-" json:"maxMessages"`
+	MaxSessions         int            `yaml:"-" json:"maxSessions"`
+	DefaultSystemPrompt string         `yaml:"-" json:"defaultSystemPrompt,omitempty"`
 }
 
 // TestResult 测连结果
@@ -79,6 +92,10 @@ func Load() Settings {
 	Normalize(&s)
 	s.HasAPIKey = strings.TrimSpace(s.EncryptedAPIKey) != ""
 	s.ApiKey = ""
+	for i := range s.Profiles {
+		s.Profiles[i].HasAPIKey = strings.TrimSpace(s.Profiles[i].EncryptedAPIKey) != ""
+		s.Profiles[i].ApiKey = ""
+	}
 	return s
 }
 
@@ -92,6 +109,14 @@ func Save(s Settings) error {
 	out := s
 	out.ApiKey = ""
 	out.HasAPIKey = false
+	if len(s.Profiles) > 0 {
+		out.Profiles = make([]ModelProfile, len(s.Profiles))
+		for i, p := range s.Profiles {
+			p.ApiKey = ""
+			p.HasAPIKey = false
+			out.Profiles[i] = p
+		}
+	}
 	b, err := yaml.Marshal(out)
 	if err != nil {
 		return err

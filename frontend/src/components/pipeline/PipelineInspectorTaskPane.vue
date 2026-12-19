@@ -1,3 +1,4 @@
+<!-- eslint-disable vue/no-mutating-props -->
 <template>
   <div class="pi-pane">
     <TaskRunStrip :task-run="taskRun" @open-output="emit('open-output', { si, ti })" />
@@ -66,6 +67,39 @@
         <el-icon :size="12"><WarningFilled /></el-icon>
         <span>还没有 S3 配置，先到左侧「S3 存储」里新增。</span>
       </p>
+    </InspectorField>
+
+    <InspectorField v-if="isDBTask(task.type)" label="目标数据库">
+      <el-select
+        v-model="task.database"
+        size="small"
+        filterable
+        placeholder="选择数据库别名"
+        :disabled="readonly"
+        style="width: 100%"
+      >
+        <el-option
+          v-for="db in databases"
+          :key="db.alias"
+          :label="`${db.alias} (${db.engine || 'sql'})`"
+          :value="db.alias"
+        />
+      </el-select>
+      <p v-if="!databases.length" class="pl-inline-warn">
+        <el-icon :size="12"><WarningFilled /></el-icon>
+        <span>还没有数据库配置，先到左侧「数据库」里新增。</span>
+      </p>
+    </InspectorField>
+
+    <InspectorField v-if="isDBTask(task.type)" label="SQL / 命令">
+      <el-input
+        v-model="task.script"
+        type="textarea"
+        :autosize="{ minRows: 6, maxRows: 16 }"
+        class="pl-code"
+        :disabled="readonly"
+        placeholder="输入 SQL 查询/语句或 Redis 命令（支持 ${VAR}）"
+      />
     </InspectorField>
 
     <InspectorField v-if="isCommandTask(task.type)" label="脚本">
@@ -280,6 +314,7 @@ import { WarningFilled } from '@element-plus/icons-vue'
 import {
   TASK_TYPES,
   isCommandTask,
+  isDBTask,
   isS3Task,
   isServerTask,
   taskTypeMeta,
@@ -300,6 +335,7 @@ const props = defineProps({
   ti: { type: Number, required: true },
   model: { type: Object, required: true },
   servers: { type: Array, default: () => [] },
+  databases: { type: Array, default: () => [] },
   s3Storages: { type: Array, default: () => [] },
   readonly: { type: Boolean, default: false },
 })

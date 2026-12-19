@@ -105,6 +105,17 @@ func (pl *PipelineAPI) RunPipelineWithVars(id string, vars map[string]string) (m
 	return pl.app.runPipeline(id, vars)
 }
 
+// ResumePipelineRun 从失败/取消运行的第一个未通过阶段续跑
+func (pl *PipelineAPI) ResumePipelineRun(runID string) (mcp.PipelineRun, error) {
+	if err := pl.app.requireUnlocked(); err != nil {
+		return mcp.PipelineRun{}, err
+	}
+	if pl.app.mcpSvc == nil {
+		return mcp.PipelineRun{}, fmt.Errorf("MCP 服务未初始化")
+	}
+	return pl.app.mcpSvc.ResumePipelineRun(context.Background(), strings.TrimSpace(runID), "UI")
+}
+
 func (pl *PipelineAPI) runPipeline(id string, vars map[string]string) (mcp.PipelineRun, error) {
 	if err := pl.app.requireUnlocked(); err != nil {
 		return mcp.PipelineRun{}, err

@@ -55,11 +55,15 @@ func (h pipelineStageHost) RunOneStage(si int, stage PipelineStage) bool {
 }
 
 func (s *Service) executePipeline(ctx context.Context, runID string, p *Pipeline, trigger string) {
+	s.executePipelineFrom(ctx, runID, p, trigger, 0)
+}
+
+func (s *Service) executePipelineFrom(ctx context.Context, runID string, p *Pipeline, trigger string, startStage int) {
 	if p == nil {
 		s.finishRun(runID, RunStatusFailed, "流水线为空")
 		return
 	}
-	pipeline.ExecuteStages(ctx, p.Stages, pipelineStageHost{s: s, ctx: ctx, runID: runID, p: p, trigger: trigger})
+	pipeline.ExecuteStagesFrom(ctx, p.Stages, startStage, pipelineStageHost{s: s, ctx: ctx, runID: runID, p: p, trigger: trigger})
 }
 
 // runStage 执行一个阶段，返回本阶段是否失败。
@@ -216,6 +220,8 @@ func (s *Service) runPipelineTask(ctx context.Context, p Pipeline, t PipelineTas
 			return s.runS3UploadTask(ctx, t.S3, localPath, remotePath, timeout, sink)
 		case PipelineTaskS3Download:
 			return s.runS3DownloadTask(ctx, t.S3, localPath, remotePath, timeout, sink)
+		case PipelineTaskDB:
+			return s.runDBTask(ctx, t.Database, script, timeout)
 		default:
 			return runLocalTask(ctx, script, workdir, env, timeout, sink)
 		}

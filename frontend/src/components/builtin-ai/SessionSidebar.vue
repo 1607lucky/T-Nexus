@@ -13,7 +13,7 @@
       v-model="query"
       size="small"
       clearable
-      placeholder="搜索对话 ⌘F"
+      :placeholder="searchPlaceholder"
       class="ai-sess-search"
     />
     <div v-if="selectMode" class="ai-sess-batch">
@@ -74,6 +74,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { DArrowLeft, Star, StarFilled } from '@element-plus/icons-vue'
 import { formatSessionTime } from '../../utils/formatTime'
+import { isMacPlatform } from '../../utils/platform'
 import RunPulse from '../ui/RunPulse.vue'
 
 // 对话列表：只负责展示与转发交互，排序/过滤/数据来源都在页面里。
@@ -97,6 +98,7 @@ defineEmits([
 
 const searchRef = ref(null)
 const query = ref('')
+const searchPlaceholder = isMacPlatform() ? '搜索对话 ⌘F' : '搜索对话 Ctrl+F'
 
 /**
  * 按标题与摘要过滤；空查询返回全部

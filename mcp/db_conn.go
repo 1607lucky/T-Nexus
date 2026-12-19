@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	sshx "TNexus/connector/ssh"
 	"TNexus/mcp/database"
 
 	"github.com/redis/go-redis/v9"
@@ -19,6 +20,18 @@ func (h dbConnHost) DatabaseByAlias(alias string) (database.Record, error) {
 
 func (h dbConnHost) DecryptDBPassword(rec database.Record) (string, error) {
 	return h.s.decryptDBPassword(rec)
+}
+
+func (h dbConnHost) OpenSSHTunnel(_ context.Context, serverAlias, remoteAddr string) (string, func(), error) {
+	cli, err := h.s.dialSSH(serverAlias)
+	if err != nil {
+		return "", nil, err
+	}
+	fwd, err := sshx.StartLocalForward(cli, remoteAddr)
+	if err != nil {
+		return "", nil, err
+	}
+	return fwd.Addr(), fwd.Close, nil
 }
 
 func (s *Service) dbHost() database.ConnHost { return dbConnHost{s} }

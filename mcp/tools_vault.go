@@ -201,14 +201,15 @@ func (s *Service) handleWriteFromVault(ctx context.Context, a WriteFromVaultArgs
 
 // SaveInstalledOpts UI：手动登记或更新服务凭据
 type SaveInstalledOpts struct {
-	ID     string            `json:"id,omitempty"` // 有值则更新已有条目
-	Server string            `json:"server"`
-	Kind   string            `json:"kind"`
-	Label  string            `json:"label"`
-	Field  string            `json:"field"`
-	Value  string            `json:"value"` // 更新时可留空，表示保留原密文
-	Notes  string            `json:"notes,omitempty"`
-	Public map[string]string `json:"public,omitempty"`
+	ID        string            `json:"id,omitempty"` // 有值则更新已有条目
+	Server    string            `json:"server"`
+	Kind      string            `json:"kind"`
+	Label     string            `json:"label"`
+	Field     string            `json:"field"`
+	Value     string            `json:"value"` // 更新时可留空，表示保留原密文
+	Notes     string            `json:"notes,omitempty"`
+	ExpiresAt string            `json:"expiresAt,omitempty"` // 可选到期日 YYYY-MM-DD
+	Public    map[string]string `json:"public,omitempty"`
 }
 
 func (s *Service) SaveInstalledManual(opts SaveInstalledOpts) (map[string]any, error) {
@@ -249,6 +250,7 @@ func (s *Service) SaveInstalledManual(opts SaveInstalledOpts) (map[string]any, e
 		Kind:        kind,
 		Label:       label,
 		Notes:       opts.Notes,
+		ExpiresAt:   strings.TrimSpace(opts.ExpiresAt),
 		Public:      pub,
 	}
 	if id != "" {
@@ -292,6 +294,7 @@ func (s *Service) ListInstalledPublic(server string) []map[string]any {
 	if s.vault == nil {
 		return []map[string]any{}
 	}
+	s.CheckVaultExpiries()
 	return s.vault.ListMeta(server)
 }
 

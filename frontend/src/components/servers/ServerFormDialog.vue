@@ -81,6 +81,24 @@
           />
         </el-form-item>
 
+        <el-form-item label="跳板机（可选）" class="srv-full-row">
+          <el-select
+            :model-value="form.jumpHost"
+            clearable
+            filterable
+            placeholder="直连（不经跳板机）"
+            style="width:100%"
+            @change="(v) => set('jumpHost', v || '')"
+          >
+            <el-option
+              v-for="s in jumpCandidates"
+              :key="s.alias"
+              :label="`${s.alias} (${s.host})`"
+              :value="s.alias"
+            />
+          </el-select>
+        </el-form-item>
+
         <el-form-item label="出站代理" class="srv-full-row">
           <el-select :model-value="form.proxyMode" style="width:100%" @change="(v) => set('proxyMode', v)">
             <el-option label="直连" value="none" />
@@ -141,18 +159,24 @@
 </template>
 
 <script setup>
+import { computed } from 'vue'
 import { POLICY_OPTIONS } from '../../utils/serverForm'
 
 // 服务器编辑对话框：字段多但都是「值 + 回抛」，不持状态。
 // 密文框只回抛 focus/blur，掩码的抹除与恢复仍由调用方用 secretMask 处理。
-defineProps({
+const props = defineProps({
   open: { type: Boolean, default: false },
   editing: { type: Boolean, default: false },
   form: { type: Object, required: true },
+  servers: { type: Array, default: () => [] },
   saving: { type: Boolean, default: false },
   proxyTesting: { type: Boolean, default: false },
   testingAlias: { type: String, default: '' },
 })
+
+const jumpCandidates = computed(() =>
+  (props.servers || []).filter((s) => s.alias && s.alias !== props.form.alias),
+)
 const emit = defineEmits([
   'update:open',
   'reset',

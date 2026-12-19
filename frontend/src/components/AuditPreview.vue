@@ -29,15 +29,12 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
 import CodePreview from './CodePreview.vue'
 import PipelinePreview from './pipeline/PipelinePreview.vue'
 
-const props = defineProps({
+defineProps({
   preview: { type: Object, default: null },
 })
-
-const label = computed(() => props.preview?.label || '')
 
 function pretty(s) {
   const raw = String(s || '').trim()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,16 +24,23 @@ type ConnHost interface {
 	DecryptDBPassword(rec Record) (string, error)
 }
 
+// TunnelHost 可选接口：当数据库配置了 sshTunnel 时，通过已登记服务器建立本地回环转发。
+type TunnelHost interface {
+	OpenSSHTunnel(ctx context.Context, serverAlias, remoteAddr string) (localAddr string, closeFn func(), err error)
+}
+
 type sqlEntry struct {
-	db  *sql.DB
-	fp  string
-	rec Record
+	db          *sql.DB
+	fp          string
+	rec         Record
+	closeTunnel func()
 }
 
 type redisEntry struct {
-	cli *redis.Client
-	fp  string
-	rec Record
+	cli         *redis.Client
+	fp          string
+	rec         Record
+	closeTunnel func()
 }
 
 // Pool 按别名缓存 SQL / Redis 连接
@@ -99,21 +107,61 @@ func (p *Pool) AcquireSQL(ctx context.Context, host ConnHost, alias string) (*sq
 			if e.db != nil {
 				_ = e.db.Close()
 			}
+			if e.closeTunnel != nil {
+				e.closeTunnel()
+			}
 			delete(p.sql, alias)
 		}
 		p.mu.Unlock()
 	}
 
-	db, err := DialSQL(ctx, rec, pass, engine)
+	dialRec := rec
+	var closeTunnel func()
+	if tunnel := strings.TrimSpace(rec.SSHTunnel); tunnel != "" && engine != "sqlite" {
+		th, ok := host.(TunnelHost)
+		if !ok {
+			return nil, Record{}, storekit.WrapErr("[denied]", "当前运行环境不支持数据库 SSH 隧道")
+		}
+		port := rec.Port
+		if port <= 0 {
+			port = DefaultPort(engine)
+		}
+		remoteAddr := net.JoinHostPort(rec.Host, strconv.Itoa(port))
+		localAddr, fn, err := th.OpenSSHTunnel(ctx, tunnel, remoteAddr)
+		if err != nil {
+			return nil, Record{}, storekit.WrapErr("[denied]", "建立 SSH 隧道失败: "+err.Error())
+		}
+		lhost, lportStr, err := net.SplitHostPort(localAddr)
+		lport, _ := strconv.Atoi(lportStr)
+		if err != nil || lport <= 0 {
+			if fn != nil {
+				fn()
+			}
+			return nil, Record{}, storekit.WrapErr("[denied]", "SSH 隧道本地地址无效")
+		}
+		dialRec.Host = lhost
+		dialRec.Port = lport
+		closeTunnel = fn
+	}
+
+	db, err := DialSQL(ctx, dialRec, pass, engine)
 	if err != nil {
+		if closeTunnel != nil {
+			closeTunnel()
+		}
 		return nil, Record{}, err
 	}
 	p.mu.Lock()
 	p.ensure()
-	if old := p.sql[alias]; old != nil && old.db != nil {
-		_ = old.db.Close()
+	if old := p.sql[alias]; old != nil {
+		if old.db != nil {
+			_ = old.db.Close()
+		}
+		if old.closeTunnel != nil {
+			old.closeTunnel()
+		}
 	}
-	p.sql[alias] = &sqlEntry{db: db, fp: fp, rec: rec}
+	p.sql[alias] = &sqlEntry{db: db, fp: fp, rec: rec, closeTunnel: closeTunnel}
 	p.mu.Unlock()
 	return db, rec, nil
 }
@@ -201,21 +249,61 @@ func (p *Pool) AcquireRedis(ctx context.Context, host ConnHost, alias string) (*
 			if e.cli != nil {
 				_ = e.cli.Close()
 			}
+			if e.closeTunnel != nil {
+				e.closeTunnel()
+			}
 			delete(p.redis, alias)
 		}
 		p.mu.Unlock()
 	}
 
-	cli, err := DialRedis(ctx, rec, pass)
+	dialRec := rec
+	var closeTunnel func()
+	if tunnel := strings.TrimSpace(rec.SSHTunnel); tunnel != "" {
+		th, ok := host.(TunnelHost)
+		if !ok {
+			return nil, Record{}, storekit.WrapErr("[denied]", "当前运行环境不支持数据库 SSH 隧道")
+		}
+		port := rec.Port
+		if port <= 0 {
+			port = 6379
+		}
+		remoteAddr := net.JoinHostPort(rec.Host, strconv.Itoa(port))
+		localAddr, fn, err := th.OpenSSHTunnel(ctx, tunnel, remoteAddr)
+		if err != nil {
+			return nil, Record{}, storekit.WrapErr("[denied]", "建立 SSH 隧道失败: "+err.Error())
+		}
+		lhost, lportStr, err := net.SplitHostPort(localAddr)
+		lport, _ := strconv.Atoi(lportStr)
+		if err != nil || lport <= 0 {
+			if fn != nil {
+				fn()
+			}
+			return nil, Record{}, storekit.WrapErr("[denied]", "SSH 隧道本地地址无效")
+		}
+		dialRec.Host = lhost
+		dialRec.Port = lport
+		closeTunnel = fn
+	}
+
+	cli, err := DialRedis(ctx, dialRec, pass)
 	if err != nil {
+		if closeTunnel != nil {
+			closeTunnel()
+		}
 		return nil, Record{}, err
 	}
 	p.mu.Lock()
 	p.ensure()
-	if old := p.redis[alias]; old != nil && old.cli != nil {
-		_ = old.cli.Close()
+	if old := p.redis[alias]; old != nil {
+		if old.cli != nil {
+			_ = old.cli.Close()
+		}
+		if old.closeTunnel != nil {
+			old.closeTunnel()
+		}
 	}
-	p.redis[alias] = &redisEntry{cli: cli, fp: fp, rec: rec}
+	p.redis[alias] = &redisEntry{cli: cli, fp: fp, rec: rec, closeTunnel: closeTunnel}
 	p.mu.Unlock()
 	return cli, rec, nil
 }
@@ -272,6 +360,9 @@ func (p *Pool) DropSQL(alias string) {
 		if e.db != nil {
 			_ = e.db.Close()
 		}
+		if e.closeTunnel != nil {
+			e.closeTunnel()
+		}
 		delete(p.sql, alias)
 	}
 }
@@ -291,6 +382,9 @@ func (p *Pool) DropRedis(alias string) {
 		if e.cli != nil {
 			_ = e.cli.Close()
 		}
+		if e.closeTunnel != nil {
+			e.closeTunnel()
+		}
 		delete(p.redis, alias)
 	}
 }
@@ -309,14 +403,24 @@ func (p *Pool) CloseAll() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for k, e := range p.sql {
-		if e != nil && e.db != nil {
-			_ = e.db.Close()
+		if e != nil {
+			if e.db != nil {
+				_ = e.db.Close()
+			}
+			if e.closeTunnel != nil {
+				e.closeTunnel()
+			}
 		}
 		delete(p.sql, k)
 	}
 	for k, e := range p.redis {
-		if e != nil && e.cli != nil {
-			_ = e.cli.Close()
+		if e != nil {
+			if e.cli != nil {
+				_ = e.cli.Close()
+			}
+			if e.closeTunnel != nil {
+				e.closeTunnel()
+			}
 		}
 		delete(p.redis, k)
 	}

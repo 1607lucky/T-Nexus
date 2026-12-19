@@ -251,7 +251,23 @@
   .ov-today-grid--duty { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ---- 双列 ---- */
+/* ---- 双列 / Bento 网格 ---- */
+.ov-bento-shell {
+  width: 100%;
+  max-width: var(--measure-wide);
+  margin: 0 auto;
+}
+.ov-bento-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ov-bento-stack > .app-card,
+.ov-bento-stack > .ov-kpis,
+.ov-bento-stack > .ov-assets {
+  margin-bottom: 0;
+}
 .ov-cols {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
@@ -259,6 +275,8 @@
   margin-bottom: var(--sp-3);
 }
 .ov-cols--even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ov-cols--bento-lead { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: stretch; }
+.ov-cols--bento { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: start; }
 .ov-cols > .app-card + .app-card { margin-top: 0; }
 
 .ov-trend,

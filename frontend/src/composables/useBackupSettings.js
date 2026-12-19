@@ -33,6 +33,7 @@ export function useBackupSettings({ onNavigate } = {}) {
   const autoFiles = ref([])
   const autoRunning = ref(false)
   const importing = ref(false)
+  const restoringPath = ref('')
 
   // 导出对话框
   const exportDlg = ref(false)
@@ -183,6 +184,36 @@ export function useBackupSettings({ onNavigate } = {}) {
     }
   }
 
+  /** 从对象存储自动备份一键下载并恢复 */
+  async function restoreFromS3(file) {
+    if (!file?.path) return
+    try {
+      await ElMessageBox.confirm(
+        `将从对象存储下载「${file.name}」并覆盖当前配置（恢复前自动保留 .pre-import-* 副本）。确认继续？`,
+        '从对象存储恢复',
+        { type: 'warning', confirmButtonText: '确认恢复', cancelButtonText: '取消' },
+      )
+    } catch {
+      return
+    }
+    restoringPath.value = file.path
+    try {
+      const res = (await App.RestoreAutoBackupFromS3(file.path)) || {}
+      await refresh()
+      if (res.warning) {
+        ElMessage.warning(res.warning)
+      } else if (res.needsUnlock) {
+        ElMessage.success('已从对象存储恢复，请输入备份时的主密码解锁')
+      } else {
+        ElMessage.success(res.preImportBackup ? `已恢复；原配置：${res.preImportBackup}` : '已从对象存储恢复')
+      }
+    } catch (e) {
+      ElMessage.error(friendlyError(e, '恢复失败'))
+    } finally {
+      restoringPath.value = ''
+    }
+  }
+
   /** 立即执行一次自动备份 */
   async function runAutoNow() {
     const label = sanitizeBackupLabel(form.backupLabel)
@@ -217,6 +248,7 @@ export function useBackupSettings({ onNavigate } = {}) {
     autoFiles,
     autoRunning,
     importing,
+    restoringPath,
     exportDlg,
     includeAudit,
     exporting,
@@ -230,6 +262,7 @@ export function useBackupSettings({ onNavigate } = {}) {
     openExportDlg,
     confirmExport,
     importBackup,
+    restoreFromS3,
     runAutoNow,
     goS3,
   }

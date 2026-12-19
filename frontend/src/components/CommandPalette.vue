@@ -9,7 +9,7 @@
           clearable
           placeholder="搜索页面、流水线、服务器、审批…"
           @keydown.esc.prevent="close"
-          @keydown.enter.prevent="pick(filtered[0])"
+          @keydown.enter.prevent="pick(filtered[idx] || filtered[0])"
           @keydown.down.prevent="move(1)"
           @keydown.up.prevent="move(-1)"
         />
@@ -27,7 +27,7 @@
           </li>
           <li v-if="!filtered.length" class="cmdk-empty">无匹配项</li>
         </ul>
-        <div class="cmdk-foot">⌘/Ctrl+K 打开 · Esc 关闭 · Enter 进入</div>
+        <div class="cmdk-foot">{{ shortcutHint }} · Esc 关闭 · ↑↓ 切换 · Enter 进入</div>
       </div>
     </div>
   </teleport>
@@ -35,7 +35,10 @@
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { isMacPlatform } from '../utils/platform'
 import * as App from '@/api/app'
+
+const shortcutHint = isMacPlatform() ? '⌘K 打开' : 'Ctrl+K 打开'
 
 const emit = defineEmits(['navigate', 'action'])
 const open = ref(false)

@@ -7,6 +7,12 @@
           <p class="page-desc">别名 + 凭证加密落盘 · 可配代理与 AI 策略</p>
         </div>
         <div class="head-actions">
+          <el-button
+            size="small"
+            :disabled="!selectedAliases.length"
+            :loading="batchTesting"
+            @click="batchTestSelected"
+          >批量测连 ({{ selectedAliases.length }})</el-button>
           <el-button size="small" :disabled="!selectedAliases.length" @click="tplOpen = true">
             策略模板 ({{ selectedAliases.length }})
           </el-button>
@@ -17,21 +23,41 @@
       </div>
     </header>
     <div class="page-scroll">
-      <ServerTable
-        :servers="servers"
-        :testing-alias="testingAlias"
-        @edit="openEdit"
-        @selection="onSelectionChange"
-        @policy="openPolicy"
-        @remove="remove"
-        @test="testRow"
-      />
+      <div v-if="!servers.length" class="app-empty">
+        <div class="app-empty-title">还没有登记服务器</div>
+        <div class="app-empty-desc">添加 SSH 服务器后，AI 只能通过别名受控访问，凭据加密落盘永不外泄。</div>
+        <el-button type="primary" size="small" @click="openCreate">+ 新增第一台服务器</el-button>
+      </div>
+      <template v-else>
+        <div class="filter-bar">
+          <el-input v-model="filterQuery" size="small" clearable placeholder="搜索别名、主机、用户或跳板机…" style="width: 240px" />
+          <el-select v-model="filterPolicy" size="small" clearable placeholder="全部策略" style="width: 130px">
+            <el-option label="禁止" value="disabled" />
+            <el-option label="只读" value="readonly" />
+            <el-option label="审批" value="approval" />
+            <el-option label="白名单" value="allowlist" />
+            <el-option label="信任" value="trusted" />
+          </el-select>
+          <span v-if="filterQuery || filterPolicy" class="filter-count">{{ filteredServers.length }} / {{ servers.length }}</span>
+        </div>
+        <ServerTable
+          :servers="filteredServers"
+          :testing-alias="testingAlias"
+          :test-status="testStatus"
+          @edit="openEdit"
+          @selection="onSelectionChange"
+          @policy="openPolicy"
+          @remove="remove"
+          @test="onTestOne"
+        />
+      </template>
     </div>
 
     <ServerFormDialog
       v-model:open="dialogOpen"
       :editing="editing"
       :form="form"
+      :servers="servers"
       :saving="saving"
       :proxy-testing="proxyTesting"
       :testing-alias="testingAlias"
@@ -95,9 +121,11 @@
 </template>
 
 <script setup>
-import { onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import { EventsOn } from '../../wailsjs/runtime/runtime'
 import { onSecretBlur, onSecretFocus } from '../utils/secretMask'
+import { filterServers } from '../utils/resourceFilter'
 import { useSelection } from '../composables/useSelection'
 import { usePolicyTemplate } from '../composables/usePolicyTemplate'
 import { useServerList } from '../composables/useServerList'
@@ -223,5 +251,60 @@ onUnmounted(() => {
   offServersChanged?.()
 })
 
+const filterQuery = ref('')
+const filterPolicy = ref('')
+const batchTesting = ref(false)
+const testStatus = reactive({})
+const filteredServers = computed(() =>
+  filterServers(servers.value, { query: filterQuery.value, policy: filterPolicy.value }),
+)
+
+async function onTestOne(alias) {
+  await testRow(alias)
+}
+
+async function batchTestSelected() {
+  const list = [...selectedAliases.value]
+  if (!list.length) return
+  batchTesting.value = true
+  let okCount = 0
+  let failCount = 0
+  try {
+    for (const alias of list) {
+      try {
+        const res = await App.TestServerConnection(alias)
+        if (res?.ok) {
+          testStatus[alias] = { ok: true, msg: `连通正常 · ${res.os || ''}` }
+          okCount += 1
+        } else {
+          testStatus[alias] = { ok: false, msg: res?.error || '测连失败' }
+          failCount += 1
+        }
+      } catch (e) {
+        testStatus[alias] = { ok: false, msg: e?.message || String(e) || '测连失败' }
+        failCount += 1
+      }
+    }
+    if (failCount === 0) ElMessage.success(`批量测连完成：${okCount} 台全部连通`)
+    else ElMessage.warning(`批量测连完成：成功 ${okCount} 台，失败 ${failCount} 台`)
+    await load()
+  } finally {
+    batchTesting.value = false
+  }
+}
+
 defineExpose({ reload: load })
 </script>
+
+<style scoped>
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.filter-count {
+  font-size: 12px;
+  color: var(--app-text-muted);
+}
+</style>

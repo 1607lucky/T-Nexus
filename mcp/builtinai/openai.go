@@ -53,10 +53,18 @@ type ChatRequest struct {
 	Stream   bool      `json:"stream,omitempty"`
 }
 
+// TokenUsage 单次请求 Token 用量
+type TokenUsage struct {
+	PromptTokens     int `json:"prompt_tokens"`
+	CompletionTokens int `json:"completion_tokens"`
+	TotalTokens      int `json:"total_tokens"`
+}
+
 // ChatResponse 聊天响应
 type ChatResponse struct {
-	ID      string `json:"id"`
-	Model   string `json:"model"`
+	ID      string      `json:"id"`
+	Model   string      `json:"model"`
+	Usage   *TokenUsage `json:"usage,omitempty"`
 	Choices []struct {
 		Index   int     `json:"index"`
 		Message Message `json:"message"`
@@ -79,6 +87,7 @@ type ChatResponse struct {
 type StreamCallbacks struct {
 	OnContent   func(string)
 	OnReasoning func(string)
+	OnUsage     func(TokenUsage)
 }
 
 // HTTPClient 带超时的 HTTP 客户端
@@ -197,6 +206,15 @@ func StreamChat(ctx context.Context, baseURL, apiKey string, req ChatRequest, cb
 		}
 		if chunk.Error != nil && chunk.Error.Message != "" {
 			return msg, storekit.WrapErr("[denied]", chunk.Error.Message)
+		}
+		if chunk.Usage != nil && (chunk.Usage.TotalTokens > 0 || chunk.Usage.PromptTokens > 0 || chunk.Usage.CompletionTokens > 0) {
+			if cb.OnUsage != nil {
+				u := *chunk.Usage
+				if u.TotalTokens == 0 {
+					u.TotalTokens = u.PromptTokens + u.CompletionTokens
+				}
+				cb.OnUsage(u)
+			}
 		}
 		if len(chunk.Choices) == 0 {
 			continue

@@ -245,24 +245,41 @@ const handleConfirmQuit = async () => {
   }
 }
 
+const QUICK_VIEW_KEYS = {
+  1: 'overview',
+  2: 'approvals',
+  3: 'ai',
+  4: 'pipelines',
+  5: 'servers',
+  6: 'databases',
+}
+
 const onGlobalKeydown = (e) => {
-  if (!isQuitShortcut(e)) return
-  e.preventDefault()
-  handleConfirmQuit()
+  if (e.isComposing || e.keyCode === 229) return
+  if (isQuitShortcut(e)) {
+    e.preventDefault()
+    handleConfirmQuit()
+    return
+  }
+  const meta = e.metaKey || e.ctrlKey
+  if (meta && !e.altKey && !e.shiftKey && QUICK_VIEW_KEYS[e.key]) {
+    e.preventDefault()
+    go(QUICK_VIEW_KEYS[e.key])
+  }
 }
 
 const refreshPending = async () => {
   try {
     const list = await App.ListMCPApprovals()
     pendingCount.value = list?.length || 0
-  } catch (_) {}
+  } catch (_) { /* ignore */ }
 }
 
 const bringToFront = () => {
   try {
     WindowUnminimise()
     WindowShow()
-  } catch (_) {}
+  } catch (_) { /* ignore */ }
 }
 
 // 内置 AI 触发的审批：处理完后自动回到 AI 会话，避免来回手点

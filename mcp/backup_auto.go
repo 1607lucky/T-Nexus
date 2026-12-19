@@ -252,6 +252,57 @@ func (s *Service) listAutoBackupsS3(st Settings) []AutoBackupFile {
 	return out
 }
 
+// RestoreAutoBackupFromS3 从对象存储下载指定自动备份 zip 并导入恢复。
+// pathSpec 支持 "alias:key" 或纯对象键（使用当前自动备份的 S3 别名）。
+func (s *Service) RestoreAutoBackupFromS3(ctx context.Context, pathSpec string) (ImportBackupResult, error) {
+	pathSpec = strings.TrimSpace(pathSpec)
+	if pathSpec == "" {
+		return ImportBackupResult{}, wrapErr("[denied]", "请指定要恢复的对象路径")
+	}
+	alias := ""
+	key := pathSpec
+	if i := strings.IndexByte(pathSpec, ':'); i > 0 {
+		alias = strings.TrimSpace(pathSpec[:i])
+		key = strings.TrimPrefix(strings.TrimSpace(pathSpec[i+1:]), "/")
+	}
+	if alias == "" {
+		alias = strings.TrimSpace(s.GetSettings().AutoBackupS3Alias)
+	}
+	if alias == "" || key == "" {
+		return ImportBackupResult{}, wrapErr("[denied]", "对象存储别名或对象键无效")
+	}
+	storage, secret, err := s.s3ByAliasWithSecret(alias)
+	if err != nil {
+		return ImportBackupResult{}, err
+	}
+	if ctx == nil {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.Background(), 5*time.Minute)
+		defer cancel()
+	}
+	resp, err := s.s3Do(ctx, storage, secret, http.MethodGet, key, nil, nil, 0, s3EmptyHash, "")
+	if err != nil {
+		return ImportBackupResult{}, fmt.Errorf("下载对象存储备份失败: %w", err)
+	}
+	defer resp.Body.Close()
+
+	tmp, err := os.CreateTemp("", "tnexus-s3-restore-*.zip")
+	if err != nil {
+		return ImportBackupResult{}, fmt.Errorf("创建临时文件失败: %w", err)
+	}
+	tmpPath := tmp.Name()
+	defer os.Remove(tmpPath)
+
+	if _, err := io.Copy(tmp, io.LimitReader(resp.Body, 256<<20)); err != nil {
+		_ = tmp.Close()
+		return ImportBackupResult{}, fmt.Errorf("写入临时备份文件失败: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return ImportBackupResult{}, err
+	}
+	return s.ImportConfigBackup(tmpPath)
+}
+
 type s3ObjectInfo struct {
 	Key          string
 	Size         int64

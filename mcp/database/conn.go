@@ -23,6 +23,7 @@ func ConnFingerprint(rec Record, pass string) string {
 		strconv.Itoa(port),
 		rec.DBName,
 		rec.SSLMode,
+		rec.SSHTunnel,
 		pass,
 	}, "\x00")
 }

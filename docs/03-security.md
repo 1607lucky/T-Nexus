@@ -148,11 +148,11 @@ Agent 调用（HTTP Bearer 或 stdio TOKEN）
 
 ## 7. 安全开发约束（实现清单）
 
-- [ ] MCP schema 中不出现 `password` 入参（除「人在 GUI 保存」路径）。  
-- [ ] 禁止 `ssh_exec` 返回中带有本次注入的 sudo/登录密码。  
-- [ ] `db_query` 默认 `max_rows` / `statement_timeout`。  
-- [ ] 单测：Redactor、SQL 分类、黑名单、Vault 占位渲染。  
-- [ ] 禁止在日志里 `fmt` 打印 DSN 全文。
+- [x] MCP schema 中不出现 `password` 入参（除「人在 GUI 保存」路径）。  
+- [x] 禁止 `ssh_exec` 返回中带有本次注入的 sudo/登录密码。  
+- [x] `db_query` 默认 `max_rows` / `statement_timeout`。  
+- [x] 单测：Redactor、SQL 分类、黑名单、Vault 占位渲染。  
+- [x] 禁止在日志里 `fmt` 打印 DSN 全文。
 
 ## 8. 安全语义摘要
 

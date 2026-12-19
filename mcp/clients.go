@@ -50,6 +50,8 @@ func (s *Service) ListClientLinks() []ClientLink {
 		s.clientLinkOf("cursor"),
 		s.clientLinkOf("claude-code"),
 		s.clientLinkOf("qoder"),
+		s.clientLinkOf("windsurf"),
+		s.clientLinkOf("gemini-cli"),
 	}
 }
 
@@ -71,6 +73,28 @@ func (s *Service) clientLinkOf(id string) ClientLink {
 			ID: "qoder", Name: "Qoder", Desc: "Qoder IDE / CLI · ~/.qoder/mcp.json · Streamable HTTP",
 			Config: "http", ConfigPath: qoderPrimaryConfigPath(), Linked: qoderLinked(),
 			Installed:    qoderInstalled(),
+			GuidanceOK:   false,
+			GuidancePath: "",
+			GuidanceMode: "copy",
+		}
+	case "windsurf":
+		p, _ := clients.WindsurfMCPPath()
+		dir, _ := homeJoin(".codeium", "windsurf")
+		return ClientLink{
+			ID: "windsurf", Name: "Windsurf", Desc: "AI 编辑器 · mcp_config.json · Streamable HTTP",
+			Config: "http", ConfigPath: p, Linked: clients.WindsurfLinked(),
+			Installed:    pathExists(p) || dirExists(dir),
+			GuidanceOK:   false,
+			GuidancePath: "",
+			GuidanceMode: "copy",
+		}
+	case "gemini-cli":
+		p, _ := clients.GeminiSettingsPath()
+		dir, _ := homeJoin(".gemini")
+		return ClientLink{
+			ID: "gemini-cli", Name: "Gemini CLI", Desc: "命令行助手 · ~/.gemini/settings.json · stdio",
+			Config: "stdio", ConfigPath: p, Linked: clients.GeminiLinked(),
+			Installed:    pathExists(p) || dirExists(dir),
 			GuidanceOK:   false,
 			GuidancePath: "",
 			GuidanceMode: "copy",
@@ -97,7 +121,7 @@ func (s *Service) InstallClient(id string, opts InstallOpts) (IssuedToken, error
 	}
 	clientID := id
 	switch id {
-	case "claude-code", "cursor", "qoder":
+	case "claude-code", "cursor", "qoder", "windsurf", "gemini-cli":
 	default:
 		return IssuedToken{}, fmt.Errorf("未知客户端: %s", id)
 	}
@@ -115,6 +139,10 @@ func (s *Service) InstallClient(id string, opts InstallOpts) (IssuedToken, error
 		ierr = s.installCursorPlain(issued.Plaintext)
 	case "qoder":
 		ierr = s.installQoder(issued.Plaintext)
+	case "windsurf":
+		ierr = s.installWindsurf(issued.Plaintext)
+	case "gemini-cli":
+		ierr = s.installGeminiCLI(issued.Plaintext)
 	}
 	if ierr != nil {
 		_, _ = s.tokens.Revoke(issued.ID)
@@ -134,6 +162,10 @@ func (s *Service) UninstallClient(id string) error {
 		return s.uninstallCursor()
 	case "qoder":
 		return s.uninstallQoder()
+	case "windsurf":
+		return s.uninstallWindsurf()
+	case "gemini-cli":
+		return s.uninstallGeminiCLI()
 	default:
 		return fmt.Errorf("未知客户端: %s", id)
 	}
@@ -171,5 +203,39 @@ func (s *Service) uninstallClaude() error {
 	}
 	_ = s.tokens.RevokeByClient("claude-code")
 	_ = s.tokens.RevokeByClient("claude")
+	return clients.RemoveServer(path)
+}
+
+func (s *Service) installWindsurf(plain string) error {
+	path, err := clients.WindsurfMCPPath()
+	if err != nil {
+		return err
+	}
+	return clients.UpsertServer(path, s.httpEntry(plain))
+}
+
+func (s *Service) uninstallWindsurf() error {
+	path, err := clients.WindsurfMCPPath()
+	if err != nil {
+		return err
+	}
+	_ = s.tokens.RevokeByClient("windsurf")
+	return clients.RemoveServer(path)
+}
+
+func (s *Service) installGeminiCLI(plain string) error {
+	path, err := clients.GeminiSettingsPath()
+	if err != nil {
+		return err
+	}
+	return clients.UpsertServer(path, s.stdioEntry(plain))
+}
+
+func (s *Service) uninstallGeminiCLI() error {
+	path, err := clients.GeminiSettingsPath()
+	if err != nil {
+		return err
+	}
+	_ = s.tokens.RevokeByClient("gemini-cli")
 	return clients.RemoveServer(path)
 }

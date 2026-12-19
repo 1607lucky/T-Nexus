@@ -68,15 +68,12 @@
             </span>
           </template>
         </el-table-column>
-        <el-table-column label="" width="88" fixed="right">
+        <el-table-column label="" width="136" fixed="right">
           <template #default="{ row }">
-            <el-button
-              v-if="row.status === 'failed' || row.status === 'cancelled'"
-              text
-              size="small"
-              type="warning"
-              @click.stop="emit('review', row)"
-            >复盘</el-button>
+            <template v-if="row.status === 'failed' || row.status === 'cancelled'">
+              <el-button text size="small" type="primary" @click.stop="emit('resume', row)">续跑</el-button>
+              <el-button text size="small" type="warning" @click.stop="emit('review', row)">复盘</el-button>
+            </template>
           </template>
         </el-table-column>
       </el-table>
@@ -103,7 +100,7 @@ const trigger = defineModel('trigger', { type: String, default: 'all' })
 const range = defineModel('range', { type: String, default: 'all' })
 const text = defineModel('text', { type: String, default: '' })
 
-const emit = defineEmits(['reset-filter', 'open-run', 'review'])
+const emit = defineEmits(['reset-filter', 'open-run', 'review', 'resume'])
 
 // 组件名用于 devtools 与错误栈定位，避免只显示匿名组件
 </script>

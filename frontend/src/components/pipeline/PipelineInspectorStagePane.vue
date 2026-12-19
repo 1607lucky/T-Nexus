@@ -1,3 +1,4 @@
+<!-- eslint-disable vue/no-mutating-props -->
 <template>
   <div class="pi-pane">
     <InspectorField label="阶段名称">

@@ -12,7 +12,12 @@
       </div>
     </header>
     <div class="page-scroll">
-      <S3Table :items="items" :testing-alias="testingAlias" @edit="openEdit" @test="testRow" @link="openLink" @remove="remove" />
+      <div v-if="!items.length" class="app-empty">
+        <div class="app-empty-title">还没有登记对象存储</div>
+        <div class="app-empty-desc">配置兼容 S3 协议的存储桶后，可用于流水线产物传输与配置自动备份。</div>
+        <el-button type="primary" size="small" @click="openCreate">+ 新增第一个存储桶</el-button>
+      </div>
+      <S3Table v-else :items="items" :testing-alias="testingAlias" @edit="openEdit" @test="testRow" @link="openLink" @remove="remove" />
     </div>
 
     <S3FormDialog

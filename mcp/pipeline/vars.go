@@ -49,6 +49,8 @@ func NormalizeTaskType(t string) string {
 		return TaskS3Download
 	case TaskApprove, "gate", "manual", "human":
 		return TaskApprove
+	case TaskDB, "database", "sql":
+		return TaskDB
 	default:
 		return TaskShell
 	}

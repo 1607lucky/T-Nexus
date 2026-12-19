@@ -36,10 +36,12 @@
         :s3-list="s3List"
         :auto-files="autoFiles"
         :auto-running="autoRunning"
+        :restoring-path="restoringPath"
         @set="applyField"
         @pick-dir="pickDir"
         @go-s3="goS3"
         @run-now="runAutoNow"
+        @restore-s3="restoreFromS3"
       />
     </div>
   </div>
@@ -65,6 +67,7 @@ const {
   autoFiles,
   autoRunning,
   importing,
+  restoringPath,
   exportDlg,
   includeAudit,
   exporting,
@@ -77,6 +80,7 @@ const {
   openExportDlg,
   confirmExport,
   importBackup,
+  restoreFromS3,
   runAutoNow,
   goS3,
 } = useBackupSettings({ onNavigate: (target) => emit('navigate', target) })

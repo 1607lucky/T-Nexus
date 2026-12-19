@@ -24,6 +24,9 @@
           @api-key-input="onApiKeyInput"
           @api-key-blur="onApiKeyBlur"
           @restore-default="restoreDefaultPrompt"
+          @select-profile="selectProfile"
+          @save-profile="saveCurrentAsProfile"
+          @delete-profile="deleteActiveProfile"
         />
       </div>
 
@@ -56,10 +59,13 @@
               :collapsed="sessCollapsed"
               :active-id="activeId"
               :title="activeSession?.title || '未选择对话'"
-              :subtitle="chatSubtitle"
+              :subtitle="chatSubtitleWithTokens"
               :renaming="renaming"
               :rename-draft="renameDraft"
               :can-save-as="canSaveAsComputed"
+              :can-export="messages.length > 0"
+              :profiles="settings.profiles || []"
+              :active-profile-id="settings.activeProfileId || ''"
               :running="running"
               @expand="sessCollapsed = false"
               @start-rename="startRename"
@@ -67,6 +73,8 @@
               @cancel-rename="cancelRename"
               @update:rename-draft="(v) => (renameDraft = v)"
               @save-as="saveAs"
+              @export-md="exportActiveSession"
+              @select-profile="selectProfile"
               @go-settings="switchPanel('settings')"
             />
 
@@ -185,6 +193,7 @@ import { useBuiltinAIQueue } from '../composables/useBuiltinAIQueue'
 import { useBuiltinAIRun } from '../composables/useBuiltinAIRun'
 import { useBuiltinAIMessageActions } from '../composables/useBuiltinAIMessageActions'
 import { useBuiltinAISessionMeta } from '../composables/useBuiltinAISessionMeta'
+import { exportSessionMarkdown, formatTokenCount } from '../utils/builtinAiPage'
 import { useBuiltinAIShell } from '../composables/useBuiltinAIShell'
 import { useBuiltinAIPage } from '../composables/useBuiltinAIPage'
 
@@ -205,6 +214,7 @@ const {
   loadSettings,
   persistOther, restoreDefaultPrompt,
   onApiKeyFocus, onApiKeyInput, onApiKeyBlur, testConn, loadConnState,
+  selectProfile, saveCurrentAsProfile, deleteActiveProfile,
 } = useBuiltinAISettings({ onError: (msg) => ElMessage.error(msg) })
 
 // --- 流式缓冲 ---
@@ -348,6 +358,23 @@ const {
 
 const runLabel = computed(() => `${runStatus.value} · ${elapsed.value}`)
 const chatSubtitle = computed(() => `${summary.value} · 上下文 ${contextUsage.value}`)
+const chatSubtitleWithTokens = computed(() => {
+  const tok = formatTokenCount(activeSession.value?.totalTokens)
+  return tok ? `${chatSubtitle.value} · ${tok} tokens` : chatSubtitle.value
+})
+
+function exportActiveSession() {
+  if (!activeSession.value || !messages.value.length) return
+  const md = exportSessionMarkdown({ ...activeSession.value, messages: messages.value })
+  const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${(activeSession.value.title || 'chat').replace(/[\\/:*?"<>|]/g, '_')}.md`
+  a.click()
+  URL.revokeObjectURL(url)
+  ElMessage.success('已导出 Markdown')
+}
 
 /** 新建会话 */
 async function newSession() {

@@ -35,6 +35,7 @@
         :ti="selected.ti"
         :model="model"
         :servers="servers"
+        :databases="databases"
         :s3-storages="s3Storages"
         :readonly="readonly"
         @open-output="(at) => emit('open-output', at)"
@@ -62,6 +63,7 @@ const props = defineProps({
   selected: { type: Object, default: null },
   run: { type: Object, default: null },
   servers: { type: Array, default: () => [] },
+  databases: { type: Array, default: () => [] },
   s3Storages: { type: Array, default: () => [] },
   readonly: { type: Boolean, default: false },
 })

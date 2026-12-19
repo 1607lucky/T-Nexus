@@ -26,12 +26,29 @@
       <span class="ai-main-sub">{{ subtitle }}</span>
     </div>
 
-    <el-dropdown v-if="canSaveAs" trigger="click" @command="(cmd) => emit('save-as', cmd)">
+    <el-select
+      v-if="profiles.length > 0"
+      :model-value="activeProfileId"
+      size="small"
+      placeholder="切换模型"
+      style="width:150px"
+      :disabled="running"
+      @change="(v) => emit('select-profile', v)"
+    >
+      <el-option
+        v-for="p in profiles"
+        :key="p.id"
+        :label="p.name || p.model"
+        :value="p.id"
+      />
+    </el-select>
+    <el-dropdown v-if="canSaveAs || canExport" trigger="click" @command="onMenuCommand">
       <el-button size="small" plain :disabled="running">沉淀</el-button>
       <template #dropdown>
         <el-dropdown-menu>
-          <el-dropdown-item command="skill">存为 Skill</el-dropdown-item>
-          <el-dropdown-item command="pipeline">存为流水线草稿</el-dropdown-item>
+          <el-dropdown-item v-if="canSaveAs" command="skill">存为 Skill</el-dropdown-item>
+          <el-dropdown-item v-if="canSaveAs" command="pipeline">存为流水线草稿</el-dropdown-item>
+          <el-dropdown-item v-if="canExport" command="export-md" :divided="canSaveAs">导出 Markdown</el-dropdown-item>
         </el-dropdown-menu>
       </template>
     </el-dropdown>
@@ -52,6 +69,9 @@ defineProps({
   renaming: { type: Boolean, default: false },
   renameDraft: { type: String, default: '' },
   canSaveAs: { type: Boolean, default: false },
+  canExport: { type: Boolean, default: false },
+  profiles: { type: Array, default: () => [] },
+  activeProfileId: { type: String, default: '' },
   running: { type: Boolean, default: false },
 })
 const emit = defineEmits([
@@ -61,6 +81,13 @@ const emit = defineEmits([
   'cancel-rename',
   'update:renameDraft',
   'save-as',
+  'export-md',
+  'select-profile',
   'go-settings',
 ])
+
+function onMenuCommand(cmd) {
+  if (cmd === 'export-md') emit('export-md')
+  else emit('save-as', cmd)
+}
 </script>

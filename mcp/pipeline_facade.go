@@ -41,6 +41,7 @@ const (
 	PipelineTaskS3Upload   = pipeline.TaskS3Upload
 	PipelineTaskS3Download = pipeline.TaskS3Download
 	PipelineTaskApprove    = pipeline.TaskApprove
+	PipelineTaskDB         = pipeline.TaskDB
 
 	StageModeParallel = pipeline.StageModeParallel
 	StageModeSerial   = pipeline.StageModeSerial

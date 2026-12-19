@@ -45,6 +45,7 @@ export function useServerList({ onSaved } = {}) {
         aiPolicy: row.aiPolicy || 'approval',
         aiAllowSudo: !!row.aiAllowSudo,
         aiAllowlistText: allowlistToText(row.aiAllowlist),
+        jumpHost: row.jumpHost || '',
         hasPassword,
         hasKeyPassphrase,
         password: displaySecret(hasPassword),

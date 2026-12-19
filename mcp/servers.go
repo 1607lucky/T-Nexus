@@ -126,6 +126,31 @@ func (s *Service) renameServerRefs(oldAlias, newAlias string) error {
 	if s.tokens != nil {
 		_ = s.tokens.RenameServerAlias(oldAlias, newAlias)
 	}
+	// 同步更新引用该服务器作为跳板机的其它服务器
+	srvs := s.listServerRecords()
+	srvChanged := false
+	for i := range srvs {
+		if srvs[i].JumpHost == oldAlias {
+			srvs[i].JumpHost = newAlias
+			srvChanged = true
+		}
+	}
+	if srvChanged {
+		_ = s.writeServers(srvs)
+	}
+	// 同步更新引用该服务器作为 SSH 隧道的数据库
+	dbs := s.listDatabaseRecords()
+	dbChanged := false
+	for i := range dbs {
+		if dbs[i].SSHTunnel == oldAlias {
+			dbs[i].SSHTunnel = newAlias
+			dbChanged = true
+			s.dropOwnedDB(dbs[i].Alias)
+		}
+	}
+	if dbChanged {
+		_ = s.writeDatabases(dbs)
+	}
 	return nil
 }
 
@@ -148,6 +173,19 @@ func (s *Service) ensureSSHPool() {
 }
 
 func (s *Service) dialSSH(alias string) (*ssh.Client, error) {
+	return s.dialSSHChain(alias, map[string]bool{})
+}
+
+func (s *Service) dialSSHChain(alias string, visited map[string]bool) (*ssh.Client, error) {
+	alias = strings.TrimSpace(alias)
+	if visited[alias] {
+		return nil, wrapErr("[denied]", "跳板机配置存在循环引用: "+alias)
+	}
+	if len(visited) >= 5 {
+		return nil, wrapErr("[denied]", "跳板机跳数过多（最多支持 5 跳）")
+	}
+	visited[alias] = true
+
 	srv, err := s.serverByAlias(alias)
 	if err != nil {
 		return nil, err
@@ -155,6 +193,13 @@ func (s *Service) dialSSH(alias string) (*ssh.Client, error) {
 	cred, err := srv.ToCred()
 	if err != nil {
 		return nil, err
+	}
+	if jump := strings.TrimSpace(srv.JumpHost); jump != "" {
+		jumpCli, err := s.dialSSHChain(jump, visited)
+		if err != nil {
+			return nil, fmt.Errorf("连接跳板机 %s 失败: %w", jump, err)
+		}
+		return sshx.DialViaJump(jumpCli, cred)
 	}
 	cred.DialContext = srv.ProxyDialContext()
 	return sshx.Dial(cred)

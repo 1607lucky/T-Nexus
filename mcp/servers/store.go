@@ -34,6 +34,7 @@ type Record struct {
 	AIAllowlist      []string               `yaml:"aiAllowlist,omitempty" json:"aiAllowlist,omitempty"`
 	AIAllowSudo      bool                   `yaml:"aiAllowSudo,omitempty" json:"aiAllowSudo,omitempty"`
 	Tags             []string               `yaml:"tags,omitempty" json:"tags,omitempty"`
+	JumpHost         string                 `yaml:"jumpHost,omitempty" json:"jumpHost,omitempty"`
 	Proxy            proxysettings.Settings `yaml:"proxy,omitempty" json:"proxy"`
 	Password         string                 `yaml:"-" json:"password,omitempty"`
 	KeyPassphrase    string                 `yaml:"-" json:"keyPassphrase,omitempty"`

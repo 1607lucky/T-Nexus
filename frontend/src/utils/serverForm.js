@@ -74,6 +74,7 @@ export function blankServerForm() {
     aiPolicy: 'approval',
     aiAllowSudo: false,
     aiAllowlistText: '',
+    jumpHost: '',
     hasPassword: false,
     hasKeyPassphrase: false,
     proxyMode: 'none',
@@ -123,6 +124,7 @@ export function serverPayload(form, { editing = false, originalAlias = '', secre
     aiPolicy: policy,
     aiAllowSudo: !!form.aiAllowSudo,
     aiAllowlist: policy === 'allowlist' ? textToAllowlist(form.aiAllowlistText) : [],
+    jumpHost: String(form.jumpHost || '').trim(),
     proxy: proxyPayload({ ...form, proxyPassword: secretForSave(form.proxyPassword) }),
   }
 }

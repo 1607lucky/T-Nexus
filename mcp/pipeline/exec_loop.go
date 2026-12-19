@@ -15,16 +15,24 @@ type StageLoopHost interface {
 
 // ExecuteStages 按阶段串行执行：失败且未 ignoreFailure 则中止。
 func ExecuteStages(ctx context.Context, stages []Stage, host StageLoopHost) {
+	ExecuteStagesFrom(ctx, stages, 0, host)
+}
+
+// ExecuteStagesFrom 从 startStage 开始按阶段串行执行（用于失败续跑）。
+func ExecuteStagesFrom(ctx context.Context, stages []Stage, startStage int, host StageLoopHost) {
 	if host == nil {
 		return
 	}
-	if len(stages) == 0 {
+	if startStage < 0 {
+		startStage = 0
+	}
+	if len(stages) == 0 || startStage >= len(stages) {
 		host.Finish(RunStatusSuccess, "")
 		return
 	}
 	anyFailed := false
 	firstErr := ""
-	for si := range stages {
+	for si := startStage; si < len(stages); si++ {
 		if ctx.Err() != nil {
 			host.Finish(RunStatusCancelled, "已取消")
 			return

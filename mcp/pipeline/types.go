@@ -11,6 +11,7 @@ const (
 	TaskS3Upload   = "s3_upload"
 	TaskS3Download = "s3_download"
 	TaskApprove    = "approve"
+	TaskDB         = "db"
 )
 
 // 阶段执行模式
@@ -52,6 +53,7 @@ type Task struct {
 	Name           string            `yaml:"name" json:"name"`
 	Type           string            `yaml:"type" json:"type"`
 	Server         string            `yaml:"server,omitempty" json:"server,omitempty"`
+	Database       string            `yaml:"database,omitempty" json:"database,omitempty"`
 	Script         string            `yaml:"script,omitempty" json:"script,omitempty"`
 	WorkDir        string            `yaml:"workdir,omitempty" json:"workdir,omitempty"`
 	TimeoutSecs    int               `yaml:"timeoutSecs,omitempty" json:"timeoutSecs,omitempty"`

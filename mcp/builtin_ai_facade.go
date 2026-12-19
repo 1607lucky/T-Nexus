@@ -126,6 +126,49 @@ func (s *Service) SaveBuiltinAISettings(in BuiltinAISettings) (BuiltinAISettings
 	cur := loadBuiltinAISettings()
 	next := in
 	normalizeBuiltinAISettings(&next)
+
+	// 合并多模型档案（按 ID 保留既有加密密钥）
+	curByID := make(map[string]builtinai.ModelProfile, len(cur.Profiles))
+	for _, p := range cur.Profiles {
+		curByID[p.ID] = p
+	}
+	if len(in.Profiles) > 0 {
+		merged := make([]builtinai.ModelProfile, 0, len(in.Profiles))
+		for _, p := range in.Profiles {
+			p.ID = strings.TrimSpace(p.ID)
+			p.Name = strings.TrimSpace(p.Name)
+			p.BaseURL = strings.TrimRight(strings.TrimSpace(p.BaseURL), "/")
+			p.Model = strings.TrimSpace(p.Model)
+			if p.ID == "" || p.Model == "" {
+				continue
+			}
+			if p.Name == "" {
+				p.Name = p.Model
+			}
+			pk := strings.TrimSpace(p.ApiKey)
+			switch {
+			case pk == "-":
+				p.EncryptedAPIKey = ""
+			case pk != "":
+				enc, err := crypto.EncryptText(pk)
+				if err != nil {
+					return BuiltinAISettings{}, err
+				}
+				p.EncryptedAPIKey = enc
+			default:
+				if old, ok := curByID[p.ID]; ok {
+					p.EncryptedAPIKey = old.EncryptedAPIKey
+				} else if p.ID == strings.TrimSpace(in.ActiveProfileID) && cur.EncryptedAPIKey != "" {
+					p.EncryptedAPIKey = cur.EncryptedAPIKey
+				}
+			}
+			p.ApiKey = ""
+			p.HasAPIKey = p.EncryptedAPIKey != ""
+			merged = append(merged, p)
+		}
+		next.Profiles = merged
+	}
+
 	key := strings.TrimSpace(in.ApiKey)
 	switch {
 	case key == "-":
@@ -139,6 +182,26 @@ func (s *Service) SaveBuiltinAISettings(in BuiltinAISettings) (BuiltinAISettings
 	default:
 		next.EncryptedAPIKey = cur.EncryptedAPIKey
 	}
+
+	// 若指定了当前激活档案，且切换了档案，则同步档案内的地址/模型/密钥
+	activeID := strings.TrimSpace(next.ActiveProfileID)
+	if activeID != "" {
+		for i := range next.Profiles {
+			if next.Profiles[i].ID == activeID {
+				if activeID != strings.TrimSpace(cur.ActiveProfileID) && key == "" {
+					next.BaseURL = next.Profiles[i].BaseURL
+					next.Model = next.Profiles[i].Model
+					next.EncryptedAPIKey = next.Profiles[i].EncryptedAPIKey
+				} else {
+					next.Profiles[i].BaseURL = next.BaseURL
+					next.Profiles[i].Model = next.Model
+					next.Profiles[i].EncryptedAPIKey = next.EncryptedAPIKey
+				}
+				break
+			}
+		}
+	}
+
 	if err := saveBuiltinAISettings(next); err != nil {
 		return BuiltinAISettings{}, err
 	}

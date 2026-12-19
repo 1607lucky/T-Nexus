@@ -1170,7 +1170,7 @@ func (u *UpdateAPI) InstallDownloadedUpdate() *UpdateInstallResult {
 // installMacUpdate 复用本地升级流程：暂存 → 起替换脚本 → 退出应用
 func (u *UpdateAPI) installMacUpdate(path, ext string) *UpdateInstallResult {
 	if ext != ".dmg" {
-		return &UpdateInstallResult{Success: false, Message: "安装包格式不支持，macOS 需要 .dmg 文件"}
+		return &UpdateInstallResult{Success: false, Message: "安装包格式不支持，当前系统需要 .dmg 文件"}
 	}
 	staged, err := stageLocalDMG(path)
 	if err != nil {

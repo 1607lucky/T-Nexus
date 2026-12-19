@@ -48,17 +48,17 @@ const PATH_FIELD_SPECS = {
     {
       key: 'localPath',
       label: '本机路径（源）',
-      placeholder: '例如 ~/dist/T-Nexus.dmg',
+      placeholder: '例如 ~/dist/app-release.zip',
       help: ['本机是目录时按「前缀/相对路径」逐个上传。', '单次上限 2000 个文件 / 512 MiB，超出需先打包。'],
       helpWidth: 300,
     },
     {
       key: 'remotePath',
       label: '对象键（目标）',
-      placeholder: '例如 releases/macos/v0.1.0/（空表示桶根）',
+      placeholder: '例如 releases/v0.1.0/（空表示桶根）',
       help: [
         '本机是目录时，对象键为「该前缀/相对路径」。',
-        '本机是单个文件时：留空或以 `/` 结尾会保留文件名（如 `releases/` → `releases/app.dmg`）；否则该值就是最终对象键，可用于改名。',
+        '本机是单个文件时：留空或以 `/` 结尾会保留文件名（如 `releases/` → `releases/app.zip`）；否则该值就是最终对象键，可用于改名。',
         '支持 `${VAR}`；S3 凭据保存在「S3 存储」，不会写进流水线定义。',
       ],
       helpWidth: 320,
@@ -68,7 +68,7 @@ const PATH_FIELD_SPECS = {
     {
       key: 'remotePath',
       label: '对象键（源）',
-      placeholder: '例如 releases/macos/v0.1.0/，以 / 结尾按前缀批量下载',
+      placeholder: '例如 releases/v0.1.0/，以 / 结尾按前缀批量下载',
       help: [
         '以 `/` 结尾时按前缀批量下载该目录下所有对象。',
         '否则下载单个对象。',

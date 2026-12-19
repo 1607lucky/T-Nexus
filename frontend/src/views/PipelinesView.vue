@@ -75,6 +75,7 @@
             @reset-filter="list.resetHistFilter"
             @open-run="openRunRow"
             @review="runner.openReview"
+            @resume="resumeFromHistory"
           />
         </el-tabs>
 
@@ -171,6 +172,7 @@
             :selected="editor.selected.value"
             :run="runState.run.value"
             :servers="list.servers.value"
+            :databases="list.databases.value"
             :s3-storages="list.s3Storages.value"
             :readonly="runState.running.value"
             @close="inspectorOpen = false"
@@ -267,6 +269,8 @@
 </template>
 
 <script setup>
+import { ElMessage } from 'element-plus'
+import * as App from '@/api/app'
 import { formatTime } from '../utils/formatTime'
 import { scheduleTip } from '../utils/cronSchedule'
 import PipelineCanvas from '../components/pipeline/PipelineCanvas.vue'
@@ -331,6 +335,20 @@ async function rerunFromReview(run) {
   if (!run?.id) return
   await page.openRow({ id: run.pipelineId }, true)
   runner.attach(run, { focusTask: true })
+}
+
+async function resumeFromHistory(row) {
+  if (!row?.id) return
+  try {
+    const run = await App.ResumePipelineRun(row.id)
+    if (run?.id) {
+      await page.openRow({ id: run.pipelineId }, true)
+      runner.attach(run, { focusTask: true })
+      ElMessage.success('已从失败阶段续跑')
+    }
+  } catch (e) {
+    ElMessage.error(e?.message || String(e) || '续跑失败')
+  }
 }
 
 defineExpose({ openTarget: page.openTarget })

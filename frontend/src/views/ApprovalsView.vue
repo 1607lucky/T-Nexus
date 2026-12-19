@@ -14,47 +14,51 @@
       </div>
 
       <template v-else>
-        <ApprovalsTable
-          ref="tableRef"
-          :items="filteredItems"
-          :total="items.length"
-          :filters="filters"
-          :options="filterOptions"
-          :has-filter="hasFilter"
-          :selected-count="selectedIds.length"
-          :current-id="current?.id || ''"
-          :remain-of="remainOf"
-          :row-class-of="rowClassOf"
-          @filter="setFilter"
-          @update:filter="setFilter"
-          @select-all="selectAll"
-          @clear-selection="clearSelection"
-          @selection-change="onSelChange"
-          @select="selectRow"
-          @resolve="({ id, allow }) => resolve(id, allow)"
-        />
+        <div class="approvals-split">
+          <ApprovalsTable
+            ref="tableRef"
+            :items="filteredItems"
+            :total="items.length"
+            :filters="filters"
+            :options="filterOptions"
+            :has-filter="hasFilter"
+            :selected-count="selectedIds.length"
+            :current-id="current?.id || ''"
+            :remain-of="remainOf"
+            :row-class-of="rowClassOf"
+            @filter="setFilter"
+            @update:filter="setFilter"
+            @select-all="selectAll"
+            @clear-selection="clearSelection"
+            @selection-change="onSelChange"
+            @select="selectRow"
+            @resolve="({ id, allow }) => resolve(id, allow)"
+          />
 
-        <ApprovalsDetail
-          :current="current"
-          :remain="current ? remainOf(current) : 0"
-          :context-rows="contextRows"
-          :similar-count="similarCount"
-          :review-text="reviewText"
-          :review-error="reviewError"
-          :review-running="reviewRunning"
-          :review-starting="reviewStarting"
-          @resolve="({ id, allow }) => resolve(id, allow)"
-          @resolve-similar="resolveSimilar"
-          @ask-ai="askAI"
-          @stop-ai="stopAskAI"
-        />
+          <div class="approvals-detail-pane">
+            <ApprovalsDetail
+              :current="current"
+              :remain="current ? remainOf(current) : 0"
+              :context-rows="contextRows"
+              :similar-count="similarCount"
+              :review-text="reviewText"
+              :review-error="reviewError"
+              :review-running="reviewRunning"
+              :review-starting="reviewStarting"
+              @resolve="({ id, allow }) => resolve(id, allow)"
+              @resolve-similar="resolveSimilar"
+              @ask-ai="askAI"
+              @stop-ai="stopAskAI"
+            />
+          </div>
+        </div>
       </template>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 import ApprovalsToolbar from '../components/approvals/ApprovalsToolbar.vue'
 import ApprovalsTable from '../components/approvals/ApprovalsTable.vue'
 import ApprovalsDetail from '../components/approvals/ApprovalsDetail.vue'
@@ -122,6 +126,38 @@ function onToolbarDecide({ allow, scope }) {
   if (scope === 'selected') batchDecide(allow)
   else batchDecideAll(allow)
 }
+
+/**
+ * 审批页键盘快速分诊：↑/↓ 切换待审项，⌘/Ctrl+Enter 放行，⌘/Ctrl+Backspace 拒绝
+ * @param {KeyboardEvent} e 键盘事件
+ */
+function onKeydown(e) {
+  if (!props.active || e.isComposing || e.keyCode === 229) return
+  const tag = String(e.target?.tagName || '').toLowerCase()
+  if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return
+  const list = filteredItems.value || []
+  if (!list.length) return
+  const curIdx = list.findIndex((x) => x.id === current.value?.id)
+
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault()
+    const delta = e.key === 'ArrowDown' ? 1 : -1
+    const nextIdx = curIdx < 0 ? 0 : (curIdx + delta + list.length) % list.length
+    selectRow(list[nextIdx])
+    return
+  }
+  const meta = e.metaKey || e.ctrlKey
+  if (meta && e.key === 'Enter' && current.value?.id) {
+    e.preventDefault()
+    resolve(current.value.id, true)
+  } else if (meta && e.key === 'Backspace' && current.value?.id) {
+    e.preventDefault()
+    resolve(current.value.id, false)
+  }
+}
+
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 defineExpose({ load, focusApproval })
 </script>

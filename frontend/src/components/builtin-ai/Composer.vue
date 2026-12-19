@@ -1,24 +1,26 @@
 <template>
   <div class="ai-composer">
-    <el-input
-      :model-value="draft"
-      type="textarea"
-      :autosize="{ minRows: 2, maxRows: 8 }"
-      :placeholder="placeholder"
-      :disabled="!enabled"
-      @update:model-value="$emit('update:draft', $event)"
-      @keydown="$emit('keydown', $event)"
-    />
-    <div class="ai-composer-actions">
-      <el-button v-if="running" size="small" :disabled="!canQueue" @click="$emit('enqueue')">加入队列</el-button>
-      <el-button
-        v-else
-        type="primary"
-        size="small"
-        :disabled="!canSend"
-        :loading="dispatching"
-        @click="$emit('send')"
-      >发送</el-button>
+    <div class="ai-composer-inner">
+      <el-input
+        :model-value="draft"
+        type="textarea"
+        :autosize="{ minRows: 2, maxRows: 8 }"
+        :placeholder="placeholder"
+        :disabled="!enabled"
+        @update:model-value="$emit('update:draft', $event)"
+        @keydown="$emit('keydown', $event)"
+      />
+      <div class="ai-composer-actions">
+        <el-button v-if="running" size="small" :disabled="!canQueue" @click="$emit('enqueue')">加入队列</el-button>
+        <el-button
+          v-else
+          type="primary"
+          size="small"
+          :disabled="!canSend"
+          :loading="dispatching"
+          @click="$emit('send')"
+        >发送</el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -39,6 +41,7 @@ defineEmits(['update:draft', 'keydown', 'send', 'enqueue'])
 </script>
 
 <style scoped>
-.ai-composer { border-top: 1px solid var(--app-border); padding: 10px 12px; }
+.ai-composer { border-top: 1px solid var(--app-border); padding: 10px 14px; }
+.ai-composer-inner { width: 100%; }
 .ai-composer-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 </style>

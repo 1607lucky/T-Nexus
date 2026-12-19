@@ -264,6 +264,10 @@ export function ResolveMCPApprovalBatch(arg1:Array<string>,arg2:boolean,arg3:str
 
 export function ResolvePipelineGate(arg1:string,arg2:boolean,arg3:string,arg4:Record<string, string>):Promise<void>;
 
+export function RestoreAutoBackupFromS3(arg1:string):Promise<backup.Result>;
+
+export function ResumePipelineRun(arg1:string):Promise<pipeline.Run>;
+
 export function RetryBuiltinAIChat(arg1:string):Promise<void>;
 
 export function RetryVaultInit():Promise<void>;

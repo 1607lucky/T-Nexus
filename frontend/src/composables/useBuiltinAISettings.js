@@ -36,6 +36,8 @@ export function useBuiltinAISettings(opts = {}) {
       model: '',
       apiKey: '',
       hasApiKey: false,
+      activeProfileId: '',
+      profiles: [],
       allowTools: true,
       allowMutating: false,
       maxRounds: 8,
@@ -62,6 +64,8 @@ export function useBuiltinAISettings(opts = {}) {
       model: s.model || '',
       apiKey: '',
       hasApiKey: !!s.hasApiKey,
+      activeProfileId: s.activeProfileId || '',
+      profiles: Array.isArray(s.profiles) ? s.profiles.map((p) => ({ ...p })) : [],
       allowTools: s.allowTools !== false,
       allowMutating: !!s.allowMutating,
       maxRounds: s.maxRounds || 8,
@@ -123,6 +127,8 @@ export function useBuiltinAISettings(opts = {}) {
         baseUrl: form.baseUrl.trim(),
         model: form.model.trim(),
         apiKey: includeApiKey ? apiKeyForSave() : '',
+        activeProfileId: form.activeProfileId || '',
+        profiles: Array.isArray(form.profiles) ? form.profiles : [],
         allowTools: !!form.allowTools,
         allowMutating: !!form.allowMutating,
         maxRounds: form.maxRounds,
@@ -254,11 +260,68 @@ export function useBuiltinAISettings(opts = {}) {
     }
   }
 
+  /** 切换已保存的模型档案 */
+  async function selectProfile(id) {
+    const pid = String(id || '').trim()
+    const hit = (form.profiles || []).find((p) => p.id === pid)
+    if (!hit) {
+      form.activeProfileId = ''
+      await saveSettings({ includeApiKey: false })
+      return
+    }
+    form.activeProfileId = hit.id
+    form.baseUrl = hit.baseUrl || form.baseUrl
+    form.model = hit.model || form.model
+    const ok = await saveSettings({ includeApiKey: false })
+    if (ok) ElMessage.success(`已切换至「${hit.name || hit.model}」`)
+  }
+
+  /** 将当前配置另存为模型档案 */
+  async function saveCurrentAsProfile() {
+    let name = ''
+    try {
+      const { value } = await ElMessageBox.prompt('输入档案名称（用于快速切换）', '另存为模型档案', {
+        inputValue: form.model || '',
+        confirmButtonText: '保存',
+        cancelButtonText: '取消',
+      })
+      name = String(value || '').trim()
+    } catch {
+      return
+    }
+    if (!name) return
+    const id = `p_${Date.now().toString(36)}`
+    form.profiles = [
+      ...(form.profiles || []),
+      {
+        id,
+        name,
+        baseUrl: form.baseUrl.trim(),
+        model: form.model.trim(),
+        apiKey: apiKeyForSave(),
+      },
+    ]
+    form.activeProfileId = id
+    const ok = await saveSettings({ includeApiKey: true })
+    if (ok) ElMessage.success(`已保存档案「${name}」`)
+  }
+
+  /** 删除当前选中的模型档案 */
+  async function deleteActiveProfile() {
+    const pid = form.activeProfileId
+    if (!pid) return
+    form.profiles = (form.profiles || []).filter((p) => p.id !== pid)
+    form.activeProfileId = ''
+    const ok = await saveSettings({ includeApiKey: false })
+    if (ok) ElMessage.success('已删除模型档案')
+  }
+
   return {
     API_KEY_MASK,
     settings, form, saving, testing, apiKeyDirty, connState,
     applySettings, syncApiKeyField, apiKeyForSave, loadSettings, saveSettings,
     persistOther, restoreDefaultPrompt,
     onApiKeyFocus, onApiKeyInput, onApiKeyBlur, testConn, persistConn, loadConnState,
+    selectProfile, saveCurrentAsProfile, deleteActiveProfile,
   }
 }

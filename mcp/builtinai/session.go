@@ -2,17 +2,20 @@ package builtinai
 
 // Session 内置对话会话
 type Session struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	CreatedAt string    `json:"createdAt"`
-	UpdatedAt string    `json:"updatedAt"`
-	Messages  []ChatMsg `json:"messages"`
-	Running   bool      `json:"running"`
-	Pinned    bool      `json:"pinned,omitempty"`
-	Truncated bool      `json:"truncated,omitempty"`
-	LastError string    `json:"lastError,omitempty"`
-	Preview   string    `json:"preview,omitempty"`
-	MsgCount  int       `json:"msgCount,omitempty"`
+	ID               string    `json:"id"`
+	Title            string    `json:"title"`
+	CreatedAt        string    `json:"createdAt"`
+	UpdatedAt        string    `json:"updatedAt"`
+	Messages         []ChatMsg `json:"messages"`
+	Running          bool      `json:"running"`
+	Pinned           bool      `json:"pinned,omitempty"`
+	Truncated        bool      `json:"truncated,omitempty"`
+	LastError        string    `json:"lastError,omitempty"`
+	Preview          string    `json:"preview,omitempty"`
+	MsgCount         int       `json:"msgCount,omitempty"`
+	PromptTokens     int       `json:"promptTokens,omitempty"`
+	CompletionTokens int       `json:"completionTokens,omitempty"`
+	TotalTokens      int       `json:"totalTokens,omitempty"`
 }
 
 // ChatMsg 会话消息（给前端）

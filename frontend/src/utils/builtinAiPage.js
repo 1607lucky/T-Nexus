@@ -99,7 +99,7 @@ export function canQueue(settings, activeId, draft, sendingQueueId) {
 export function composerPlaceholder(settings, running) {
   if (!settings?.enabled) return '请先启用内置 AI'
   if (running) return '生成中也可输入，Enter 入队 · Esc 停止'
-  return 'Enter 发送 · Shift+Enter 换行 · ⌘/Ctrl+Enter 也可 · ⌘/Ctrl+K 搜会话'
+  return 'Enter 发送 · Shift+Enter 换行 · ⌘/Ctrl+Enter 也可 · ⌘/Ctrl+F 搜会话'
 }
 
 /**
@@ -167,4 +167,59 @@ export function modelSwitchNotice(next, lastSeen, nowMs, lastToastAt, panel) {
   const changed = next !== lastSeen
   const quiet = nowMs - Number(lastToastAt || 0) <= 800
   return { toast: changed && panel === 'chat' && !quiet, remember: next }
+}
+
+/**
+ * 格式化 Token 数量（例如 1250 → "1.3k"）
+ * @param {number} n Token 数
+ * @returns {string}
+ */
+export function formatTokenCount(n) {
+  const v = Number(n) || 0
+  if (v <= 0) return ''
+  if (v >= 1000000) return `${(v / 1000000).toFixed(1)}M`
+  if (v >= 1000) return `${(v / 1000).toFixed(1)}k`
+  return String(v)
+}
+
+/**
+ * 将对话会话导出为干净的 Markdown 文本
+ * @param {{title?: string, createdAt?: string, totalTokens?: number, messages?: Array<object>}} session 会话对象
+ * @returns {string}
+ */
+export function exportSessionMarkdown(session) {
+  if (!session) return ''
+  const title = String(session.title || '未命名对话').trim()
+  const lines = [`# ${title}`, '']
+  const meta = []
+  if (session.createdAt) meta.push(`创建时间：${session.createdAt}`)
+  if (session.totalTokens > 0) meta.push(`Token 用量：${formatTokenCount(session.totalTokens)}`)
+  if (meta.length) {
+    lines.push(`> ${meta.join(' · ')}`, '')
+  }
+  const msgs = Array.isArray(session.messages) ? session.messages : []
+  for (const m of msgs) {
+    if (!m) continue
+    if (m.role === 'user') {
+      lines.push('## 用户', '', String(m.content || '').trim(), '')
+    } else if (m.role === 'assistant') {
+      lines.push('## 助手', '')
+      if (m.reasoning) {
+        lines.push('<details><summary>思考过程</summary>', '', String(m.reasoning).trim(), '', '</details>', '')
+      }
+      if (m.content) {
+        lines.push(String(m.content).trim(), '')
+      }
+    } else if (m.role === 'tool') {
+      const name = m.tool || 'tool'
+      lines.push(`### 工具调用：\`${name}\``, '')
+      if (m.toolArgs) {
+        lines.push('```json', String(m.toolArgs).trim(), '```', '')
+      }
+      if (m.content) {
+        lines.push('```text', String(m.content).trim(), '```', '')
+      }
+    }
+  }
+  return lines.join('\n').trim() + '\n'
 }

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"time"
@@ -103,6 +104,19 @@ func (a *App) ListAutoBackups() []mcp.AutoBackupFile {
 		return nil
 	}
 	return a.mcpSvc.ListAutoBackups()
+}
+
+// RestoreAutoBackupFromS3 从对象存储下载并恢复指定自动备份
+func (a *App) RestoreAutoBackupFromS3(pathSpec string) (mcp.ImportBackupResult, error) {
+	if err := a.requireUnlocked(); err != nil {
+		return mcp.ImportBackupResult{}, err
+	}
+	if a.mcpSvc == nil {
+		return mcp.ImportBackupResult{}, fmt.Errorf("MCP 未初始化")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	return a.mcpSvc.RestoreAutoBackupFromS3(ctx, pathSpec)
 }
 
 // CheckMigrationHealth 升级后自检

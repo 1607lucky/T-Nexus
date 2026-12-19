@@ -7,6 +7,8 @@ import {
   connChip,
   contextUsageLabel,
   effectiveSystemPrompt,
+  exportSessionMarkdown,
+  formatTokenCount,
   isQuotaExhausted,
   modelSummary,
   modelSwitchNotice,
@@ -233,5 +235,31 @@ describe('modelSwitchNotice', () => {
 
   it('模型名为空时不改记忆', () => {
     expect(modelSwitchNotice('', 'm1', 10000, 0, 'chat')).toEqual({ toast: false, remember: 'm1' })
+  })
+})
+
+describe('formatTokenCount & exportSessionMarkdown', () => {
+  it('formats token counts cleanly', () => {
+    expect(formatTokenCount(0)).toBe('')
+    expect(formatTokenCount(420)).toBe('420')
+    expect(formatTokenCount(1500)).toBe('1.5k')
+    expect(formatTokenCount(1200000)).toBe('1.2M')
+  })
+
+  it('exports session messages into markdown', () => {
+    const md = exportSessionMarkdown({
+      title: '巡检记录',
+      createdAt: '2026-12-18',
+      totalTokens: 1200,
+      messages: [
+        { role: 'user', content: '查下磁盘' },
+        { role: 'tool', tool: 'disk_usage', toolArgs: '{"server":"prod"}', content: '42% used' },
+        { role: 'assistant', reasoning: '看下占用', content: '磁盘使用率 42%' },
+      ],
+    })
+    expect(md).toContain('# 巡检记录')
+    expect(md).toContain('Token 用量：1.2k')
+    expect(md).toContain('### 工具调用：`disk_usage`')
+    expect(md).toContain('磁盘使用率 42%')
   })
 })

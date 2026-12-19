@@ -91,9 +91,16 @@ func Normalize(in *Pipeline) (Pipeline, error) {
 				if t.S3 == "" {
 					return Pipeline{}, storekit.WrapErr("[denied]", fmt.Sprintf("任务「%s」必须选择 S3 配置", t.Name))
 				}
+			case TaskDB:
+				t.Server = ""
+				t.Database = strings.TrimSpace(t.Database)
+				if t.Database == "" {
+					return Pipeline{}, storekit.WrapErr("[denied]", fmt.Sprintf("任务「%s」必须选择数据库", t.Name))
+				}
 			default:
 				// 本机任务（脚本/等待/HTTP）不绑定服务器，避免残留值误导审批
 				t.Server = ""
+				t.Database = ""
 			}
 			if blocked, berr := NormalizeTaskBody(t); berr != nil {
 				prefix := "[denied]"
@@ -299,6 +306,28 @@ func NormalizeTaskBody(t *Task) (blocked bool, err error) {
 			return false, fmt.Errorf("人工卡点超时最多 24 小时")
 		}
 		t.Retry = 0
+		return false, nil
+	case TaskDB:
+		t.WorkDir = ""
+		t.LocalPath = ""
+		t.RemotePath = ""
+		t.S3 = ""
+		t.URL = ""
+		t.Server = ""
+		t.WaitSecs = 0
+		t.Message = ""
+		t.PromptVars = nil
+		t.Database = strings.TrimSpace(t.Database)
+		t.Script = strings.TrimSpace(t.Script)
+		if t.Database == "" {
+			return false, fmt.Errorf("必须选择数据库")
+		}
+		if t.Script == "" {
+			return false, fmt.Errorf("SQL 或命令不能为空")
+		}
+		if hit, why := policy.LethalBlocked(t.Script); hit {
+			return true, fmt.Errorf("%s", why)
+		}
 		return false, nil
 	case TaskHTTP:
 		t.PromptVars = nil

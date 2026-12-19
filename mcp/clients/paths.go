@@ -59,3 +59,31 @@ func ClaudeLinked() bool {
 	}
 	return HasServer(path)
 }
+
+// WindsurfMCPPath ~/.codeium/windsurf/mcp_config.json
+func WindsurfMCPPath() (string, error) {
+	return HomeJoin(".codeium", "windsurf", "mcp_config.json")
+}
+
+// WindsurfLinked Windsurf 是否已写入 t-nexus
+func WindsurfLinked() bool {
+	path, err := WindsurfMCPPath()
+	if err != nil {
+		return false
+	}
+	return HasServer(path)
+}
+
+// GeminiSettingsPath ~/.gemini/settings.json
+func GeminiSettingsPath() (string, error) {
+	return HomeJoin(".gemini", "settings.json")
+}
+
+// GeminiLinked Gemini CLI 是否已写入 t-nexus
+func GeminiLinked() bool {
+	path, err := GeminiSettingsPath()
+	if err != nil {
+		return false
+	}
+	return HasServer(path)
+}

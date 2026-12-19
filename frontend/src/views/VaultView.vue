@@ -20,10 +20,24 @@
       </div>
       <el-tabs v-model="activeTab" class="vault-tabs">
         <el-tab-pane label="服务凭据" name="service">
-          <section class="app-card">
-            <p class="hint">人录入敏感值；AI 只能用 vaultId / &#123;&#123;vault:id&#125;&#125;。</p>
-            <el-table :data="items" size="small" empty-text="暂无凭据">
-              <el-table-column prop="id" label="ID" width="110" />
+          <div v-if="!items.length" class="app-empty">
+            <div class="app-empty-title">还没有登记服务凭据</div>
+            <div class="app-empty-desc">敏感值由人录入并加密落盘；流水线和 AI 仅通过 <code>&#123;&#123;vault:id&#125;&#125;</code> 占位符引用。</div>
+            <el-button type="primary" size="small" @click="openCreate">+ 新增第一条凭据</el-button>
+          </div>
+          <section v-else class="app-card">
+            <div class="vault-filter-bar">
+              <el-input v-model="vaultQuery" size="small" clearable placeholder="搜索标签、ID、类型或备注…" style="width: 240px" />
+              <el-select v-model="vaultServer" size="small" clearable placeholder="全部服务器" style="width: 140px">
+                <el-option label="仅共用凭据" value="__shared__" />
+                <el-option v-for="a in serverAliases" :key="a" :label="a" :value="a" />
+              </el-select>
+              <span v-if="vaultQuery || vaultServer" class="vault-filter-count">{{ filteredItems.length }} / {{ items.length }}</span>
+            </div>
+            <el-table :data="filteredItems" size="small" empty-text="没有匹配的凭据">
+              <el-table-column label="ID" width="114">
+                <template #default="{ row }"><span class="mono">{{ row.id }}</span></template>
+              </el-table-column>
               <el-table-column prop="label" label="标签" min-width="120" show-overflow-tooltip />
               <el-table-column prop="kind" label="类型" width="110" />
               <el-table-column prop="serverAlias" label="服务器" width="110">
@@ -35,13 +49,24 @@
               <el-table-column prop="notes" label="备注" min-width="120" show-overflow-tooltip>
                 <template #default="{ row }">{{ row.notes || '—' }}</template>
               </el-table-column>
-              <el-table-column label="创建" width="170">
+              <el-table-column label="到期日" width="128">
+                <template #default="{ row }">
+                  <span v-if="!row.expiresAt">—</span>
+                  <el-tag v-else size="small" :type="expiryTagType(row.expiresAt)" effect="light">
+                    {{ row.expiresAt }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column label="创建" width="160">
                 <template #default="{ row }">{{ formatTime(row.createdAt) }}</template>
               </el-table-column>
-              <el-table-column label="操作" width="120" fixed="right">
+              <el-table-column label="操作" width="184" fixed="right">
                 <template #default="{ row }">
-                  <el-button link type="primary" @click="openEdit(row)">修改</el-button>
-                  <el-button link type="danger" @click="remove(row.id)">删除</el-button>
+                  <span class="row-actions">
+                    <el-button link type="primary" @click="copyPlaceholder(row)">复制占位</el-button>
+                    <el-button link type="primary" @click="openEdit(row)">修改</el-button>
+                    <el-button link type="danger" @click="remove(row.id)">删除</el-button>
+                  </span>
                 </template>
               </el-table-column>
             </el-table>
@@ -60,7 +85,9 @@
               </el-radio-group>
             </div>
             <el-table :data="filteredSensitiveItems" size="small" empty-text="暂无捕获">
-              <el-table-column prop="id" label="ID" width="110" />
+              <el-table-column label="ID" width="114">
+                <template #default="{ row }"><span class="mono">{{ row.id }}</span></template>
+              </el-table-column>
               <el-table-column prop="rule" label="规则" width="140" show-overflow-tooltip />
               <el-table-column prop="kind" label="类型" width="90" />
               <el-table-column prop="server" label="服务器" width="100">
@@ -152,8 +179,18 @@
             @blur="onSecretBlur(form, 'value', form.hasSecret)"
           />
         </el-form-item>
+        <el-form-item label="到期日">
+          <el-date-picker
+            v-model="form.expiresAt"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="可选，提前 14 天提醒"
+            style="width:100%"
+            clearable
+          />
+        </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="form.notes" type="textarea" :rows="2" placeholder="用途、到期提醒等" />
+          <el-input v-model="form.notes" type="textarea" :rows="2" placeholder="用途、轮换说明等" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -215,6 +252,7 @@ import { friendlyError } from '../utils/errorMessage'
 import { displaySecret, secretForSave, onSecretFocus, onSecretBlur } from '../utils/secretMask'
 import * as App from '@/api/app'
 import { formatTime } from '../utils/formatTime'
+import { filterVaultItems, vaultPlaceholder } from '../utils/resourceFilter'
 import {
   countSensitiveByStatus,
   filterSensitiveItems,
@@ -227,6 +265,22 @@ const emit = defineEmits(['goto-audit'])
 
 const activeTab = ref('service')
 const items = ref([])
+const vaultQuery = ref('')
+const vaultServer = ref('')
+const filteredItems = computed(() =>
+  filterVaultItems(items.value, { query: vaultQuery.value, server: vaultServer.value }),
+)
+
+async function copyPlaceholder(row) {
+  const ph = vaultPlaceholder(row)
+  if (!ph) return
+  try {
+    await navigator.clipboard.writeText(ph)
+    ElMessage.success(`已复制 ${ph}`)
+  } catch {
+    ElMessage.info(ph)
+  }
+}
 const sensitiveItems = ref([])
 const sensitiveFilter = ref('active')
 const serverAliases = ref([])
@@ -240,7 +294,7 @@ const vaultStatus = ref(null)
 const vaultInitError = computed(() => String(vaultStatus.value?.initError || ''))
 
 function blankForm() {
-  return { id: '', server: '', label: '', kind: 'credential', field: 'password', value: '', notes: '', hasSecret: false }
+  return { id: '', server: '', label: '', kind: 'credential', field: 'password', value: '', notes: '', expiresAt: '', hasSecret: false }
 }
 const form = reactive(blankForm())
 const promoteForm = reactive({ id: '', server: '', label: '', kind: 'credential', field: 'password' })
@@ -273,6 +327,16 @@ async function retryInit() {
   }
 }
 
+function expiryTagType(expiresAt) {
+  if (!expiresAt) return 'info'
+  const ts = Date.parse(`${expiresAt}T23:59:59`)
+  if (Number.isNaN(ts)) return 'info'
+  const diffDays = Math.ceil((ts - Date.now()) / 86400000)
+  if (diffDays <= 0) return 'danger'
+  if (diffDays <= 14) return 'warning'
+  return 'success'
+}
+
 function resetForm() {
   Object.assign(form, blankForm())
 }
@@ -294,6 +358,7 @@ function openEdit(row) {
     field,
     value: displaySecret(hasSecret),
     notes: row?.notes || '',
+    expiresAt: row?.expiresAt || '',
     hasSecret,
   })
   dialogOpen.value = true
@@ -319,6 +384,7 @@ async function save() {
       field: form.field?.trim() || 'password',
       value,
       notes: form.notes || '',
+      expiresAt: form.expiresAt || '',
     }
     if (editing) payload.id = form.id.trim()
     const res = await App.SaveVaultItem(payload)
@@ -476,4 +542,6 @@ watch(() => props.active, (v) => { if (v) load() }, { immediate: true })
 .vault-tabs :deep(.el-tabs__content) { flex: 1; overflow: auto; }
 .vault-tabs :deep(.el-tab-pane) { height: 100%; }
 .capture-toolbar { margin-bottom: 10px; }
+.vault-filter-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.vault-filter-count { font-size: 12px; color: var(--app-text-muted); }
 </style>

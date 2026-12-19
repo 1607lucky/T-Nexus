@@ -53,13 +53,13 @@ html.dark {
   --el-color-primary-light-9: color-mix(in oklch, var(--accent) 10%, var(--bg));
   --el-color-primary-dark-2: color-mix(in oklch, var(--accent) 82%, var(--fg));
 
-  /* 语义色 */
-  --el-color-success: var(--accent);
-  --el-color-success-light-3: color-mix(in oklch, var(--accent) 70%, var(--surface));
-  --el-color-success-light-5: color-mix(in oklch, var(--accent) 50%, var(--surface));
-  --el-color-success-light-7: color-mix(in oklch, var(--accent) 30%, var(--surface));
-  --el-color-success-light-8: color-mix(in oklch, var(--accent) 20%, var(--surface));
-  --el-color-success-light-9: color-mix(in oklch, var(--accent) 10%, var(--surface));
+  /* 语义色（success 独立于 accent，保证绿色语义恒定） */
+  --el-color-success: var(--success);
+  --el-color-success-light-3: color-mix(in oklch, var(--success) 70%, var(--surface));
+  --el-color-success-light-5: color-mix(in oklch, var(--success) 50%, var(--surface));
+  --el-color-success-light-7: color-mix(in oklch, var(--success) 30%, var(--surface));
+  --el-color-success-light-8: color-mix(in oklch, var(--success) 20%, var(--surface));
+  --el-color-success-light-9: color-mix(in oklch, var(--success) 10%, var(--surface));
   --el-color-warning: var(--warning);
   --el-color-warning-light-3: color-mix(in oklch, var(--warning) 70%, var(--surface));
   --el-color-warning-light-5: color-mix(in oklch, var(--warning) 50%, var(--surface));
@@ -254,7 +254,88 @@ html.dark {
   --el-table-expanded-cell-bg-color: var(--surface-2);
   background: transparent;
   font-size: var(--fs-body);
+  font-variant-numeric: tabular-nums;
 }
+/* 表格行操作默认降噪，悬停或键盘聚焦时恢复完整对比度 */
+.el-table__row .row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.56;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.el-table__row:hover .row-actions,
+.el-table__row:focus-within .row-actions {
+  opacity: 1;
+}
+
+/* 通用策略语义胶囊（服务器 / 数据库列表共用） */
+.policy-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--r-full);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  border: 1px solid var(--hairline);
+  background: var(--surface-2);
+  color: var(--fg-2);
+}
+.policy-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.policy-pill--disabled { color: var(--muted); }
+.policy-pill--readonly {
+  color: var(--info);
+  background: var(--info-soft);
+  border-color: color-mix(in oklch, var(--info) 26%, transparent);
+}
+.policy-pill--readonly::before { background: var(--info); }
+.policy-pill--approval {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-color: color-mix(in oklch, var(--warning) 28%, transparent);
+}
+.policy-pill--approval::before { background: var(--warning); }
+.policy-pill--allowlist {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in oklch, var(--accent) 28%, transparent);
+}
+.policy-pill--allowlist::before { background: var(--accent); }
+.policy-pill--trusted {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: color-mix(in oklch, var(--success) 28%, transparent);
+}
+.policy-pill--trusted::before { background: var(--success); }
+
+/* 数据库引擎小徽章 */
+.engine-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--r-xs);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--surface-2);
+  color: var(--fg-2);
+  border: 1px solid var(--hairline);
+}
+.engine-pill--mysql { color: var(--info); background: var(--info-soft); border-color: color-mix(in oklch, var(--info) 22%, transparent); }
+.engine-pill--postgres { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in oklch, var(--accent) 22%, transparent); }
+.engine-pill--redis { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in oklch, var(--danger) 22%, transparent); }
+.engine-pill--sqlite { color: var(--success); background: var(--success-soft); border-color: color-mix(in oklch, var(--success) 22%, transparent); }
 .el-table::before,
 .el-table__inner-wrapper::before { display: none; }
 html.dark .el-table {

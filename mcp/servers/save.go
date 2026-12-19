@@ -31,6 +31,10 @@ func PrepareSave(in Record, list []Record) (SavePlan, error) {
 		prevKey = in.Alias
 	}
 	in.PreviousAlias = ""
+	in.JumpHost = strings.TrimSpace(in.JumpHost)
+	if in.JumpHost != "" && strings.EqualFold(in.JumpHost, in.Alias) {
+		return SavePlan{}, storekit.WrapErr("", "跳板机不能指向自身")
+	}
 	if in.Port <= 0 {
 		in.Port = 22
 	}

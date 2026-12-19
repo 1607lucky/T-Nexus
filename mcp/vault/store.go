@@ -25,6 +25,7 @@ type Item struct {
 	Label       string            `yaml:"label" json:"label"`
 	InstallPath string            `yaml:"installPath,omitempty" json:"installPath,omitempty"`
 	Notes       string            `yaml:"notes,omitempty" json:"notes,omitempty"`
+	ExpiresAt   string            `yaml:"expiresAt,omitempty" json:"expiresAt,omitempty"`
 	Public      map[string]string `yaml:"public,omitempty" json:"public,omitempty"`
 	Secrets     map[string]string `yaml:"secrets,omitempty" json:"-"`
 	CreatedAt   time.Time         `yaml:"createdAt" json:"createdAt"`
@@ -103,6 +104,7 @@ func (v *Vault) ListMeta(server string) []map[string]any {
 			"label":        it.Label,
 			"installPath":  it.InstallPath,
 			"notes":        it.Notes,
+			"expiresAt":    it.ExpiresAt,
 			"createdAt":    created,
 			"public":       pub,
 			"secretFields": secretFields,
@@ -312,4 +314,32 @@ func (v *Vault) RenameServerAlias(oldAlias, newAlias string) error {
 		return nil
 	}
 	return v.save()
+}
+
+// ExpiringItems 返回已过期或将在 withinDays 天内到期的凭据条目。
+func (v *Vault) ExpiringItems(now time.Time, withinDays int) []Item {
+	if withinDays < 0 {
+		withinDays = 0
+	}
+	cutoff := now.AddDate(0, 0, withinDays)
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	var out []Item
+	for _, it := range v.items {
+		if IsRedactionCapture(it) {
+			continue
+		}
+		raw := strings.TrimSpace(it.ExpiresAt)
+		if raw == "" {
+			continue
+		}
+		exp, err := time.Parse("2006-01-02", raw)
+		if err != nil {
+			continue
+		}
+		if !exp.After(cutoff) {
+			out = append(out, it)
+		}
+	}
+	return out
 }
