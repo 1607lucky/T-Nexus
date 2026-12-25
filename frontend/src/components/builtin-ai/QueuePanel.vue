@@ -15,7 +15,7 @@
         size="small"
         class="ai-queue-edit"
         @update:model-value="$emit('update:editText', $event)"
-        @keydown.enter.prevent="$emit('commit-edit', item.id)"
+        @keydown.enter="(e) => { if (e.isComposing || e.keyCode === 229) return; e.preventDefault(); $emit('commit-edit', item.id) }"
         @blur="$emit('commit-edit', item.id)"
       />
       <span

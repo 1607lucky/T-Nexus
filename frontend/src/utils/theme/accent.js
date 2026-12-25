@@ -53,10 +53,12 @@ export function resolveAccentBg(accentHex, dark, lightBg) {
  * @returns {{accent: string, accentStrong: string, accentSoft: string, onAccent: string}} 令牌
  */
 export function buildAccentDesignTokens(accentHex, dark, lightBg) {
-  const accent = normalizeHex(accentHex || '#0f766e')
+  const accent = normalizeHex(accentHex || '#3574f0')
   const accentSoft = resolveAccentBg(accent, dark, lightBg)
   const accentStrong = dark ? mixHex(accent, '#ffffff', 0.18) : mixHex(accent, '#000000', 0.15)
-  const onAccent = dark ? mixHex(accent, '#000000', 0.78) : '#ffffff'
+  const { r, g, b } = parseHex(accent)
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  const onAccent = dark && luminance > 0.62 ? mixHex(accent, '#000000', 0.78) : '#ffffff'
   return { accent, accentStrong, accentSoft, onAccent }
 }
 
@@ -88,13 +90,13 @@ export function collectUiAccentPredefineColors() {
  */
 export function applyElementPrimaryCssVars(root, accentHex, dark = false) {
   if (!root?.style) return
-  const accent = normalizeHex(accentHex || '#0f766e')
+  const accent = normalizeHex(accentHex || '#3574f0')
   const { r, g, b } = parseHex(accent)
   root.style.setProperty('--el-color-primary', accent)
   root.style.setProperty('--el-color-primary-rgb', `${r}, ${g}, ${b}`)
   if (dark) {
-    // 与 Element Plus html.dark 一致：light-* 向页面底色混，dark-2 向白提亮
-    const base = '#141414'
+    // 与 JetBrains New UI 暗色底一致：light-* 向 #1e1f22 混，dark-2 向白提亮
+    const base = '#1e1f22'
     root.style.setProperty('--el-color-primary-light-3', mixHex(accent, base, 0.3))
     root.style.setProperty('--el-color-primary-light-5', mixHex(accent, base, 0.5))
     root.style.setProperty('--el-color-primary-light-7', mixHex(accent, base, 0.7))

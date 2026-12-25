@@ -45,18 +45,13 @@ h1, h2, h3 {
   letter-spacing: var(--tracking-display);
 }
 
-/* 背景：桌面 teal 氛围（非 agentic 蓝） */
+/* 纯平背景：对齐 JetBrains New UI，移除渐变光晕 */
 .world {
   position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
-  background:
-    radial-gradient(circle at 82% 6%, color-mix(in oklch, var(--accent) 22%, transparent), transparent 36%),
-    radial-gradient(circle at 10% 90%, color-mix(in oklch, var(--accent) 10%, transparent), transparent 42%),
-    var(--bg);
+  background: var(--bg);
 }
 html.light .world {
-  background:
-    radial-gradient(circle at 82% 6%, color-mix(in oklch, var(--accent) 14%, transparent), transparent 38%),
-    var(--bg);
+  background: var(--bg);
 }
 .orb { display: none; }
 

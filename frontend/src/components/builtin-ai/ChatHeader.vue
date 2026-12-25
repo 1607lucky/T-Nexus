@@ -11,7 +11,7 @@
         class="ai-rename-input"
         maxlength="80"
         @input="(e) => emit('update:renameDraft', e.target.value)"
-        @keydown.enter.prevent="emit('commit-rename')"
+        @keydown.enter="(e) => { if (e.isComposing || e.keyCode === 229) return; e.preventDefault(); emit('commit-rename') }"
         @keydown.esc.prevent="emit('cancel-rename')"
         @blur="emit('commit-rename')"
       />

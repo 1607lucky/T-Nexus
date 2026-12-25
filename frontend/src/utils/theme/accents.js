@@ -1,5 +1,11 @@
 export const UI_ACCENTS = [
   {
+    id: 'blue',
+    label: '海蓝',
+    light: { accent: '#3574f0', accentBg: '#ebf2fe' },
+    dark: { accent: '#3574f0', accentBg: '#213559' },
+  },
+  {
     id: 'teal',
     label: '青碧',
     light: { accent: '#0f766e', accentBg: '#e6f7f5' },

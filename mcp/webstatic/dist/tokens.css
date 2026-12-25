@@ -1,54 +1,54 @@
-/* 颜色：与桌面 design-system.css 统一
- * 布局尺度：沿用 OpenDesign Agentic（间距 / 圆角 / 动效 / 容器）
+/* 颜色：对齐 T-Nexus 桌面端与 T-Nexus IDE（JetBrains New UI Dark & Light）
+ * 布局尺度：保留移动/桌面自适应容器与底栏安全区
  */
 :root {
   color-scheme: light;
 
-  /* --- 桌面色板 --- */
-  --bg: oklch(96.8% 0.004 250);
-  --surface: oklch(100% 0 0);
-  --surface-2: oklch(97.6% 0.004 250);
-  --surface-3: oklch(94.6% 0.006 250);
+  /* --- JetBrains New UI Light 色板 --- */
+  --bg: #ffffff;
+  --surface: #f7f8fa;
+  --surface-2: #f1f3f6;
+  --surface-3: #e9ebee;
   --surface-warm: var(--surface-2);
-  --fg: oklch(23% 0.02 250);
-  --fg-2: oklch(42% 0.016 250);
-  --muted: oklch(55% 0.014 250);
-  --border: oklch(90.5% 0.006 250);
-  --border-strong: oklch(84% 0.008 250);
-  --border-soft: color-mix(in oklch, var(--border) 70%, transparent);
+  --fg: #1f2328;
+  --fg-2: #5c616e;
+  --muted: #8c919c;
+  --border: rgba(31, 35, 40, 0.13);
+  --border-strong: rgba(31, 35, 40, 0.24);
+  --border-soft: rgba(31, 35, 40, 0.11);
   --hair: var(--border-soft);
   --line: var(--border);
 
-  --accent: oklch(48% 0.092 180);
-  --accent-strong: oklch(41% 0.092 180);
+  --accent: #3574f0;
+  --accent-strong: #2762d9;
   --accent-2: var(--accent-strong);
-  --accent-soft: oklch(95.5% 0.03 180);
-  --accent-on: oklch(99% 0.01 180);
+  --accent-soft: rgba(53, 116, 240, 0.14);
+  --accent-on: #ffffff;
   --on: var(--accent-on);
   --on-accent: var(--accent-on);
-  --accent-hover: color-mix(in oklch, var(--accent), black 8%);
-  --accent-active: color-mix(in oklch, var(--accent), black 14%);
+  --accent-hover: #2762d9;
+  --accent-active: #1f53bd;
   --meta: var(--accent);
 
-  --danger: oklch(55% 0.2 25);
-  --danger-soft: oklch(95% 0.05 25);
-  --warn: oklch(62% 0.14 78);
-  --warn-soft: oklch(96% 0.045 78);
+  --danger: #c43333;
+  --danger-soft: rgba(196, 51, 51, 0.12);
+  --warn: #b47c15;
+  --warn-soft: rgba(214, 174, 88, 0.18);
   --warning: var(--warn);
   --warning-soft: var(--warn-soft);
-  --info: oklch(55% 0.15 245);
-  --info-soft: oklch(95% 0.035 245);
-  --success: var(--accent);
-  --success-soft: var(--accent-soft);
+  --info: #3574f0;
+  --info-soft: rgba(53, 116, 240, 0.12);
+  --success: #219653;
+  --success-soft: rgba(33, 150, 83, 0.12);
 
-  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-body: var(--font-display);
   --font-ui: var(--font-display);
-  --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace;
+  --font-mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
   --font: var(--font-body);
   --mono: var(--font-mono);
 
-  /* --- Agentic 布局尺度（rem，跟随系统字号） --- */
+  /* --- 布局尺度（rem，跟随系统字号） --- */
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
   --text-base: 0.9375rem;
@@ -69,31 +69,30 @@
   --space-8: 32px;
   --space-12: 48px;
 
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 20px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --radius-pill: 9999px;
 
   --elev-flat: none;
   --elev-ring: 0 0 0 1px var(--border);
-  --elev-raised: 0 18px 48px oklch(20% 0.02 250 / 0.12);
-  --focus-ring: 0 0 0 4px color-mix(in oklch, var(--accent) 28%, transparent);
+  --elev-raised: 0 16px 40px rgba(15, 23, 42, 0.12);
+  --focus-ring: 0 0 0 3px rgba(53, 116, 240, 0.24);
   --shadow: var(--elev-raised);
-  --inset: inset 0 1px 0 oklch(100% 0 0 / 0.65);
-  --glass: color-mix(in oklch, var(--surface) 82%, transparent);
+  --inset: none;
+  --glass: rgba(247, 248, 250, 0.92);
 
-  --motion-fast: 130ms;
-  --motion-base: 220ms;
-  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --motion-fast: 140ms;
+  --motion-base: 200ms;
+  --ease-standard: cubic-bezier(0.23, 1, 0.32, 1);
   --ease: var(--ease-standard);
-  --spring: cubic-bezier(0.34, 1.2, 0.64, 1);
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
 
   --container-max: 920px;
   --container-gutter-desktop: 28px;
   --container-gutter-tablet: 20px;
   --container-gutter-phone: 16px;
   --w: 920px;
-  /* 底栏内容高度（不含底部安全区）；内容留白用 --dock-clearance，只计一次安全区 */
   --dock-h: 68px;
   --dock-gap: 10px;
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -111,45 +110,46 @@
 html.dark {
   color-scheme: dark;
 
-  --bg: oklch(14% 0.012 250);
-  --surface: oklch(17.2% 0.013 250);
-  --surface-2: oklch(19.6% 0.013 250);
-  --surface-3: oklch(22.6% 0.014 250);
+  /* --- JetBrains New UI Dark 色板 --- */
+  --bg: #1e1f22;
+  --surface: #2b2d30;
+  --surface-2: #25272a;
+  --surface-3: #393b40;
   --surface-warm: var(--surface-2);
-  --fg: oklch(95% 0.006 250);
-  --fg-2: oklch(77.5% 0.01 250);
-  --muted: oklch(63% 0.012 250);
-  --border: oklch(27.5% 0.012 250);
-  --border-strong: oklch(35.5% 0.014 250);
-  --border-soft: color-mix(in oklch, var(--border) 75%, transparent);
+  --fg: #dfe1e5;
+  --fg-2: #a8abb0;
+  --muted: #787c80;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.17);
+  --border-soft: rgba(255, 255, 255, 0.09);
   --hair: var(--border-soft);
   --line: var(--border);
 
-  --accent: oklch(78% 0.118 180);
-  --accent-strong: oklch(84% 0.118 180);
+  --accent: #3574f0;
+  --accent-strong: #4a88c7;
   --accent-2: var(--accent-strong);
-  --accent-soft: oklch(29% 0.045 180);
-  --accent-on: oklch(18% 0.03 180);
+  --accent-soft: rgba(53, 116, 240, 0.20);
+  --accent-on: #ffffff;
   --on: var(--accent-on);
   --on-accent: var(--accent-on);
-  --accent-hover: color-mix(in oklch, var(--accent), black 8%);
-  --accent-active: color-mix(in oklch, var(--accent), black 14%);
-  --meta: var(--accent);
+  --accent-hover: #4a88c7;
+  --accent-active: #2e63cf;
+  --meta: #6f9dff;
 
-  --danger: oklch(67% 0.185 25);
-  --danger-soft: oklch(29% 0.06 25);
-  --warn: oklch(79% 0.135 82);
-  --warn-soft: oklch(29% 0.05 82);
+  --danger: #db5c5c;
+  --danger-soft: rgba(219, 92, 92, 0.16);
+  --warn: #d6ae58;
+  --warn-soft: rgba(214, 174, 88, 0.16);
   --warning: var(--warn);
   --warning-soft: var(--warn-soft);
-  --info: oklch(72% 0.12 245);
-  --info-soft: oklch(28% 0.045 245);
-  --success: var(--accent);
-  --success-soft: var(--accent-soft);
+  --info: #6f9dff;
+  --info-soft: rgba(53, 116, 240, 0.18);
+  --success: #57965c;
+  --success-soft: rgba(87, 150, 92, 0.18);
 
-  --elev-raised: 0 24px 60px oklch(0% 0 0 / 0.55);
-  --focus-ring: 0 0 0 4px color-mix(in oklch, var(--accent) 30%, transparent);
-  --inset: inset 0 1px 0 oklch(100% 0 0 / 0.045);
-  --glass: color-mix(in oklch, var(--surface) 72%, transparent);
+  --elev-raised: 0 20px 60px rgba(0, 0, 0, 0.55);
+  --focus-ring: 0 0 0 3px rgba(53, 116, 240, 0.32);
+  --inset: none;
+  --glass: rgba(43, 45, 48, 0.92);
   --shadow: var(--elev-raised);
 }

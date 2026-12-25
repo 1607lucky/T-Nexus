@@ -15,17 +15,18 @@ html :where(:not(.xterm, .xterm *)):hover {
 }
 
 html :where(:not(.xterm, .xterm *))::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
-html :where(:not(.xterm, .xterm *))::-webkit-scrollbar-track {
+html :where(:not(.xterm, .xterm *))::-webkit-scrollbar-track,
+html :where(:not(.xterm, .xterm *))::-webkit-scrollbar-corner {
   background: transparent;
 }
 
 html :where(:not(.xterm, .xterm *))::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 4px;
+  border-radius: 999px;
 }
 
 html :where(:not(.xterm, .xterm *)):hover::-webkit-scrollbar-thumb {

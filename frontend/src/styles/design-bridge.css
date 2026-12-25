@@ -23,8 +23,8 @@ html.dark {
   --el-fill-color-extra-light: var(--surface-2);
   --el-fill-color-dark: var(--surface-3);
   --el-fill-color-darker: var(--surface-3);
-  --el-fill-color-blank: var(--surface);
-  --el-mask-color: color-mix(in oklch, var(--bg) 70%, transparent);
+  --el-fill-color-blank: var(--bg-input);
+  --el-mask-color: color-mix(in srgb, var(--bg) 70%, transparent);
   --el-mask-color-extra-light: color-mix(in oklch, var(--bg) 30%, transparent);
 
   /* 边框 */

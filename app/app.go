@@ -118,8 +118,8 @@ func (a *App) applyWindowTheme(mode string) {
 	switch mode {
 	case "dark":
 		wailsRuntime.WindowSetDarkTheme(a.ctx)
-		// 对齐设计令牌深色 --bg，避免顶栏/边缘露浅色缝
-		wailsRuntime.WindowSetBackgroundColour(a.ctx, 28, 30, 36, 255)
+		// 对齐 JetBrains New UI 深色 --bg (#1e1f22)，避免顶栏/边缘露浅色缝
+		wailsRuntime.WindowSetBackgroundColour(a.ctx, 30, 31, 34, 255)
 	case "system":
 		wailsRuntime.WindowSetSystemDefaultTheme(a.ctx)
 	default:

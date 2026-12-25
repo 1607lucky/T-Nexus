@@ -215,14 +215,17 @@ describe('resolveAccentBg / buildAccentDesignTokens', () => {
     expect(t.onAccent).toBe('#ffffff')
   })
 
-  it('深色下 onAccent 压暗，避免白字发飘', () => {
-    const t = buildAccentDesignTokens('#0f766e', true, '')
-    expect(t.onAccent).toBe(mixHex('#0f766e', '#000000', 0.78))
-    expect(t.accentStrong).toBe(mixHex('#0f766e', '#ffffff', 0.18))
+  it('深色下高亮度强调色压暗 onAccent，中/深亮度强调色保持白字', () => {
+    const bright = buildAccentDesignTokens('#2dd4bf', true, '')
+    expect(bright.onAccent).toBe(mixHex('#2dd4bf', '#000000', 0.78))
+    expect(bright.accentStrong).toBe(mixHex('#2dd4bf', '#ffffff', 0.18))
+
+    const blue = buildAccentDesignTokens('#3574f0', true, '')
+    expect(blue.onAccent).toBe('#ffffff')
   })
 
-  it('空强调色回退默认青碧', () => {
-    expect(buildAccentDesignTokens('', false, '').accent).toBe('#0f766e')
+  it('空强调色回退默认海蓝', () => {
+    expect(buildAccentDesignTokens('', false, '').accent).toBe('#3574f0')
   })
 })
 

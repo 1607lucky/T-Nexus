@@ -31,9 +31,26 @@
   `utils/builtinAi*.js`；同批拆完的还有 `AuditView` / `BackupView` / `themePresets` / `sqlPreview`，
   细节与规模对照见 [`docs/08-engineering.md`](docs/08-engineering.md) §3.1。
 
-## 前端动效（设计工程约定）
+## 前端视觉与动效（设计工程约定 · 对齐 T-Nexus IDE）
 
-动效不是装饰，是「让界面确认听见了操作」。改交互样式前先读本节。
+UI 工艺与交互质量是一等需求，与功能同等重要。动效不是装饰，是「让界面确认听见了操作」。改视觉或交互样式前先读本节。
+
+### 视觉设计体系（JetBrains New UI）
+
+- **双主题色板唯一来源**：桌面端在 `frontend/src/styles/design-system.css`、远程审核控制台在 `mcp/webstatic/dist/tokens.css` 统一维护 JetBrains New UI Dark / Light 双色板：
+  - **Dark**：主工作区 `#1e1f22`、侧栏/卡片 `#2b2d30`、悬停 `#393b40`、选中 `#43454a`、强调色 `#3574f0`、文字 `#dfe1e5` / `#a8abb0` / `#787c80`、语义色 `#57965c` / `#db5c5c` / `#d6ae58`。
+  - **Light**：主工作区 `#ffffff`、侧栏/卡片 `#f7f8fa`、悬停 `#e9ebee`、选中 `#dde0e4`、强调色 `#3574f0`、文字 `#1f2328` / `#5c616e` / `#8c919c`。
+- **默认主题**：默认跟随系统（`system`）+ 默认海蓝强调色（`blue` / `#3574f0`），桌面与远程审核控制台保持一致；窗口底色与首屏防闪脚本同步对齐 `#1e1f22` / `#ffffff`。
+- **纯平克制**：主工作区与侧栏保持实色与 1px 清晰边界，不堆砌氛围光晕、背景网格与多余浮层投影；统一 `6px` 透明轨道细滚动条；数值/端口/时间统一使用等宽字体与 `tabular-nums`。
+
+### 控件与输入安全
+
+- **禁止丑陋原生表单控件**：禁止使用原生 `<select>`（统一用 Element Plus `el-select` / 分段器）；禁止暴露 `<input type="number">` 原生上下微调箭头（通过 CSS 隐藏 spin-button 或改用数值输入组件）。
+- **CJK / IME 输入法组合态守卫**：所有响应 `Enter` 提交/确认/重命名/跳转的 `@keydown.enter` 处理器必须守卫 `if (e.isComposing || e.keyCode === 229) return`，避免中文/日文/韩文选词回车误触发。
+- **诚实禁用态**：运行中或条件不满足而不可编辑的控件必须明确 `disabled` 并附带清晰提示说明原因。
+- **评审输出格式**：UI / 交互审查统一输出单张 Markdown 表格（`Before | After | Why`），每行一个问题。
+
+### 动效预算与物理反馈
 
 - **令牌唯一来源**：缓动/时长只在 `frontend/src/styles/design-system.css` 的 `--ease-*` / `--dur-*` 定义，业务样式与组件（含 Element Plus 桥接）只引用，不另写 `cubic-bezier` 或裸 `0.15s`。
 - **曲线语义**：进入/出现用 `--ease-out`，退出/消失用 `--ease-in`，屏幕内位移用 `--ease-in-out`，抽屉用 `--ease-drawer`。禁止在进入动画上用 `ease-in`（起手慢，界面发木）。

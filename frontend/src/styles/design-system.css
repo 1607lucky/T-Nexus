@@ -10,57 +10,66 @@
 :root {
   color-scheme: light;
 
-  /* --- 表面与文字（清晰 4 级明度阶梯：画布 95.8% < 内凹 96.4% < 卡片 100%） --- */
-  --bg:            oklch(95.8% 0.005 250);
-  --surface:       oklch(100% 0 0);
-  --surface-2:     oklch(96.4% 0.005 250);
-  --surface-3:     oklch(93.4% 0.007 250);
-  --fg:            oklch(22% 0.02 250);
-  --fg-2:          oklch(42% 0.016 250);
-  --muted:         oklch(54% 0.014 250);
-  --border:        oklch(89.5% 0.007 250);
-  --border-strong: oklch(82.5% 0.009 250);
-  --hairline:      color-mix(in oklch, var(--border) 62%, transparent);
-  --grid-line:     color-mix(in oklch, var(--fg) 4.5%, transparent);
+  /* --- JetBrains New UI Light 色板（对齐 T-Nexus IDE） --- */
+  --bg:            #ffffff;
+  --bg-sidebar:    #f7f8fa;
+  --surface:       #f7f8fa;
+  --surface-2:     #f1f3f6;
+  --surface-3:     #e9ebee;
+  --surface-hover: #e9ebee;
+  --surface-active:#dde0e4;
+  --bg-input:      #ffffff;
+  --fg:            #1f2328;
+  --fg-2:          #5c616e;
+  --muted:         #8c919c;
+  --border:        rgba(31, 35, 40, 0.13);
+  --border-strong: rgba(31, 35, 40, 0.24);
+  --hairline:      rgba(31, 35, 40, 0.11);
+  --grid-line:     transparent;
 
-  /* --- 强调色（回退，运行时覆盖） --- */
-  --accent:        oklch(48% 0.092 180);
-  --accent-strong: oklch(41% 0.092 180);
-  --accent-soft:   oklch(95.5% 0.03 180);
-  --on-accent:     oklch(99% 0.01 180);
+  --segment-track:        #eceef2;
+  --segment-thumb:        #ffffff;
+  --segment-thumb-border: rgba(31, 35, 40, 0.10);
+  --segment-thumb-shadow: 0 1px 2px rgba(15, 23, 42, 0.08), 0 0.5px 1px rgba(15, 23, 42, 0.05);
 
-  /* --- 语义色（--success 独立翡翠绿，不再随强调色漂移） --- */
-  --danger:        oklch(55% 0.2 25);
-  --danger-soft:   oklch(95% 0.05 25);
-  --warning:       oklch(62% 0.14 78);
-  --warning-soft:  oklch(96% 0.045 78);
-  --info:          oklch(55% 0.15 245);
-  --info-soft:     oklch(95% 0.035 245);
-  --success:       oklch(52% 0.145 152);
-  --success-soft:  oklch(95% 0.04 152);
+  /* --- 强调色（JetBrains Blue 回退，运行时由 useTheme 覆盖） --- */
+  --accent:        #3574f0;
+  --accent-strong: #2762d9;
+  --accent-soft:   rgba(53, 116, 240, 0.14);
+  --on-accent:     #ffffff;
+
+  /* --- 语义色 --- */
+  --danger:        #c43333;
+  --danger-soft:   rgba(196, 51, 51, 0.12);
+  --warning:       #b47c15;
+  --warning-soft:  rgba(214, 174, 88, 0.18);
+  --info:          #3574f0;
+  --info-soft:     rgba(53, 116, 240, 0.12);
+  --success:       #219653;
+  --success-soft:  rgba(33, 150, 83, 0.12);
   --ok:            var(--success);
 
   /* --- 终端 --- */
-  --term-bg:       oklch(17% 0.012 250);
-  --term-fg:       oklch(90% 0.012 250);
-  --term-dim:      oklch(62% 0.012 250);
-  --term-green:    oklch(78% 0.14 165);
-  --term-red:      oklch(70% 0.18 25);
-  --term-amber:    oklch(82% 0.14 82);
-  --term-blue:     oklch(74% 0.12 245);
-  --term-cyan:     oklch(80% 0.11 195);
-  --term-bg2:      oklch(21% 0.012 250);
-  --term-border:   oklch(28% 0.012 250);
-  --term-hover:    oklch(25% 0.012 250);
+  --term-bg:       #1e1f22;
+  --term-fg:       #dfe1e5;
+  --term-dim:      #787c80;
+  --term-green:    #57965c;
+  --term-red:      #db5c5c;
+  --term-amber:    #d6ae58;
+  --term-blue:     #6f9dff;
+  --term-cyan:     #56b6c2;
+  --term-bg2:      #2b2d30;
+  --term-border:   rgba(255, 255, 255, 0.09);
+  --term-hover:    #393b40;
 
-  /* --- 阴影 --- */
-  --shadow-sm: 0 1px 2px oklch(20% 0.02 250 / 0.06);
-  --shadow-md: 0 6px 18px oklch(20% 0.02 250 / 0.09);
-  --shadow-lg: 0 24px 60px oklch(20% 0.02 250 / 0.18);
-  --shadow-pop: 0 12px 32px oklch(20% 0.02 250 / 0.14), 0 2px 6px oklch(20% 0.02 250 / 0.08);
-  --inner-highlight: inset 0 1px 0 oklch(100% 0 0 / 0.6);
+  /* --- 阴影（克制扁平） --- */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.10);
+  --shadow-lg: 0 20px 60px rgba(15, 23, 42, 0.16);
+  --shadow-pop: 0 12px 32px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --inner-highlight: none;
   --card-border: var(--border);
-  --card-shadow: 0 1px 2px oklch(20% 0.02 250 / 0.05), 0 4px 12px oklch(20% 0.02 250 / 0.04);
+  --card-shadow: none;
 
   /* --- 圆角 --- */
   --r-xs: 4px;
@@ -121,49 +130,57 @@
 html.dark {
   color-scheme: dark;
 
-  --bg:            oklch(14% 0.012 250);
-  --surface:       oklch(17.2% 0.013 250);
-  --surface-2:     oklch(19.6% 0.013 250);
-  --surface-3:     oklch(22.6% 0.014 250);
-  --fg:            oklch(95% 0.006 250);
-  --fg-2:          oklch(77.5% 0.01 250);
-  --muted:         oklch(63% 0.012 250);
-  --border:        oklch(27.5% 0.012 250);
-  --border-strong: oklch(35.5% 0.014 250);
-  --hairline:      color-mix(in oklch, var(--border) 70%, transparent);
-  --grid-line:     color-mix(in oklch, var(--fg) 4.5%, transparent);
+  /* --- JetBrains New UI Dark 色板（对齐 T-Nexus IDE） --- */
+  --bg:            #1e1f22;
+  --bg-sidebar:    #2b2d30;
+  --surface:       #2b2d30;
+  --surface-2:     #25272a;
+  --surface-3:     #393b40;
+  --surface-hover: #393b40;
+  --surface-active:#43454a;
+  --bg-input:      #1e1f22;
+  --fg:            #dfe1e5;
+  --fg-2:          #a8abb0;
+  --muted:         #787c80;
+  --border:        rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.17);
+  --hairline:      rgba(255, 255, 255, 0.09);
+  --grid-line:     transparent;
 
-  --accent:        oklch(78% 0.118 180);
-  --accent-strong: oklch(84% 0.118 180);
-  --accent-soft:   oklch(29% 0.045 180);
-  --on-accent:     oklch(18% 0.03 180);
+  --segment-track:        rgba(0, 0, 0, 0.28);
+  --segment-thumb:        #393b40;
+  --segment-thumb-border: rgba(255, 255, 255, 0.14);
+  --segment-thumb-shadow: 0 1px 2px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 
-  --danger:        oklch(67% 0.185 25);
-  --danger-soft:   oklch(29% 0.06 25);
-  --warning:       oklch(79% 0.135 82);
-  --warning-soft:  oklch(29% 0.05 82);
-  --info:          oklch(72% 0.12 245);
-  --info-soft:     oklch(28% 0.045 245);
-  --success:       oklch(74% 0.145 152);
-  --success-soft:  oklch(28% 0.05 152);
+  --accent:        #3574f0;
+  --accent-strong: #4a88c7;
+  --accent-soft:   rgba(53, 116, 240, 0.20);
+  --on-accent:     #ffffff;
+
+  --danger:        #db5c5c;
+  --danger-soft:   rgba(219, 92, 92, 0.16);
+  --warning:       #d6ae58;
+  --warning-soft:  rgba(214, 174, 88, 0.16);
+  --info:          #6f9dff;
+  --info-soft:     rgba(53, 116, 240, 0.18);
+  --success:       #57965c;
+  --success-soft:  rgba(87, 150, 92, 0.18);
   --ok:            var(--success);
 
-  --term-bg:       oklch(15.5% 0.014 250);
-  --term-fg:       oklch(90% 0.012 250);
-  --term-dim:      oklch(62% 0.012 250);
-  --term-bg2:      oklch(19% 0.013 250);
-  --term-border:   oklch(26% 0.012 250);
-  --term-hover:    oklch(23% 0.012 250);
+  --term-bg:       #1e1f22;
+  --term-fg:       #dfe1e5;
+  --term-dim:      #787c80;
+  --term-bg2:      #2b2d30;
+  --term-border:   rgba(255, 255, 255, 0.09);
+  --term-hover:    #393b40;
 
-  --shadow-sm: 0 1px 2px oklch(0% 0 0 / 0.4);
-  --shadow-md: 0 8px 22px oklch(0% 0 0 / 0.45);
-  --shadow-lg: 0 28px 70px oklch(0% 0 0 / 0.62);
-  --shadow-pop: 0 16px 40px oklch(0% 0 0 / 0.5), 0 2px 8px oklch(0% 0 0 / 0.35);
-  --inner-highlight: inset 0 1px 0 oklch(100% 0 0 / 0.045);
-  /* 暗色下抬高卡片边与底，避免表格/卡片融进背景 */
-  --card-border: color-mix(in oklch, var(--border-strong) 72%, transparent);
-  --card-shadow: var(--inner-highlight), 0 1px 0 oklch(100% 0 0 / 0.03);
-  --hairline: color-mix(in oklch, var(--border) 88%, transparent);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --shadow-lg: 0 20px 60px rgba(0, 0, 0, 0.55);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.30);
+  --inner-highlight: none;
+  --card-border: var(--border);
+  --card-shadow: none;
 }
 
 /* --- 旧命名桥接：业务样式统一使用 --app-* --- */
@@ -240,48 +257,25 @@ body {
 }
 #app { position: relative; z-index: 1; height: 100%; }
 
-/* 氛围层：极克制的顶部微光 + 淡网格，保持高密度数据页的视觉纯净 */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(840px 420px at 8% -14%, color-mix(in oklch, var(--accent) 8.5%, transparent), transparent 66%),
-    radial-gradient(720px 380px at 96% -10%, color-mix(in oklch, var(--info) 6%, transparent), transparent 62%);
-}
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.45;
-  background-image:
-    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
-  background-size: 28px 28px;
-  -webkit-mask-image: radial-gradient(ellipse 110% 56% at 50% -12%, #000 10%, transparent 64%);
-  mask-image: radial-gradient(ellipse 110% 56% at 50% -12%, #000 10%, transparent 64%);
-}
-html.dark body::before { opacity: 0.78; }
+/* 纯平工作台画布：移除氛围渐变与背景网格，对齐 JetBrains New UI */
 
 button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
 input, select, textarea { font: inherit; color: inherit; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 svg { display: block; }
 a { color: var(--accent); text-decoration: none; }
-::selection { background: color-mix(in oklch, var(--accent) 28%, transparent); }
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
 
-::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in oklch, var(--fg) 22%, transparent);
-  border-radius: 8px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
+  background: color-mix(in srgb, var(--fg) 18%, transparent);
+  border-radius: 999px;
 }
-::-webkit-scrollbar-thumb:hover { background: color-mix(in oklch, var(--fg) 34%, transparent); border: 2px solid transparent; background-clip: padding-box; }
-::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--fg) 32%, transparent); }
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner { background: transparent; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
@@ -307,10 +301,8 @@ a { color: var(--accent); text-decoration: none; }
   align-items: center;
   gap: var(--sp-3);
   padding: 0 var(--sp-3) 0 14px;
-  background: color-mix(in oklch, var(--surface) 82%, transparent);
-  backdrop-filter: blur(20px) saturate(1.35);
-  -webkit-backdrop-filter: blur(20px) saturate(1.35);
-  border-bottom: 1px solid var(--hairline);
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border);
   -webkit-app-region: drag;
   --wails-draggable: drag;
 }

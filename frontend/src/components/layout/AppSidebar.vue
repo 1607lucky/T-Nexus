@@ -259,23 +259,19 @@ function toggleTheme() {
   display: flex;
   flex-direction: column;
   padding: 8px 8px 10px;
-  background: color-mix(in oklch, var(--surface) 74%, transparent);
-  backdrop-filter: blur(20px) saturate(1.3);
-  -webkit-backdrop-filter: blur(20px) saturate(1.3);
-  border-right: 1px solid var(--hairline);
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border);
   overflow: hidden;
   /* 展开/收起必须重排内容，只能用 width/flex-basis；
      曲线换成抽屉曲线，收尾干脆，不做多余回弹 */
   transition:
     width var(--dur) var(--ease-drawer),
-    flex-basis var(--dur) var(--ease-drawer),
-    box-shadow var(--dur) var(--ease-out);
+    flex-basis var(--dur) var(--ease-drawer);
 }
 .sidebar.expanded {
   width: var(--sidebar-w-open);
   /* flex-basis 必须同步放大，否则 flex 容器仍按收起宽度裁剪内容 */
   flex-basis: var(--sidebar-w-open);
-  box-shadow: 8px 0 24px oklch(0% 0 0 / 0.16);
 }
 
 .sb-brand {
@@ -396,19 +392,20 @@ function toggleTheme() {
     color var(--dur-fast) var(--ease-out),
     transform var(--dur-press) var(--ease-out);
 }
-.sb-item:hover { background: color-mix(in oklch, var(--fg) 7%, transparent); color: var(--fg); }
-.sb-item:active { transform: scale(0.98); }
+.sb-item:hover { background: var(--surface-hover); color: var(--fg); }
+.sb-item:active { transform: scale(0.97); }
 .sb-item.active {
-  background: color-mix(in oklch, var(--accent) 13%, transparent);
-  color: var(--accent);
+  background: var(--surface-active);
+  color: var(--fg);
 }
+.sb-item.active .sb-icon { color: var(--accent); }
 .sb-item.active::before {
   content: "";
   position: absolute;
   left: -8px;
-  top: 9px;
-  bottom: 9px;
-  width: 2px;
+  top: 8px;
+  bottom: 8px;
+  width: 2.5px;
   border-radius: 0 2px 2px 0;
   background: var(--accent);
 }

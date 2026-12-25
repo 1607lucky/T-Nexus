@@ -42,8 +42,8 @@ const shortUrl = computed(() => {
   height: 26px;
   padding: 0 10px;
   border-radius: var(--r-full);
-  border: 1px solid var(--hairline);
-  background: var(--surface-2);
+  border: 1px solid var(--border);
+  background: var(--bg);
   color: var(--muted);
   font-size: var(--fs-sm);
   white-space: nowrap;
@@ -54,10 +54,10 @@ const shortUrl = computed(() => {
     transform var(--dur-press) var(--ease-out);
 }
 .tb-status:hover { border-color: var(--border-strong); color: var(--fg-2); }
-.tb-status:active { transform: scale(0.98); }
+.tb-status:active { transform: scale(0.97); }
 .tb-status.on {
-  border-color: color-mix(in oklch, var(--success) 32%, transparent);
-  background: color-mix(in oklch, var(--success) 10%, transparent);
+  border-color: color-mix(in srgb, var(--success) 34%, transparent);
+  background: var(--success-soft);
   color: var(--success);
 }
 .tb-status-url {

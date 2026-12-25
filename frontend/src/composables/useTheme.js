@@ -6,8 +6,8 @@ import { clampShellFontSize, SHELL_FONT_SIZE_DEFAULT } from '../utils/shellTermi
 
 const isDark = ref(false)
 const terminalPreset = ref('classic')
-const themeMode = ref('dark')
-const uiAccent = ref('teal')
+const themeMode = ref('system')
+const uiAccent = ref('blue')
 const uiFontFamily = ref('system')
 const uiFontSize = ref(14)
 const shellFontFamily = ref('consolas')
@@ -30,11 +30,11 @@ function clampUiFontSize(size) {
 function applyWindowChrome(dark) {
   if (dark) {
     WindowSetDarkTheme()
-    // 对齐设计令牌深色 --bg（约 oklch 15%），避免顶栏露色差
-    WindowSetBackgroundColour(28, 30, 36, 255)
+    // 对齐 JetBrains New UI 深色 --bg (#1e1f22)，避免顶栏露色差
+    WindowSetBackgroundColour(30, 31, 34, 255)
   } else {
     WindowSetLightTheme()
-    // 与浅色面板一致，避免标题栏与内容之间露灰缝
+    // 与浅色面板 (#ffffff) 一致，避免标题栏与内容之间露灰缝
     WindowSetBackgroundColour(255, 255, 255, 255)
   }
 }
@@ -51,7 +51,7 @@ function applyAccentAndFont(accentId, fontId, fontSize, dark) {
   const root = document.documentElement
   const body = document.body
   root.classList.remove(...ACCENT_CLASSES)
-  const accentClass = isCustomUiAccent(accentId) ? 'ui-accent-custom' : `ui-accent-${accentId || 'teal'}`
+  const accentClass = isCustomUiAccent(accentId) ? 'ui-accent-custom' : `ui-accent-${accentId || 'blue'}`
   root.classList.add(accentClass)
 
   const accent = getUiAccent(accentId)
@@ -131,8 +131,8 @@ function applyDomTheme(
 
 function normalizeSettings(settings = {}) {
   return {
-    mode: settings.mode || 'dark',
-    uiAccent: settings.uiAccent || 'teal',
+    mode: settings.mode || 'system',
+    uiAccent: settings.uiAccent || 'blue',
     terminalPreset: settings.terminalPreset || 'classic',
     uiFontFamily: settings.uiFontFamily || 'system',
     uiFontSize: clampUiFontSize(settings.uiFontSize),
@@ -156,7 +156,7 @@ export function useTheme() {
       shellLineHeight.value = settings.shellLineHeight
       applyDomTheme(themeMode.value, terminalPreset.value, uiAccent.value, uiFontFamily.value, uiFontSize.value)
     } catch {
-      applyDomTheme('dark', 'classic', 'teal', 'system', 14)
+      applyDomTheme('system', 'classic', 'blue', 'system', 14)
     }
   }
 

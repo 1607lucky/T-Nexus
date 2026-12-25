@@ -20,7 +20,7 @@
       }, { passive: false })
     })()
   </script>
-  <meta name="theme-color" content="#1c2028" />
+  <meta name="theme-color" content="#1e1f22" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black" />
@@ -38,12 +38,12 @@
           window.matchMedia('(display-mode: fullscreen)').matches ||
           window.navigator.standalone === true
         if (standalone) document.documentElement.classList.add('is-standalone')
-        var mode = localStorage.getItem('tn-web-theme') || 'dark'
+        var mode = localStorage.getItem('tn-web-theme') || 'system'
         var dark = mode === 'dark' ||
           (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.classList.toggle('dark', dark)
         document.documentElement.classList.toggle('light', !dark)
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1c2028' : '#f3f4f6')
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1e1f22' : '#ffffff')
         var bar = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
         if (bar) bar.setAttribute('content', dark ? 'black' : 'default')
       } catch (e) {

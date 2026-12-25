@@ -9,7 +9,7 @@
           clearable
           placeholder="搜索页面、流水线、服务器、审批…"
           @keydown.esc.prevent="close"
-          @keydown.enter.prevent="pick(filtered[idx] || filtered[0])"
+          @keydown.enter="onEnter"
           @keydown.down.prevent="move(1)"
           @keydown.up.prevent="move(-1)"
         />
@@ -106,6 +106,12 @@ function move(delta) {
       list.scrollTop += curBox.bottom - listBox.bottom
     }
   })
+}
+
+function onEnter(e) {
+  if (e?.isComposing || e?.keyCode === 229) return
+  e?.preventDefault?.()
+  pick(filtered.value[idx.value] || filtered.value[0])
 }
 
 function pick(it) {
