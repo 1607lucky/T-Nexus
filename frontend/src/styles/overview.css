@@ -251,11 +251,9 @@
   .ov-today-grid--duty { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* ---- 双列 / Bento 网格 ---- */
+/* ---- 双列 / Bento 网格（与设置页一致：全宽铺满，左右与页头严格对齐） ---- */
 .ov-bento-shell {
   width: 100%;
-  max-width: var(--measure-wide);
-  margin: 0 auto;
 }
 .ov-bento-stack {
   display: flex;
